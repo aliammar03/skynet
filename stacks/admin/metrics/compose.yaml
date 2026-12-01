@@ -92,7 +92,7 @@ services:
   # self-signed cert (caddy-admin's pin), whose names are pbs and pbs.aliammar.net, not the IP.
   pbs-exporter:
     container_name: pbs-exporter
-    image: ghcr.io/natrontech/pbs-exporter:v0.9.4@sha256:5ec5ff8b6e4fcbba0c99c78bf2bdab7062ef136a768f1ec3f834b8c2dadff7ac
+    image: ghcr.io/natrontech/pbs-exporter:v0.11.0@sha256:e4b2b42174322993500ea7dcaf3d5c733a085a9d5656d7ec2cc9db0e76c75b89
     restart: unless-stopped
     env_file: secret.sops.env # PBS_API_TOKEN
     environment:
