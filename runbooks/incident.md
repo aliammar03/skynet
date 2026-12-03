@@ -93,6 +93,9 @@ Signs: its syslog's boot lines (`source:=unraid`), `rpc.mountd` re-attaching cli
   (`container_memory_working_set_bytes`) and its limit.
 - MemoryLow: which containers grew (`container_memory_working_set_bytes` against 5 hours before),
   and which restarted (`container_start_time_seconds`). A restarted JVM grows back to its heap.
+  And whether the node took memory back: `node_memory_MemTotal_bytes` below the VM's size is its
+  balloon; a node at 80% that holds its guests at their minimums has more guaranteed than it can
+  give (`runbooks/new-vm.md` → Gotchas → Ballooning).
 
 ### DiskFull, DiskFillsWithinADay, StorageFull, DatastoreFull
 - What grew: `node_filesystem_avail_bytes` over the last day, then the stacks that write there.

@@ -23,6 +23,9 @@ VMID 10010 · 10.10.100.10 · server-proxmox-core · 6 vCPU / 12 GB (10 guarante
   `@snapshots/@appdata.<YYYYMMDDThhmm>`, with `latest` pointing at the newest. Every one is kept for
   2 days, then one a day for 7. The backup job copies `latest` at 04:30; `skynet-restore local`
   restores from any (`stacks/dmz/backup/README.md`).
+- **Memory:** the core node holds this VM at its 10 GB floor whenever the node passes 80% (9.6 GiB
+  visible, `node_memory_MemTotal_bytes`). There, the containers' idle memory goes to zram swap
+  (`modules/base.nix`). A new stack takes its room from that floor (`runbooks/new-stack.md` → Room).
 - **Docker:** `modules/docker-host.nix`, with journald logs and a weekly image prune. The
   `docker-networks` unit creates `edge` (bridge), `dmz` (macvlan on NIC `dmz`, 10.10.100.0/24) and
   the door networks `door-calibre`, `door-clu`, `door-jdownloader`, `door-komga`, `door-suwayomi`,
