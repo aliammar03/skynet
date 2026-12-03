@@ -1,8 +1,8 @@
 # ops
 
 The agent's VM: Claude Code as user `skynet` (no sudo), reachable from Discord `#skynet` and the
-Claude app. VMID 9091 · 10.10.90.91 · VLAN 90 · server-proxmox-core · 4 vCPU / 6 GB (8 until its
-next restart) / 64 GB.
+Claude app. VMID 9091 · 10.10.90.91 · VLAN 90 · server-proxmox-core · 4 vCPU / 6 GB (3 guaranteed;
+8 and 6 until `proxmox.sh`'s `qm set` runs) / 64 GB.
 
 - **Sessions:** `skynet-agent` (tmux `skynet`: the persistent Discord + Remote Control conversation)
   and `skynet-spawn` (tmux `spawn`: on-demand sessions from the Claude app, one git worktree each).

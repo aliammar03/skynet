@@ -2,9 +2,9 @@
 # Creates the docker-dmz VM on server-proxmox-core. Run as root on the node; the installer ISO
 # (`nix build .#installer-docker-dmz`) must be in local:iso. The MAC must match net.nix.
 # net0: VLAN 100 (DMZ), tagged: the host IP and the doors' macvlan parent.
-# Ballooning: 10 GB guaranteed, up to 12 (its containers held 6.3 GiB before Mylar3 and SABnzbd, and
-# the node had squeezed it to its old 8 GB floor, 0.7 GiB left; 2026-10-29), and double the balloon
-# shares, so when the node passes 80% this VM gives back its page cache last.
+# Ballooning: 10 GB guaranteed, up to 12, and double the balloon shares, so when the node passes 80%
+# this VM gives back its memory last. Its containers hold 8.6 GiB, 3.8 of it idle, which zram
+# (base.nix) keeps compressed at the floor (2026-12-03).
 # On the running VM: qm set 10010 --memory 12288 --balloon 10240, then qm reboot 10010.
 # scsi0: 193 GiB, thin: the ESP, a 64 GiB root and 128 GiB of btrfs (disk.nix).
 set -eu

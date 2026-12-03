@@ -51,7 +51,6 @@ in
       OOMScoreAdjust = -500; # on a full 1 GB, the kernel kills a deploy's evaluation, not DNS
     };
   };
-  zramSwap.enable = true; # comin evaluates the flake here; zram absorbs that peak
 
   systemd.services.technitium-sync = {
     description = "Apply dns/ (settings, aliammar.net, the SSO login) to Technitium";
