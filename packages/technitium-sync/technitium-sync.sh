@@ -1,10 +1,11 @@
 # shellcheck shell=bash
 # technitium-sync: applies dns/ to the local Technitium through its HTTP API (dns/README.md):
-# the settings, then the aliammar.net zone, replaced whole by the file, then the SSO login if SSO
-# is set. Idempotent. modules/dns.nix runs it at boot and on every deploy that changes dns/. By
-# hand, e.g. against a test server:
+# the settings, then the aliammar.net zone, replaced whole by the file, then the apps, then the SSO
+# login if SSO is set. Idempotent. modules/dns.nix runs it at boot and on every deploy that changes
+# dns/. By hand, e.g. against a test server:
 #   API=http://127.0.0.1:15380/api PASSWORD_FILE=… SETTINGS=dns/settings.json \
-#     ZONE_FILE=dns/aliammar.net.zone [SSO=dns/sso.json SSO_CLIENT_ID=… SSO_SECRET_FILE=…] \
+#     ZONE_FILE=dns/aliammar.net.zone APPS=dns/apps.json \
+#     [SSO=dns/sso.json SSO_CLIENT_ID=… SSO_SECRET_FILE=…] \
 #     bash packages/technitium-sync/technitium-sync.sh
 set -euo pipefail
 api=${API:-http://127.0.0.1:5380/api}
@@ -57,6 +58,34 @@ esac
 call "zones/import?zone=$zone&overwriteZone=true" -H 'Content-Type: text/plain' \
   --data-binary @"$ZONE_FILE" >/dev/null
 
+# The apps (dns/apps.json, app name → its config): a missing one is installed from Technitium's
+# store, each config is set whole and must read back as written, and an installed app the file
+# doesn't name is uninstalled.
+uri() { jq -rn --arg v "$1" '$v | @uri'; }
+list=$(call apps/list)
+mapfile -t installed < <(jq -r '.response.apps[].name' <<<"$list")
+mapfile -t wanted < <(jq -r 'keys[]' "$APPS")
+for app in "${installed[@]}"; do
+  jq -e --arg a "$app" 'has($a)' "$APPS" >/dev/null ||
+    call apps/uninstall --data "name=$(uri "$app")" >/dev/null
+done
+for app in "${wanted[@]}"; do
+  if ! jq -e --arg a "$app" 'any(.response.apps[]; .name == $a)' <<<"$list" >/dev/null; then
+    store=$(call apps/listStoreApps)
+    url=$(jq -r --arg a "$app" '.response.storeApps[] | select(.name == $a) | .url' <<<"$store")
+    [[ -n $url ]] || {
+      echo "technitium-sync: no app named $app in Technitium's store" >&2
+      exit 1
+    }
+    call apps/downloadAndInstall --data "name=$(uri "$app")&url=$(uri "$url")" >/dev/null
+  fi
+  jq -j --arg a "$app" '"name=\($a | @uri)&config=\(.[$a] | tojson | @uri)"' "$APPS" |
+    call apps/config/set --data @- >/dev/null
+  call "apps/config/get?name=$(uri "$app")" |
+    jq -e --slurpfile want "$APPS" --arg a "$app" '(.response.config | fromjson) == $want[0][$a]
+      or ("app \($a): config not applied\n" | halt_error(1))' >/dev/null
+done
+
 # The login through admin Authelia (dns/sso.json): this server's client ID and secret beside the
 # file's keys, the secret on stdin. Technitium compares each value and restarts its web service 2 s
 # after a change, so the read-back waits that out; it shows the secret only as set or not.
@@ -81,4 +110,4 @@ if [[ -n ${SSO:-} ]]; then
 fi
 
 call user/logout >/dev/null
-echo "technitium-sync: settings, $zone${SSO:+ and the SSO login} applied"
+echo "technitium-sync: settings, $zone, apps${SSO:+ and the SSO login} applied"
