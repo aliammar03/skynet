@@ -1,7 +1,7 @@
 # technitium-core
 
 DNS server: Technitium, configured only from `dns/` (ADR-0005, `dns/README.md`).
-VMID 7051 · 10.10.70.51 · server-proxmox-core · 2 vCPU / 1 GB / 16 GB.
+VMID 7051 · 10.10.70.51 · server-proxmox-core · 2 vCPU / 1.5 GB / 16 GB.
 
 - **NIC** (MAC pinned in `proxmox.sh`, matched in `net.nix`): `lan` = net0, tag 70.
 - **Install / rebuild:** `runbooks/new-vm.md`: the installer ISO
@@ -14,7 +14,7 @@ VMID 7051 · 10.10.70.51 · server-proxmox-core · 2 vCPU / 1 GB / 16 GB.
   - logs go to the journal (`journalctl -u technitium-dns-server -u technitium-sync`);
   - the host resolves through its own Technitium, then technitium-network (`net.nix`);
   - `gratuitous-arp` announces the address once it's up, so OPNsense learns a new MAC at once;
-  - zram swap absorbs comin's evaluation on 1 GB;
+  - zram swap absorbs the peak of comin's evaluation;
   - `technitium-stats.timer` writes the dashboard's last hour every 5 minutes for node-exporter
     (`/var/lib/node-exporter/technitium.prom`): queries by response and by how they were answered,
     clients, cache (`DnsFailing`, `DnsStatsStale`).
