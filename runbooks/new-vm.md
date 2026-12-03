@@ -228,7 +228,7 @@ snapshot; then `touch /opt/appdata/.data-ready && systemctl start docker-doco-cd
     and about 2 GiB for the node itself stay under 80% of its RAM. Past that, Proxmox holds every
     ballooned guest at its minimum and swaps the rest on the node.
   - `--balloon 0` (off) for PCI passthrough (OPNsense, Unraid), whose memory is pinned whole
-    anyway, and for small critical guests (the 1 GB DNS VMs).
+    anyway, and for small critical guests (the 1.5 GB DNS VMs).
   - A changed setting applies at the VM's next start (`qm reboot <vmid>`).
 - A NixOS host serving :53 needs `services.resolved.enable = false`.
 - A Docker host's first deploy pulls every image at once (docker-dmz: 22 GB in about 5 minutes). A

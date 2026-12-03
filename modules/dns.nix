@@ -48,7 +48,7 @@ in
     };
     serviceConfig = {
       LoadCredential = credential;
-      OOMScoreAdjust = -500; # on a full 1 GB, the kernel kills a deploy's evaluation, not DNS
+      OOMScoreAdjust = -500; # out of memory, the kernel kills a deploy's evaluation, not DNS
     };
   };
 
