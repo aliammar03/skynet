@@ -34,6 +34,10 @@
 - A start that fails anyway (a changed password, a re-pinned cert) is a restart loop: `CrashLoop`
   and `DeployFailing`, with the cause in its log. That's why it's a stack of its own: doco-cd
   redeploys a whole stack when one of its containers dies.
+- Clients come only through the Open API, which the exporter reaches with its web login
+  (`OMADA_OPENAPI_AUTH: web_session`). Its default, `auto`, needs an Open API app's ID and secret
+  on a controller that isn't a Fusion one; without them it logs `openapi_disabled` once at start
+  and exports no client.
 - A re-pinned controller cert changes `omada.pem`; its fingerprint in the `skynet.pinned-cert` label
   must change with it.
 - Omada's logs come by syslog (its global Remote Logging: 10.10.50.40, UDP 5516;
