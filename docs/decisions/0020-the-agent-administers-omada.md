@@ -10,7 +10,8 @@ decision-makers: Ali
 
 Ali asked (2026-12-05) for his phone, laptop and Steam Deck to be fast on Wi-Fi. He gave the agent
 "full access, diagnose and fix everything: tell me what you'd change and why, then I approve and
-you implement it."
+you implement it." He also asked for no PR per change: "we only PR when a configuration is stable
+and known to be working."
 
 Omada's controller (CT 525) runs the Wi-Fi, the two APs and the switch. Its settings live in its own
 database, not in files git could hold. Until now the agent had only the exporter's viewer account,
@@ -23,10 +24,12 @@ calls. It uses an administrator account of its own, and covers the Wi-Fi network
 roaming, the APs and the switch, and firmware.
 - **The account:** Ali creates it and types its password in (`hosts/ops/omada.sops.yaml`). ops
   renders the login body for the agent's calls.
-- **Each change is a PR first.** The PR says what changes, why, what it should gain and what it
-  interrupts, and records the setting in `hosts/omada/`. Ali's merge approves it. The agent then
-  applies it and measures it, and puts it back if it does worse.
-- **Changes that drop clients or links** run at a time the PR names: a radio's channel or width, a
+- **Each change goes ahead on Ali's go in chat.** The agent says what it would change, why, what it
+  should gain and what it interrupts. After Ali's go it applies the change and measures it, and puts
+  it back if it does worse. Omada's audit log records each change.
+- **Git records the result, not each step.** Once a configuration is stable and known to work, one
+  PR writes it down in `hosts/omada/`, each setting with its reason.
+- **Changes that drop clients or links** say so before Ali's go: a radio's channel or width, a
   network's security, a reboot, firmware.
 - **The switch's ports and VLANs** carry every trunk and the agent's own way in. They change only
   with Ali at hand.
@@ -35,11 +38,14 @@ roaming, the APs and the switch, and firmware.
 
 ### Consequences
 
-- Good, because Ali approves a reason and the agent does the clicking, measuring before and after.
-- Good, because the settings that matter get written down in git, where they weren't.
+- Good, because tuning moves at the speed of a chat, not a PR per experiment. Ali approves a reason,
+  and the agent does the clicking and measures before and after.
+- Good, because the settled settings get written down in git, where they weren't.
+- Bad, because git doesn't describe Omada between a change and its PR. Until then, Omada's audit
+  log and the agent's reports do.
 - Bad, because what the agent sets lives in the controller's database. It comes back with CT 525's
   backup, and `hosts/omada/` only says what it should be.
-- Bad, because a wrong radio or switch setting reaches the whole house. The PR names what it
+- Bad, because a wrong radio or switch setting reaches the whole house. Each proposal names what it
   interrupts, and switch changes wait for Ali.
 
 ## More Information
