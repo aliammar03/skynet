@@ -24,9 +24,15 @@
 - **Upstream:** [OmadaBridge](https://github.com/RCooLeR/omada_exporter)
 
 **Gotchas**
-- It exits when the controller doesn't answer at its start ("App failed to run"), so a controller
-  outage is a restart loop (Docker backs off). That's why it's a stack of its own: doco-cd redeploys
-  a whole stack when one of its containers dies.
+- Its start fails when the controller doesn't answer ("App failed to run"), and after their node
+  (server-proxmox-network) boots, CT 525 answers 2–3 minutes after docker-admin is up. So its
+  entrypoint waits until `/api/info` gives the controller's ID, logging wget's error for each try
+  that can't connect. The healthcheck's 5-minute start period keeps the wait from being
+  `unhealthy`, which doco-cd answers with a restart (and a post to `#alerts`). A longer wait is
+  `TargetDown`.
+- A start that fails anyway (a changed password, a re-pinned cert) is a restart loop: `CrashLoop`
+  and `DeployFailing`, with the cause in its log. That's why it's a stack of its own: doco-cd
+  redeploys a whole stack when one of its containers dies.
 - A re-pinned controller cert changes `omada.pem`; its fingerprint in the `skynet.pinned-cert` label
   must change with it.
 - Omada's logs come by syslog (its global Remote Logging: 10.10.50.40, UDP 5516;

@@ -1,14 +1,26 @@
 # Omada (CT 525): the controller, its APs and switches, their ports, and the client count, through
 # the controller's web API as a viewer (README.md). OmadaBridge, the
 # maintained fork of charlie-haley's exporter; its Home Assistant side (MQTT) and device control stay
-# off. A stack of its own: it exits when the controller doesn't answer at its start, and a restart
-# loop then restarts nothing else. VictoriaMetrics scrapes it by name on `edge`
-# (stacks/admin/metrics/scrape.yaml).
+# off. A stack of its own: it exits when its start fails, and a restart loop then restarts nothing
+# else. VictoriaMetrics scrapes it by name on `edge` (stacks/admin/metrics/scrape.yaml).
 services:
   omada-exporter:
     container_name: omada-exporter
     image: docker.io/rcooler/omada_exporter:2.4.4@sha256:8586f9754157570ae1ecbb5551036c12a2972c10caf23ec28f18012db19c96e1
     restart: unless-stopped
+    # Its start fails when the controller doesn't answer, and after their node boots, CT 525
+    # answers 2–3 minutes after docker-admin is up. So it starts once /api/info gives the
+    # controller's ID (README.md → Gotchas). The wait sends no credentials and skips the cert
+    # check; the exporter's start checks the cert and logs why it fails. $$: the container's shell
+    # reads it, not compose.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        until wget -q -T 5 --no-check-certificate -O - https://Omada:8043/api/info
+        | grep -q '"errorCode":0,'; do sleep 5; done;
+        exec /usr/bin/omada-exporter "$$@"
+      - omada-exporter
     env_file: secret.sops.env # OMADA_USER, OMADA_PASS
     environment:
       # TLS is checked against the controller's self-signed cert (caddy-admin's pin), whose name is
@@ -41,6 +53,10 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+      # The wait above: Docker doesn't count a failed check in the first 5 minutes, so the wait
+      # isn't `unhealthy`, which doco-cd answers with a restart (.doco-cd.admin.yml). It checks
+      # every 5 s meanwhile, so the exporter is healthy within 5 s of its start.
+      start_period: 5m
 
 networks:
   edge:
