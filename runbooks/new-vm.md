@@ -221,14 +221,15 @@ snapshot; then `touch /opt/appdata/.data-ready && systemctl start docker-doco-cd
 - VLAN 50 is untagged on both nodes; every other VLAN is tagged.
 - **Ballooning:** `--memory` is the most a VM gets, `--balloon` the least. Proxmox keeps the minimum
   guaranteed and reclaims the rest, mostly page cache, only once the node passes 80% use.
-  - Give a minimum of the working set plus headroom (`free -m`'s used, not its cache) to a guest
-    that is well under its memory: the Docker hosts and ops. At its minimum, a guest's idle memory
-    goes to zram swap (`modules/base.nix`).
+  - Give a minimum of the working set (`free -m`'s used, not its cache) plus about 1 GB for comin's
+    evaluation of each new commit to a guest that is well under its memory: docker-dmz and ops. At
+    its minimum, a guest's idle memory goes to zram swap (`modules/base.nix`).
   - The minimums must fit: on each node, the ballooned guests' minimums, the others' whole memory
     and about 2 GiB for the node itself stay under 80% of its RAM. Past that, Proxmox holds every
     ballooned guest at its minimum and swaps the rest on the node.
   - `--balloon 0` (off) for PCI passthrough (OPNsense, Unraid), whose memory is pinned whole
-    anyway, and for small critical guests (the 1.5 GB DNS VMs).
+    anyway; for small critical guests (the 1.5 GB DNS VMs); and for docker-admin, whose node sits at
+    80%: there a balloon takes memory back while comin's evaluation grows, and the guest stalls.
   - A changed setting applies at the VM's next start (`qm reboot <vmid>`).
 - A NixOS host serving :53 needs `services.resolved.enable = false`.
 - A Docker host's first deploy pulls every image at once (docker-dmz: 22 GB in about 5 minutes). A
