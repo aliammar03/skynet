@@ -25,7 +25,7 @@
 
 **Gotchas**
 - Its start fails when the controller doesn't answer ("App failed to run"), and after their node
-  (server-proxmox-network) boots, CT 525 answers 2–3 minutes after docker-admin is up. So its
+  (server-proxmox-network) boots, CT 525 answers up to 3 minutes after docker-admin is up. So its
   entrypoint waits until `/api/info` gives the controller's ID, logging wget's error for each try
   that can't connect. The healthcheck's 5-minute start period keeps the wait from being
   `unhealthy`, which doco-cd answers with a restart (and a post to `#alerts`). A longer wait is
