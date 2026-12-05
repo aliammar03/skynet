@@ -26,7 +26,7 @@ services:
   # Its sessions (encrypted with the session secret), so they outlive a restart of Authelia.
   redis:
     container_name: authelia-redis
-    image: docker.io/library/redis:8.10.3-alpine@sha256:896f241f438ab6a210cfb24f573b84bea721a4cbe67f1b4fd07eb638b3b02a7b
+    image: docker.io/library/redis:8.12.1-alpine@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
     restart: unless-stopped
     # Saved to disk each minute something changed, and when it stops: a reboot keeps them too.
     command: [redis-server, --save, "60 1", --appendonly, "no"]
