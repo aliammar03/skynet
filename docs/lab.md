@@ -14,6 +14,10 @@ number.
 PVE 9.2 on Debian 13. The nodes aren't clustered. What the lab adds to them is `hosts/pve/`; their
 config otherwise is Ali's.
 
+Nothing on the network node balloons: OPNsense, docker-admin and technitium-network keep their whole
+memory, and Omada may use up to its 3 GiB. Together that's 12.5 of the node's 14.5 GiB, leaving it
+about 2, so a guest more there needs RAM first.
+
 ## VLANs
 
 `10.10.<vlan>.0/24`, gateway `.1`: 10 Trusted · 20 Servers · 30 IoT · 40 Guest · 50 Mgmt (vmbr0's

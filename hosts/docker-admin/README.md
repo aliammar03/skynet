@@ -2,9 +2,10 @@
 
 Admin Docker host: doco-cd (target `admin`), caddy-admin, admin Authelia, Gatus and the
 observability stacks (ADR-0006).
-VMID 5040 · 10.10.50.40 · server-proxmox-network · 2 vCPU / 4 GB (3 guaranteed) / 32 GB system +
+VMID 5040 · 10.10.50.40 · server-proxmox-network · 2 vCPU / 4 GB, no balloon / 32 GB system +
 32 GB data. Its first week with the observability stacks (2026-10-27 to 11-03): 1.8 GB in use on
-average, 2.5 GB at most.
+average, 2.5 GB at most. comin's evaluation of a new commit takes about 1 GB more for a minute, so
+it has no balloon (`proxmox.sh`).
 
 - **NICs** (MACs pinned in `proxmox.sh`, matched in `net.nix`): `lan` = net0, untagged, because VLAN
   50 is vmbr0's native VLAN on this node; `adm60` = net1, tag 60, no host IP (caddy-admin's macvlan
