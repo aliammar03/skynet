@@ -35,6 +35,11 @@ services:
       # change as it roams. On for the Wi-Fi plan's tuning and its week's run (docs/plans/wifi.md);
       # its close keeps it or turns it off.
       OMADA_TRACK_CLIENT_METRICS: "true"
+      # Clients come only through the Open API. Without an Open API app, `auto` turns it off on a
+      # controller that isn't a Fusion one, like this one; `web_session` reaches it with the viewer
+      # login. It also turns on the VPN and ISP collectors, which find nothing without an Omada
+      # gateway.
+      OMADA_OPENAPI_AUTH: web_session
       # A port label that changes with traffic, each change a new series.
       OMADA_INCLUDE_PORT_ACTIVITY_LABEL: "false"
     extra_hosts: ["Omada:10.10.50.25"]
