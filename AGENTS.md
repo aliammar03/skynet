@@ -17,7 +17,8 @@ each kind of thing lives; work in flight is in `docs/plans/`.
    docker-admin, docker-dmz, PBS and the two DNS servers, both Docker hosts' doco-cd MCP restart and
    job tools, and an Alertmanager silence for your own planned work, ending within 4 hours, its
    comment naming the work, ADR-0011; reading Unraid's copies on PBS and docker-dmz to put back what
-   was lost, ADR-0015; admin of Komga and Uchiyomi through their APIs, ADR-0016) · change (PR) ·
+   was lost, ADR-0015; admin of Komga and Uchiyomi through their APIs, ADR-0016; admin of Omada
+   through its API, each change on Ali's go in chat, ADR-0020) · change (PR) ·
    never (merge, private keys or a Docker socket outside those hosts, OPNsense / Proxmox host /
    Unraid config, deleting data). Root changes nothing about rule 2: a fix by hand is followed by
    its PR, or undone.
