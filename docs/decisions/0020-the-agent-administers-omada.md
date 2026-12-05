@@ -44,5 +44,5 @@ roaming, the APs and the switch, and firmware.
 
 ## More Information
 
-Ali, 2026-12-05, with the Wi-Fi plan (`docs/plans/wifi.md`). The account: `hosts/ops/README.md`,
+Ali, 2026-12-05, with the Wi-Fi plan (#235). The account: `hosts/ops/README.md`,
 `hosts/omada/README.md`.
