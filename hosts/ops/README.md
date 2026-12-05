@@ -39,6 +39,13 @@ Claude app. VMID 9091 · 10.10.90.91 · VLAN 90 · server-proxmox-core · 4 vCPU
   - `uchiyomi-login.json` is the body of `POST /api/setup` (once) and `POST /auth/login` (user
     `skynet`), which answers a 15-minute JWT (`accessToken`): keep it in a 0600 file, never in a
     transcript.
+- **Omada (ADR-0020):** `omada_password` (`hosts/ops/omada.sops.yaml`, typed by Ali, who made the
+  account), the agent's administrator account `skynet`, straight to the controller:
+  - `omada-login.json` is the body of `POST https://Omada:8043/<omadacId>/api/v2/login`, with
+    `--cacert stacks/admin/caddy-admin/certs/omada.pem --resolve Omada:8043:10.10.50.25`. The
+    omadacId comes from `GET /api/info`.
+  - The login answers a token, which goes back as the `Csrf-Token` header, and a session cookie. Keep
+    both in 0600 files, never in a transcript.
 - **doco-cd MCP (`doco-admin`, `doco-dmz` in `.mcp.json`):** `doco_<target>_api_key` (= that Docker
   host's `doco_api_secret`) is rendered to `/run/secrets/rendered/doco-<target>.headers.json`, which
   Claude Code's `headersHelper` prints as the `x-api-key` header. For each server,

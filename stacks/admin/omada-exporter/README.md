@@ -2,9 +2,10 @@
 
 - **Purpose:** OmadaBridge reads the Omada controller (CT 525,
   Omada 6.2) as a viewer: the controller, each AP and switch (uptime, CPU, memory, radios'
-  utilization and interference, ports), site alerts, and the client count. Its Home Assistant side
-  (MQTT) and device control are off; per-client metrics too (a series per client, relabelled as it
-  roams).
+  utilization and interference, ports), site alerts, and each client: its signal, SNR and link
+  rates, its AP and Wi-Fi generation (`omada_client_*`). The per-client metrics are on for the Wi-Fi
+  plan's tuning and its week's run (`docs/plans/wifi.md`). Its Home Assistant side (MQTT) and device
+  control are off.
 - **URL:** none (not routed). VictoriaMetrics scrapes `omada-exporter:9202` once a minute on
   `edge` (`stacks/admin/metrics/scrape.yaml`); Gatus checks `/healthz`.
 - **Auth mode:** none.
