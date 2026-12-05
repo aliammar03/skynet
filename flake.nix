@@ -19,7 +19,7 @@
     # timed rollback before it merges (docs/plans/autonomy.md → Verify and roll back, step 7). Its
     # newest release, v0.14.0, is older than this commit.
     comin = {
-      url = "github:nlewo/comin/f95451172287f3cb36249a2cdef56efa9bbeef19";
+      url = "github:nlewo/comin/d1fba021462e8bba69ada2547640ae67d8d10a92";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
