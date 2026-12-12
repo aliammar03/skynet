@@ -39,7 +39,7 @@ services:
 
   comics-tools:
     container_name: comics-tools
-    image: docker.io/library/python:3.15.2-alpine3.24@sha256:20a82dbc2783112ddb91d1534603f802d222a3e63e593cd002eb2ac534e70211
+    image: docker.io/library/python:3.15.3-alpine3.24@sha256:550c6ac9dec1fe3330ce2d0e5532f1455f3ef81b16a4b0c23f41e7ea19edf919
     restart: unless-stopped
     command: [python3, -I, /tools/comics_tools.py]
     # The bot's token (to read Ali's ✅ back from Discord) and the apps' keys; never the agent's.

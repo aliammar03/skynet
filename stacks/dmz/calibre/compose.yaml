@@ -5,7 +5,7 @@ services:
   calibre:
     container_name: calibre
     # linuxserver's build tags; Renovate reads them through a versioning rule (renovate.json).
-    image: lscr.io/linuxserver/calibre:v9.17.0-ls430@sha256:b198fc03a6abc6be7e251a9958e50e74634b00e447c7b25e92c191c8077ba378
+    image: lscr.io/linuxserver/calibre:v9.20.0-ls438@sha256:c70c417326a95bd2c72454c1c50448887af416b45ecc97145a4d7731b7b22612
     restart: unless-stopped
     environment:
       PUID: "1000"
