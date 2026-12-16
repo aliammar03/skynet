@@ -5,6 +5,11 @@ users:
         password: ENC[AES256_GCM,data:3NINHaJpKtENrLP8PlLpoufMyAsxAaAB5jBOObCk8f63rmzibhIsagdGyKzqCdUaz6zQFf1rRggummUTYIc3axPa6WjFWwKxJGFb401x/df85pq8+8tHQ1al+fGPXnB/1Q==,iv:yUti8cTuHYKg8boJKjEtKZq7YBVipOXMDwRpB9+tq8c=,tag:wxJkVxMJ28gV6Tqs3+VFRw==,type:str]
         groups:
             - ENC[AES256_GCM,data:cfslkclt,iv:g/c36MQv+Hx7IYP50ucjCuMCLxrlPZekJcspeFtmYLM=,tag:lCvMX+ZVDE6FYyAqZvZjjg==,type:str]
+    skynet-smoke:
+        displayname: ENC[AES256_GCM,data:AaFIycEPLyozGGNwN935jkve,iv:igT2pVCS0yuG5FDoE1oLwYQitA4Ccy5IMmGEl2l58Nw=,tag:4RMaNXmhxKkooWXifr3V1A==,type:str]
+        email: ENC[AES256_GCM,data:x8xLn9LPYZE86U7CzZvirmd9T9vjAQ4fRg==,iv:BN0VrPTBUiNWPZkI/XAnFcIQC9AoPaIJf87NftjzQBQ=,tag:HiYKx7iu6rHpBlWUgs6/lg==,type:str]
+        groups: []
+        password: ENC[AES256_GCM,data:XkQkD0P/a1JNHXjQEOA2mwSUr1KROxOgfC+r3/iRL1idAhutOlXKMHDay1cVEwJfFZpunemhvfTsKsp2nZN9DLi+eQfAYThnCoTcHyyH6o6VZeEdM7BXJZwHiBjTUE+ejQ==,iv:ugup/iizpSNMdT6ispkXJl3ltF9T+ITG+96sRoAW+Is=,tag:0+kav/GlUtpErgyhFz/ZsQ==,type:str]
 sops:
     age:
         - enc: |
@@ -25,7 +30,7 @@ sops:
             R885ZYnk+y2vZ1lf2Pt+Sfx+VigW2Sq6IkVA7Qcxxhb3oj5f0tIM/Q==
             -----END AGE ENCRYPTED FILE-----
           recipient: age1tkp56dteeem3l4jc6vjjfy82aepghf6fe0dxtlqqmqrk5p90ryequsakza
-    lastmodified: "2026-10-24T08:45:00Z"
-    mac: ENC[AES256_GCM,data:xkD0AQZKPjYoPl+H5B6QfDubPFd9xFyhn0R7akyJXYWeaUPWv/aBWgJEXxoBCNEwVIkevrgb0h6BfjQ8iXu6H5pvwOCEr1SwG0Ioz0JMXBmxIiVL7ALGs5acf17s8vL15TSWjGIvD/xdk7SnNauWdEtNY8kNnmqFnpFYmdm8ntw=,iv:iid/F9ZSMy00zzyV6k5BL+jI4oL//leoVB1omHc4ZmY=,tag:I5w7yTvCenFrmHz4tN4eUg==,type:str]
+    lastmodified: "2026-12-16T08:07:54Z"
+    mac: ENC[AES256_GCM,data:ffl8YgQGuyGvWgXsNvGynJGLBgc5EmMPSPLpnwkkAt2slcLlWMuY5tE7Zw1MYubAffbhuCDUKmk6uCx39QxC2eIsFivir2Dz36XWNbUO/PXXYmYpWP4BX2aTzdpPQNiMKplWjpyCAkfeUappmPby/jB08KJfB5HPUuh3dP1BZkk=,iv:ukhipzi23PuSvE+uuTf/LysPIkG1Bm21ixF17HT+nfo=,tag:7lE9x5OwgsELCC8IFiU42w==,type:str]
     unencrypted_suffix: _unencrypted
     version: 3.13.3
