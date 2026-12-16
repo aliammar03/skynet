@@ -4,8 +4,13 @@
 {
   writeShellApplication,
   coreutils,
+  curl,
   findutils,
   gh,
+  gnugrep,
+  gnused,
+  jq,
+  openssh,
   skynet-merge,
   skynet-verify,
   runtimeEnv ? { },
@@ -14,8 +19,13 @@ writeShellApplication {
   name = "skynet-window";
   runtimeInputs = [
     coreutils
+    curl
     findutils
     gh
+    gnugrep
+    gnused
+    jq
+    openssh
     skynet-merge
     skynet-verify
   ];

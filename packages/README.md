@@ -14,7 +14,7 @@ decision record naming the mature tools it ruled out (`AGENTS.md`, rule 6).
 | `dnsbench` | by hand, on ops | Technitium's forwarders chosen by measurement (`runbooks/dns-speed-test.md`) |
 | `skynet-verify` | ops (`modules/window.nix`), and by hand | whether a stack or a host is well after a change, with its evidence (ADR-0021) |
 | `skynet-merge` | ops (`modules/window.nix`) | whether the window may merge a PR now, gate by gate (ADR-0021) |
-| `skynet-window` | ops, 05:00 (`modules/window.nix`) | the night's merge window: every open PR through `skynet-merge`, then `skynet-verify all`; a dry run until `docs/plans/autonomy.md` step 6 |
+| `skynet-window` | ops, 05:00 (`modules/window.nix`) | the night's merge window: every open PR through `skynet-merge`, then `skynet-verify all`, then the night's kernel reboot; a dry run until `docs/plans/autonomy.md` step 6 |
 
 ## Our own programs elsewhere
 
