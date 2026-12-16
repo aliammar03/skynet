@@ -117,6 +117,11 @@ in
   services.qemuGuest.enable = true;
   services.journald.extraConfig = "MaxRetentionSec=2week";
 
+  # Swap in compressed RAM (zstd, up to half the memory). When the node's balloon takes a guest down
+  # to its minimum, or a peak comes (comin's evaluation, a Chrome), idle memory is compressed here
+  # rather than the host stalling on its own files until the OOM killer.
+  zramSwap.enable = true;
+
   environment.systemPackages = with pkgs; [
     git
     curl

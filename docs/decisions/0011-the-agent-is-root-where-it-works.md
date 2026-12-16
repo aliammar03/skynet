@@ -1,5 +1,5 @@
 ---
-status: superseded by ADR-0021
+status: superseded by ADR-0022
 date: 2026-11-15
 decision-makers: Ali
 ---

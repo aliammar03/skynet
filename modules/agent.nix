@@ -23,11 +23,13 @@ let
   repo = "${home}/skynet";
   hasSecrets = builtins.pathExists (../hosts + "/${config.networking.hostName}/secret.sops.yaml");
   # The Proxmox nodes are standalone (no cluster), so each has its own `skynet@pve` tokens: `read`
-  # (PVEAuditor on /) and `operate` (power only, on pool skynet: ADR-0021).
+  # (PVEAuditor on /) and `operate` (power only, on pool skynet: ADR-0022).
   pveHeader = token: node: {
     owner = "skynet";
     content = ''
-      Authorization: PVEAPIToken=skynet@pve!${token}=${config.sops.placeholder."pve_${node}_${token}_token"}
+      Authorization: PVEAPIToken=skynet@pve!${token}=${
+        config.sops.placeholder."pve_${node}_${token}_token"
+      }
     '';
   };
   # A Docker host's doco-cd API key (= its `doco_api_secret`); Claude Code's `headersHelper`
@@ -180,7 +182,7 @@ in
     secrets.opnsense_read_secret = { };
     templates."pve-core.header" = pveHeader "read" "core";
     templates."pve-network.header" = pveHeader "read" "network";
-    # Power only, on pool skynet (ADR-0021): the window's kernel reboots, and a guest that doesn't
+    # Power only, on pool skynet (ADR-0022): the window's kernel reboots, and a guest that doesn't
     # come back started again. Minted by Ali.
     secrets.pve_core_operate_token = { };
     secrets.pve_network_operate_token = { };
@@ -232,6 +234,18 @@ in
         username = "skynet-smoke";
         password = config.sops.placeholder.authelia_smoke_password;
         keepMeLoggedIn = false;
+      };
+    };
+
+    # The agent's administrator account in Omada (ADR-0020). Ali made the account, so the password
+    # is his, typed into a file of its own.
+    secrets.omada_password.sopsFile = ../hosts/ops/omada.sops.yaml;
+    # The body of Omada's sign-in (POST /<omadacId>/api/v2/login).
+    templates."omada-login.json" = {
+      owner = "skynet";
+      content = builtins.toJSON {
+        username = "skynet";
+        password = config.sops.placeholder.omada_password;
       };
     };
   };

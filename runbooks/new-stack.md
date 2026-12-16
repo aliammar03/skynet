@@ -31,6 +31,7 @@ services:
     image: <registry>/<image>:<tag>@sha256:<digest>   # nix run nixpkgs#crane -- digest <image>:<tag>
     restart: unless-stopped
     env_file: secret.sops.env        # only if it has secrets
+    mem_limit: 512m                  # its measured peak, rounded up: a leak restarts it, not the host
     volumes:
       - ./config.yml:/config/config.yml:ro   # single files, or a subfolder with no *.sops.* files
       - /opt/appdata/<name>:/data            # state; its backup class goes in the README
@@ -45,6 +46,10 @@ networks:
     external: true
 ```
 
+- **Room:** the host must hold the app at its balloon floor. Its size (upstream's figure, else a
+  trial's `container_memory_working_set_bytes`) has to fit in the host's lowest memory left last
+  week, `min_over_time(node_memory_MemAvailable_bytes{instance="<host>"}[7d])`, less 10% of its
+  memory (`MemoryLow`'s line). If it doesn't fit, it waits: another stack goes, or the node gets RAM.
 - **Never mount the stack folder itself.** doco-cd decrypts `secret.sops.env` into it on deploy.
 - Use the image's own healthcheck if it has one. An exec-form check needs its tool (`wget`, `curl`)
   in the image. An image with neither can't have one: say so in a comment and cover it with Gatus.

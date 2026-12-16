@@ -107,7 +107,7 @@ address.
 
 After a VM comes back from an older backup:
 - **Its PVE config is the backup's.** Re-apply what `hosts/<h>/proxmox.sh` (or
-  `hosts/pbs/proxmox.sh`) sets differently now, e.g. docker-admin's `qm set 5040 --balloon 3072`.
+  `hosts/pbs/proxmox.sh`) sets differently now, e.g. docker-admin's `qm set 5040 --balloon 0`.
 - **A NixOS guest boots the backup's generation.** comin then builds `main` and switches to it
   (docker-admin: 7 minutes at a load of 10 on its 2 vCPUs). Judge the host after the switch.
 - **A Docker host whose backup predates the marker** (before 2026-10-27) waits with doco-cd held. As

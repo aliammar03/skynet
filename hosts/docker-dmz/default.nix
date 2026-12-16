@@ -49,7 +49,7 @@ in
   # /opt/appdata is btrfs (disk.nix): btrbk snapshots it for the backup and local restores.
   skynet.docker.appdataSnapshots = true;
 
-  # Redis (paperless, jikan, aiometadata, authelia) asks for it at every start: its background saves
+  # Redis (jikan, aiometadata, authelia) asks for it at every start: its background saves
   # fork.
   boot.kernel.sysctl."vm.overcommit_memory" = 1;
 

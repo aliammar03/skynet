@@ -9,7 +9,8 @@ keys:
 creation_rules:
   # Each host's own files, beside it: its secret.sops.yaml, and what the agent generates for it in a
   # file of its own (it can't add a key to a file it can't decrypt): the admin passwords for Komga
-  # and Uchiyomi on ops (ADR-0016), each DNS server's login client.
+  # and Uchiyomi on ops (ADR-0016), each DNS server's login client. Omada's on ops (ADR-0020) has a
+  # file of its own too, though Ali types it.
   - path_regex: ^hosts/ops/.*\.sops\.[^/]+$
     key_groups:
       - age:

@@ -1,6 +1,6 @@
 # dns
 
-The internal zone, the settings and the login of both Technitium servers, technitium-network and
+The internal zone, the settings, the apps and the login of both Technitium servers, technitium-network and
 technitium-core (ADR-0005). `technitium-sync` (`modules/dns.nix`,
 `packages/technitium-sync/`) applies them through Technitium's API at boot and on every deploy that
 changes them.
@@ -43,6 +43,17 @@ doesn't read back as written (a typo, say), so the deploy fails and comin posts 
 | `loggingType`, `useLocalTime` | console, on | logs go to the journal, in PKT |
 | `logQueries` | on | every query too: the query log, below |
 
+## Apps: `apps.json`
+
+Each key is an app's name in Technitium's App Store, its value the app's whole config. The sync
+installs a missing app from the store (the server downloads it, so the first sync needs the
+internet), sets each config and fails if it doesn't read back as written, and uninstalls an app the
+file doesn't name.
+
+| App | What it does | Why |
+|---|---|---|
+| Drop Requests | drops HTTPS-type (65) questions for `deckbrew.xyz` and `tzatzikiweeb.moe` and their subdomains, from every client (`allowedNetworks` empty: the app's default exempts 10.0.0.0/8) | both sit behind Cloudflare, whose HTTPS records carry an ECH key; a client that uses it (Decky's plugin store, on the Steam Deck) fails to connect from here. With no HTTPS answer the client connects without ECH. A and AAAA answer as usual |
+
 ## The query log
 
 Each query is a line in the journal, so VictoriaLogs keeps 30 days of who asked what (every
@@ -58,8 +69,9 @@ A storm past journald's cap (about 100 lines a second, `modules/observability.ni
 ## The web UI
 
 https://technitium-network.aliammar.net and https://technitium-core.aliammar.net (caddy-admin,
-behind admin Authelia), or http://10.10.70.50:5380 and .51. It's read-only in practice: the zone and
-the keys above are overwritten on the next sync, and a setting changed only in the UI isn't in git.
+behind admin Authelia), or http://10.10.70.50:5380 and .51. It's read-only in practice: the zone,
+the keys and the apps above are overwritten on the next sync, and a setting changed only in the UI
+isn't in git.
 
 - **Log in with SSO**, through admin Authelia (`sso.json`). Each server is an OIDC client of its
   own, named after it, its secret in `hosts/<server>/oidc.sops.yaml` (agent-generated) and its
