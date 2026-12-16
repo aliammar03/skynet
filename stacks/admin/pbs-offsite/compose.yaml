@@ -30,7 +30,7 @@ services:
     command: [sync]
     labels:
       <<: *labels
-      cd.doco.job.schedule: "0 6 * * *" # after both nodes' backups (02:00, 03:30) and the prune
+      cd.doco.job.schedule: "30 7 * * *" # after the backups (02:00, 03:30), the prune and PBS's verify (to ~06:40)
   check:
     <<: *job
     container_name: pbs-offsite-check

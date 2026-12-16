@@ -9,7 +9,7 @@ part of its `/etc` that git holds. ops compares that with the host every day.
 - **Datastore `skynet`:** Unraid's share `pbs` (`10.10.20.20:/mnt/user/pbs`), mounted over NFS at
   `/mnt/datastore/skynet` on first use. Namespaces `core` and `network`, one per node. PVE encrypts
   every chunk before it leaves the node: without PVE's keys (survival kit) the datastore, and its
-  copy on Drive (`stacks/admin/pbs-offsite/`, nightly at 06:00), can't be read.
+  copy on Drive (`stacks/admin/pbs-offsite/`, nightly at 07:30), can't be read.
 - **Jobs** (`etc/proxmox-backup/`): prune per namespace (core 05:00, network 05:15; 14 daily,
   8 weekly, 12 monthly); verify daily at 04:30, after both nodes' backups, so each guest's newest
   backup is verified the same night (`GuestBackupUnverified` relies on it), skipping verified
