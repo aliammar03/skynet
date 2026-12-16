@@ -13,7 +13,7 @@ from Unraid's copies, which the lab can't delete (7, 8). **Agent** steps run on 
 | btrbk snapshots, each Docker host's `/mnt/appdata-pool/@snapshots/` | its `/opt/appdata` | 04:20 | each 2 days, then one a day for 7 | — |
 | restic, `gdrive:skynet/restic/<host>` | each Docker host's `/opt/appdata`, caches left out (`excludes.txt`) | 04:30 | 7 daily, 4 weekly, 12 monthly | its restic password |
 | PBS, datastore `skynet` on Unraid's share `pbs` | every guest but Unraid (2020) and PBS (2040) | network node 02:00, core 03:30 | 14 daily, 8 weekly, 12 monthly | the node's PVE encryption key |
-| `gdrive:skynet/pbs` | that datastore, mirrored | 06:00 | as the datastore; what it drops stays 30 days in Drive's trash | the same keys |
+| `gdrive:skynet/pbs` | that datastore, mirrored | 07:30 | as the datastore; what it drops stays 30 days in Drive's trash | the same keys |
 | Unraid's `undo-pbs/<date>`, PBS `/mnt/undo` | that datastore, whole | 04:00 | 14 nights | the same keys; read-only to PBS |
 | Unraid's `undo-Storage/<date>`, docker-dmz `/mnt/undo` | the share `Storage` | 04:00 | 14 nights | read-only to docker-dmz |
 

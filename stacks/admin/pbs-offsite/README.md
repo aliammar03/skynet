@@ -1,9 +1,9 @@
 # pbs-offsite
 
-- **Purpose:** PBS's datastore, every guest's backups, mirrored to Google Drive every night at 06:00
-  (`sync`), after both nodes' backups and the prune. Wednesdays at 10:00 `check` confirms that Drive
-  holds every datastore file, unchanged (`rclone check --one-way`, by hash). Both are doco-cd
-  `one_off` jobs.
+- **Purpose:** PBS's datastore, every guest's backups, mirrored to Google Drive every night at 07:30
+  (`sync`), after both nodes' backups, the prune and PBS's verify job (04:30 to about 06:40), which
+  rewrites the night's manifests. Wednesdays at 10:00 `check` confirms that Drive holds every
+  datastore file, unchanged (`rclone check --one-way`, by hash). Both are doco-cd `one_off` jobs.
 - **URL:** none (not routed).
 - **Auth mode:** none.
 - **Source:** `/mnt/pbs-datastore`, docker-admin's read-only automount of Unraid's share `pbs`

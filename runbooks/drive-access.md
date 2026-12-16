@@ -38,7 +38,7 @@ From rclone's [Making your own client_id](https://rclone.org/drive/#making-your-
    git switch main
    ```
 3. After the merge, the night's three jobs succeed: the two backups at 04:30, the datastore's copy
-   at 06:00.
+   at 07:30.
 
 A new token from the same client sees everything the client created, so the restic repositories and
 the datastore's copy stay readable. A restore on a bare machine makes its own token the same way, in
