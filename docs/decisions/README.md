@@ -15,7 +15,7 @@ What the lab decided, and who decided it when: one file per decision, in
 | [0008](0008-all-alerts-go-to-discord.md) | Every alert goes to Discord `#alerts` | accepted | 2026-10-27 |
 | [0009](0009-offsite-is-google-drive.md) | Offsite is Google Drive, through rclone with Ali's own OAuth client | accepted | 2026-10-24 |
 | [0010](0010-vms-from-proxmox-sh.md) | No OpenTofu: VMs come from `proxmox.sh` | accepted | 2026-10-23 |
-| [0011](0011-the-agent-is-root-where-it-works.md) | The agent is root on the hosts it works on, and never merges | accepted | 2026-11-15 |
+| [0011](0011-the-agent-is-root-where-it-works.md) | The agent is root on the hosts it works on, and never merges | superseded by ADR-0022 | 2026-11-15 |
 | [0012](0012-v1-archived-fresh-repo.md) | v1 archived, a fresh repo, and the new ops built beside the old | accepted | 2026-10-21 |
 | [0013](0013-write-access-and-a-ruleset.md) | The bot has Write; `main` takes a PR with CI green, and Ali's review on what he owns | accepted | 2026-11-15 |
 | [0014](0014-remote-access-is-tailscale.md) | Remote access is Tailscale, with OPNsense as the subnet router | accepted | 2026-10-31 |
@@ -26,6 +26,7 @@ What the lab decided, and who decided it when: one file per decision, in
 | [0019](0019-one-layout-and-how-work-is-tracked.md) | One layout, and work tracked as issues, plans and records | accepted | 2026-11-16 |
 | [0020](0020-the-agent-administers-omada.md) | The agent administers Omada through its API, each change on Ali's go in chat | accepted | 2026-12-05 |
 | [0021](0021-the-window-is-ours-around-mature-tools.md) | The merge window is three small programs of our own, around mature tools | accepted | 2026-12-16 |
+| [0022](0022-the-agent-is-root-where-it-works-with-power-on-its-guests.md) | The agent is root on the hosts it works on, with power over their guests, and never merges | accepted | 2026-12-16 |
 
 ## A new record
 

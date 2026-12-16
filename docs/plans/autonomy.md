@@ -25,7 +25,12 @@
   (`hosts/ops/README.md` → Unattended runs, `runbooks/incident.md`, `digest.md`, `report.md`);
 - docker-admin's data on a btrfs disk of its own (`hosts/docker-admin/README.md` → Data);
 - step 5's checks: CI builds every host, and fails a long-running service with no healthcheck and a
-  routed app with no Gatus row (`.github/workflows/check.yml`, `stacks/README.md`).
+  routed app with no Gatus row (`.github/workflows/check.yml`, `stacks/README.md`);
+- step 5's window, a dry run: Renovate's PR per stack, the evening review, `skynet-merge`,
+  `skynet-verify` and `skynet-window` (ADR-0021, `hosts/ops/README.md` → The merge window);
+- step 5's new verbs, logged only: the incident's `Fix:` line (`runbooks/incident.md` → The fix),
+  the PVE `operate` token and the kernel reboot the window would make (ADR-0022), the smoke
+  account in both Authelias.
 
 ## What Ali still does
 
@@ -258,12 +263,12 @@ Steps 1–4 are built (above).
 5. **Merges, as a dry run,** in three PRs:
    - **the checks** (built): CI builds every host (`build`, which Ali adds to the ruleset), and fails
      a long-running service with no healthcheck and a routed app with no Gatus row;
-   - **the window:** `renovate.json` (one PR per stack, the tiers, the release ages); the evening
+   - **the window** (built): `renovate.json` (one PR per stack, the tiers, the release ages); the evening
      review; `packages/skynet-merge/`, `skynet-verify/` and `skynet-window/` with
      `modules/window.nix`: the undo point, the smoke checks, the rollback
      (`skynet-restore --whole`) and the window, which for a week logs what it would merge and
      verifies what's live;
-   - **the new verbs, logged only:** the incident fixes; PVE `operate` (Ali mints) and the kernel
+   - **the new verbs, logged only** (built): the incident fixes; PVE `operate` (Ali mints) and the kernel
      reboots, which run in the window.
 6. **Live, on Ali's call** after the dry-run week and a drill (a bad update to a real stack, merged
    in a window, rolled back with its data): the window merges and the incident fixes apply; a

@@ -61,6 +61,25 @@ let
     runtimeEnv = {
       STATE = state;
       GH_ENV = ghEnv;
+      # The kernel reboots (one host a night): who needs one, and the guest each host is.
+      METRICS = "https://metrics.aliammar.net";
+      PBS = hosts.pbs;
+      VMS = kv {
+        ops = "core:9091";
+        docker-dmz = "core:10010";
+        technitium-core = "core:7051";
+        pbs = "core:2040";
+        docker-admin = "network:5040";
+        technitium-network = "network:7050";
+      };
+      PVE = kv {
+        core = "10.10.50.11";
+        network = "10.10.50.10";
+      };
+      OPERATE = kv (
+        lib.genAttrs [ "core" "network" ] (n: config.sops.templates."pve-${n}-operate.header".path)
+      );
+      CERTS = "${../stacks/admin/caddy-admin/certs}";
     };
   };
 
@@ -179,14 +198,18 @@ in
 {
   # Renovate writes its PRs on Mondays before 06:00; a review needs one evening, and a Renovate PR
   # three days, so the week's updates go out from Thursday's window.
-  systemd.services.skynet-review = unit "The evening review of the PRs the window could take" review // {
-    startAt = "*-*-* 19:00:00";
-  };
+  systemd.services.skynet-review =
+    unit "The evening review of the PRs the window could take" review
+    // {
+      startAt = "*-*-* 19:00:00";
+    };
   # After the night's snapshots (04:20), backups (04:30) and Unraid's undo copies (04:00, done by
   # about 04:25), while nobody uses the apps.
-  systemd.services.skynet-window = unit "The night's merge window (a dry run: it merges nothing)" window // {
-    startAt = "*-*-* 05:00:00";
-  };
+  systemd.services.skynet-window =
+    unit "The night's merge window (a dry run: it merges nothing)" window
+    // {
+      startAt = "*-*-* 05:00:00";
+    };
 
   # By hand too, as skynet: `skynet-verify all`, `skynet-merge <pr>`, `skynet-window`.
   environment.systemPackages = [

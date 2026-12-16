@@ -30,6 +30,15 @@ Claude app. VMID 9091 · 10.10.90.91 · VLAN 90 · server-proxmox-core · 4 vCPU
     caddy-admin for the browser path; their certs name the IPs;
   - `curl -sk --netrc-file /run/secrets/rendered/opnsense.netrc https://10.10.50.1/api/…`: `-k`,
     because its pinned cert names a host, not the IP.
+- **Power over its guests (ADR-0022):** `pve_core_operate_token`, `pve_network_operate_token`
+  (`skynet@pve!operate`, role `SkynetPower`: VM.PowerMgmt and VM.Audit on pool `skynet`, which
+  holds ops, docker-dmz, technitium-core and PBS on core, docker-admin and technitium-network on
+  network). Rendered as `pve-core-operate.header` and `pve-network-operate.header`, used like the
+  read ones; for the window's reboots alone.
+- **The smoke checks' Authelia account** `skynet-smoke`: `authelia_smoke_password`
+  (`hosts/ops/authelia-smoke.sops.yaml`), rendered whole as `authelia-smoke.json`, the body of
+  `POST /api/firstfactor` that `stacks/<target>/authelia/smoke.sh` sends. Each Authelia denies it
+  every site.
 - **Komga and Uchiyomi (ADR-0016):** `komga_password` (`hosts/ops/komga.sops.yaml`) and
   `uchiyomi_password` (`hosts/ops/uchiyomi.sops.yaml`), the agent's admin accounts, through
   caddy-apps like any visitor:
@@ -81,7 +90,9 @@ Claude app. VMID 9091 · 10.10.90.91 · VLAN 90 · server-proxmox-core · 4 vCPU
     pulls a stack's new images on its host first, then posts the run's answer on the PR, marked
     with the commit and its verdict.
   - `skynet-window` (05:00) puts every open PR through `skynet-merge` and logs what would merge,
-    then `skynet-verify all`. The log is `/var/lib/skynet-window/log/<date>.txt`, kept 30 days,
+    then `skynet-verify all`, then the host a new kernel would have it reboot: one a night, from
+    comin's `comin_need_to_reboot` and PBS's installed kernels, its guest read with the PVE
+    `operate` token (ADR-0022). The log is `/var/lib/skynet-window/log/<date>.txt`, kept 30 days,
     and the morning digest reads it.
   - By hand, as skynet: `skynet-verify stack dmz/komga --now`, `skynet-verify host docker-dmz`,
     `skynet-merge <pr>`, `skynet-review <pr>` (with `DRY_RUN=1`, it prints instead of posting).
