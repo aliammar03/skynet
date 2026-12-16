@@ -1,0 +1,25 @@
+omada_password: ENC[AES256_GCM,data:biPe2iyfsQykkn8=,iv:t9orXuAHMQIhScSYayKznnAeVXlPPCZIocRhK4IqWw8=,tag:xUrlKMZlmKGljNlb6rVN6g==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSA4SlNoNjFkbWJpeU1jbHpr
+            Skg3Z1o1eHpwdTBuSFFRc20vd2ppZm80bzNFClM1RER4VDYyRzN6Q3g1a2tBMnli
+            Tk1zU2dLRkdxTkxtaTFXc2paaW80a3MKLS0tIERudjB0U05GZzlldnV4WDdGQVVU
+            TmhTMU9DeUpVUllUd2ZQZVZVOHZrNG8Kzxl0oD038gji3CUIKNIfMXv6a4A88lSC
+            B3LcTDb4q4UIWiAxBNjqla5B27duoYGI1KGLygH8Gjut36ieF7PjUw==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1wl4edsa2pvac5nt0vvyagnmk3q756ee7lcy4gs6eenasjsl8eeaq8savt2
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSArMTFYT3NmbHdQQ2tLbkhT
+            OFRoSVo4VDdaQlNtZFlCYUpNeGFwWVNXckZZCjAwbS81WEY3QzhGNTN2alJlR24z
+            Q1U1a0tsRW51SUo1YlFweXpXMWYwUjAKLS0tIHdmdnU3Q1JMRVNhb3RpMXdLM0s3
+            UzVpYzhqR3prVkdMTXZzcDA1Z3pjQjAKORA9m73wLPcac9zeJTnXz41bhKZ0itic
+            j8c0Q1QnMTbMPXEzjs4vU8K2DG5WVyLSp4QAE54fXZb7qiZBhtJnEw==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1vmh2wwd6h6pcqatnzlhf86vnc0pa6gcytga6ng3unlkp3urfrv7qah3khk
+    lastmodified: "2026-12-05T13:35:59Z"
+    mac: ENC[AES256_GCM,data:xoBPxVJOw4Rq8s7wPXhTxIOvOMPztfh3YcruOtjr9qtKAQVlJyWDlfCv+YmkH5h/89a3GkCURT40bRymy3Lrblqgj/UnF1Kj5hCXaKQXuUgnXmDR5tNi5MytwsfJYLOMdRk6qAg8A883XrPFOxUMfrmMSKRt3e5H7+r5D8mUjr8=,iv:30gpaCGi9svx/troViFemy1ptrGxe0WRLSxr6htxd4k=,tag:sQljuWmRj0YFmDzyqDwOtQ==,type:str]
+    unencrypted_suffix: _unencrypted
+    version: 3.13.3

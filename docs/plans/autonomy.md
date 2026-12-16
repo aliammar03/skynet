@@ -117,7 +117,7 @@ version number says.
 - **Where they live:** `packages/skynet-merge/`, `packages/skynet-verify/` and
   `packages/skynet-window/`, flake packages that `modules/window.nix` runs on ops, with the evening
   review (`skynet-review` there, `runbooks/review.md`). All five paths are code-owned: they stand
-  in for Ali's review (ADR-0020).
+  in for Ali's review (ADR-0021).
 
 ## Verify and roll back
 
