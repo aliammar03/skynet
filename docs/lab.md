@@ -14,6 +14,10 @@ number.
 PVE 9.2 on Debian 13. The nodes aren't clustered. What the lab adds to them is `hosts/pve/`; their
 config otherwise is Ali's.
 
+Nothing on the network node balloons: OPNsense, docker-admin and technitium-network keep their whole
+memory, and Omada may use up to its 3 GiB. Together that's 12.5 of the node's 14.5 GiB, leaving it
+about 2, so a guest more there needs RAM first.
+
 ## VLANs
 
 `10.10.<vlan>.0/24`, gateway `.1`: 10 Trusted · 20 Servers · 30 IoT · 40 Guest · 50 Mgmt (vmbr0's
@@ -24,16 +28,16 @@ native VLAN on both nodes) · 60 Admin access · 70 Net services · 80 Identity 
 
 | Guest | Node | Address | Size | Configured by |
 |---|---|---|---|---|
-| ops, VM 9091 | core | 10.10.90.91 | 4 vCPU, 8 GB (6 from its next restart) | `hosts/ops/` |
+| ops, VM 9091 | core | 10.10.90.91 | 4 vCPU, 8 GB (6 once `hosts/ops/proxmox.sh`'s `qm set` runs) | `hosts/ops/` |
 | docker-dmz, VM 10010 | core | 10.10.100.10; caddy-apps .35, cloudflared .33 | 6 vCPU, 12 GB | `hosts/docker-dmz/`, `stacks/dmz/` |
-| technitium-core, VM 7051 | core | 10.10.70.51 | 2 vCPU, 1 GB | `hosts/technitium-core/`, `dns/` |
+| technitium-core, VM 7051 | core | 10.10.70.51 | 2 vCPU, 1.5 GB | `hosts/technitium-core/`, `dns/` |
 | PBS, VM 2040 | core | 10.10.20.40, and 10.10.50.24 for the nodes | 2 vCPU, 4 GB | `hosts/pbs/` |
 | Unraid, VM 2020 | core | 10.10.20.20 | 4 vCPU, 4 GB | Ali; `hosts/unraid/` describes what the lab adds |
 | Home Assistant OS, VM 3050 | core | 10.10.30.50 | 2 vCPU, 2 GB | Ali |
 | athena, CT 10030 | core | 10.10.100.30 | 2 vCPU, 2 GB | its own repo |
 | OPNsense, VM 5001 | network | 10.10.50.1 | 4 vCPU, 4 GB | Ali (below); its config to `skynet-opnsense` through os-git-backup |
 | docker-admin, VM 5040 | network | 10.10.50.40; caddy-admin 10.10.60.60 | 2 vCPU, 4 GB | `hosts/docker-admin/`, `stacks/admin/` |
-| technitium-network, VM 7050 | network | 10.10.70.50 | 2 vCPU, 1 GB | `hosts/technitium-network/`, `dns/` |
+| technitium-network, VM 7050 | network | 10.10.70.50 | 2 vCPU, 1.5 GB | `hosts/technitium-network/`, `dns/` |
 | Omada, CT 525 | network | 10.10.50.25 | 2 vCPU, 3 GB | Ali |
 
 Apps with an address of their own, on docker-dmz's macvlan, because a firewall rule names them:

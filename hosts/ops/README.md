@@ -1,8 +1,8 @@
 # ops
 
 The agent's VM: Claude Code as user `skynet` (no sudo), reachable from Discord `#skynet` and the
-Claude app. VMID 9091 · 10.10.90.91 · VLAN 90 · server-proxmox-core · 4 vCPU / 6 GB (8 until its
-next restart) / 64 GB.
+Claude app. VMID 9091 · 10.10.90.91 · VLAN 90 · server-proxmox-core · 4 vCPU / 6 GB (3 guaranteed;
+8 and 6 until `proxmox.sh`'s `qm set` runs) / 64 GB.
 
 - **Sessions:** `skynet-agent` (tmux `skynet`: the persistent Discord + Remote Control conversation)
   and `skynet-spawn` (tmux `spawn`: on-demand sessions from the Claude app, one git worktree each).
@@ -39,6 +39,19 @@ next restart) / 64 GB.
   - `uchiyomi-login.json` is the body of `POST /api/setup` (once) and `POST /auth/login` (user
     `skynet`), which answers a 15-minute JWT (`accessToken`): keep it in a 0600 file, never in a
     transcript.
+- **Omada (ADR-0020):** `omada_password` (`hosts/ops/omada.sops.yaml`, typed by Ali, who made the
+  account), the agent's administrator account `skynet`, straight to the controller:
+  - `omada-login.json` is the body of `POST https://Omada:8043/<omadacId>/api/v2/login`, with
+    `--cacert stacks/admin/caddy-admin/certs/omada.pem --resolve Omada:8043:10.10.50.25`. The
+    omadacId comes from `GET /api/info`.
+  - The login answers a token and a session cookie, `TPOMADA_SESSIONID`. Each call sends both as
+    headers, `Csrf-Token` and `Cookie`, from 0600 files (`curl -H @file`); curl's cookie file won't
+    do, since loading it drops a cookie for the one-label host `Omada`. Each call also sends
+    `Accept: application/json` and `X-Requested-With: XMLHttpRequest`, without which the
+    controller answers 302. The Open API (`/openapi/v1/<omadacId>/sites/<siteId>/…`) takes the
+    same session with `Omada-Request-Source: web-local`.
+  - Responses go through jq filters, never whole: `loginStatus` echoes the token, and WLAN settings
+    carry the Wi-Fi passwords. A session that leaks ends with `POST /<omadacId>/api/v2/logout`.
 - **doco-cd MCP (`doco-admin`, `doco-dmz` in `.mcp.json`):** `doco_<target>_api_key` (= that Docker
   host's `doco_api_secret`) is rendered to `/run/secrets/rendered/doco-<target>.headers.json`, which
   Claude Code's `headersHelper` prints as the `x-api-key` header. For each server,

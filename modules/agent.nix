@@ -216,6 +216,18 @@ in
         password = config.sops.placeholder.uchiyomi_password;
       };
     };
+
+    # The agent's administrator account in Omada (ADR-0020). Ali made the account, so the password
+    # is his, typed into a file of its own.
+    secrets.omada_password.sopsFile = ../hosts/ops/omada.sops.yaml;
+    # The body of Omada's sign-in (POST /<omadacId>/api/v2/login).
+    templates."omada-login.json" = {
+      owner = "skynet";
+      content = builtins.toJSON {
+        username = "skynet";
+        password = config.sops.placeholder.omada_password;
+      };
+    };
   };
 
   # The Discord channel plugin reads its token from ~/.claude/channels/discord/.env; Claude doesn't

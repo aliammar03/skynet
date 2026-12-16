@@ -1,6 +1,6 @@
 # DNS servers (technitium-network, technitium-core): Technitium, configured only from dns/ in git.
-# technitium-sync applies dns/settings.json, dns/aliammar.net.zone and dns/sso.json through
-# Technitium's HTTP API at boot and on every deploy that changes them (ADR-0005,
+# technitium-sync applies dns/settings.json, dns/aliammar.net.zone, dns/apps.json and dns/sso.json
+# through Technitium's HTTP API at boot and on every deploy that changes them (ADR-0005,
 # dns/README.md).
 {
   config,
@@ -48,13 +48,12 @@ in
     };
     serviceConfig = {
       LoadCredential = credential;
-      OOMScoreAdjust = -500; # on a full 1 GB, the kernel kills a deploy's evaluation, not DNS
+      OOMScoreAdjust = -500; # out of memory, the kernel kills a deploy's evaluation, not DNS
     };
   };
-  zramSwap.enable = true; # comin evaluates the flake here; zram absorbs that peak
 
   systemd.services.technitium-sync = {
-    description = "Apply dns/ (settings, aliammar.net, the SSO login) to Technitium";
+    description = "Apply dns/ (settings, aliammar.net, apps, the SSO login) to Technitium";
     wantedBy = [ "multi-user.target" ];
     requires = [ "technitium-dns-server.service" ];
     after = [ "technitium-dns-server.service" ];
@@ -62,6 +61,7 @@ in
     environment = {
       SETTINGS = "${../dns/settings.json}";
       ZONE_FILE = "${../dns/aliammar.net.zone}";
+      APPS = "${../dns/apps.json}";
       PASSWORD_FILE = "%d/admin-password";
       SSO = "${../dns/sso.json}";
       SSO_CLIENT_ID = config.networking.hostName;

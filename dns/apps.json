@@ -1,0 +1,13 @@
+{
+  "Drop Requests": {
+    "enableBlocking": true,
+    "dropMalformedRequests": false,
+    "allowedNetworks": [],
+    "blockedNetworks": [],
+    "allowedLocalEndPoints": [],
+    "blockedQuestions": [
+      { "name": "deckbrew.xyz", "blockZone": true, "type": "HTTPS" },
+      { "name": "tzatzikiweeb.moe", "blockZone": true, "type": "HTTPS" }
+    ]
+  }
+}
