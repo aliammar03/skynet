@@ -5,7 +5,7 @@ services:
   marinara:
     container_name: marinara
     # It migrates its storage on upgrade, one way (README).
-    image: ghcr.io/pasta-devs/marinara-engine:2.5.1@sha256:2d17e6a8fe1f2eefc4f61b6af2a62d51cd8f4746b35b8b068df71a2259aae663
+    image: ghcr.io/pasta-devs/marinara-engine:2.5.3@sha256:53e7a39c2df7e9d6afbf06d977e79e7bc85c53ba9fc8bc4539451659d77bd7c7
     restart: unless-stopped
     init: true
     # ENCRYPTION_KEY (encrypts the stored API keys: keep v1's), ADMIN_SECRET, SSL_CERT, SSL_KEY,
