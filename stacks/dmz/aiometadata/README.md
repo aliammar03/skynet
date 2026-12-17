@@ -40,5 +40,10 @@
   value.
 - It calls its issuer (`login.aliammar.net`) from inside: caddy-apps answers that name on `edge`
   (a network alias), because the host can't reach its own macvlan IPs.
+- It fetches the links a configuration names (addon manifests, catalogs, stream, subtitle and
+  trailer addons) only from public addresses, or its own `HOST_NAME`. From inside, every lab name is
+  a private address (caddy-apps on `edge`, or Technitium's 10.10.x), so a configuration naming one,
+  `aiostreams.aliammar.net` say, needs it in `OUTBOUND_ALLOWED_PRIVATE_HOSTS`; it logs
+  `Refused to fetch from <host>` otherwise.
 - `TRUST_PROXY_HOPS=2`: caddy-apps, plus cloudflared for public requests. With 1 it would rate-limit
   every public visitor as 10.10.100.33.
