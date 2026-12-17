@@ -130,8 +130,8 @@ let
   };
 
   # `skynet-incident`, each minute: the oldest firing group Alertmanager holds (not silenced, not
-  # inhibited, not the watchdogs) that no run has had in a day goes to one run; one a start, so the
-  # timer brings the next. The report's fix (runbooks/incident.md → The fix) is checked and, until
+  # inhibited, not the watchdogs) that no run has had in a day goes to one run, with the new groups
+  # that started within 10 minutes of it; one run a start, so the timer brings the next. The report's fix (runbooks/incident.md → The fix) is checked and, until
   # step 6, only logged; the report goes to the channel with that note, and stays in
   # ${state}/reports for the digest.
   incident = pkgs.writeShellApplication {
@@ -190,6 +190,10 @@ let
       curl -fsS --max-time 20 'https://alerts.aliammar.net/api/v2/alerts/groups?active=true&silenced=false&inhibited=false' |
         jq -c '[.[] | select(any(.alerts[]; .labels.severity != "none" and .status.state == "active"))]
           | sort_by([.alerts[].startsAt] | min) | .[]' >${state}/groups
+      # One run takes a burst: the oldest new group and every new group that started within 10
+      # minutes of it, since one cause (a power cut, a node down) raises an alert on every host it
+      # touches. The burst waits until its first alert is 5 minutes old, so the rest can arrive.
+      first= keys=() burst=()
       while IFS= read -r g; do
         key=$(jq -r '[.labels.alertname, (.labels.instance // "-")] | join("@")
           | gsub("[^A-Za-z0-9@._-]"; "_")' <<<"$g")
@@ -203,19 +207,29 @@ let
           if [ ! -e "$f" ] || [ $((now - $(stat -c %Y "$f"))) -ge 86400 ]; then new=1; fi
         done <${state}/fingerprints
         [ -n "$new" ] || continue
-        while IFS= read -r fp; do touch ${state}/seen/"$fp"; done <${state}/fingerprints
-        spent=$(cat ${state}/budget-"$today" 2>/dev/null || echo 0)
-        if [ "$spent" -ge ${toString budget} ]; then
-          printf '**%s**: not investigated, today'"'"'s ${toString budget} runs are spent. The digest lists it.\n' "$key" |
-            skynet-post
-          continue
+        start=$(date -d "$(jq -r '[.alerts[].startsAt] | min' <<<"$g")" +%s)
+        if [ -z "$first" ]; then
+          [ $((now - start)) -ge 300 ] || break
+          first=$start
+        elif [ $((start - first)) -gt 600 ]; then
+          break # sorted by start: no later group is in the burst
         fi
-        echo $((spent + 1)) >${state}/budget-"$today"
-        report=$(jq . <<<"$g" | DRY_RUN=1 skynet-run incident "$key") || true
-        printf '%s\n%s\n' "$report" "$(fix_note "$key" "$report")" |
-          tee ${state}/reports/"$(date +%F-%H%M)-$key.md" | skynet-post
-        break
+        while IFS= read -r fp; do touch ${state}/seen/"$fp"; done <${state}/fingerprints
+        keys+=("$key") burst+=("$g")
       done <${state}/groups
+      [ -n "$first" ] || exit 0
+      key=''${keys[0]}
+      [ "''${#keys[@]}" = 1 ] || key="$key+$((''${#keys[@]} - 1))"
+      spent=$(cat ${state}/budget-"$today" 2>/dev/null || echo 0)
+      if [ "$spent" -ge ${toString budget} ]; then
+        printf '**%s**: not investigated, today'"'"'s ${toString budget} runs are spent. The digest lists it.\n' \
+          "''${keys[*]}" | skynet-post
+        exit 0
+      fi
+      echo $((spent + 1)) >${state}/budget-"$today"
+      report=$(printf '%s\n' "''${burst[@]}" | jq -s . | DRY_RUN=1 skynet-run incident "$key") || true
+      printf '%s\n%s\n' "$report" "$(fix_note "''${keys[0]}" "$report")" |
+        tee ${state}/reports/"$(date +%F-%H%M)-$key.md" | skynet-post
     '';
   };
 

@@ -1,7 +1,9 @@
 # Incidents
 
-An unattended run reads this, then one alert group from Alertmanager as data (`skynet-incident`,
-`modules/agent-runs.nix`). It gets each new group once a day, within a daily budget. It investigates
+An unattended run reads this, then a list of alert groups from Alertmanager as data
+(`skynet-incident`, `modules/agent-runs.nix`): one group, or several that started within 10 minutes
+of each other, most often one cause seen from several hosts. It gets each new group once a day,
+within a daily budget, one run per list. It investigates
 and reports, and changes nothing (the fixes come later: `docs/plans/autonomy.md`, step 6). Its last message is
 posted as written to the agent's Discord channel, where Ali reads it and can answer the agent's
 session.
@@ -29,7 +31,9 @@ It has no shell, no restarts and no web.
 At most 1,500 characters of Discord markdown. No secret values, and no link that carries a token.
 The whole answer is the post as it stands: no preamble, and no notes about the run itself.
 
-1. **First line:** `<alertname> on <instance>: <what's wrong, in a few words>`.
+1. **First line:** `<alertname> on <instance>: <what's wrong, in a few words>`, the first group's;
+   with several groups, then `(+N more: <alertname> on <instance>, …)`. One report covers them all:
+   their common cause, or each one's where they differ.
 2. **Evidence:** 2–5 bullets, each a check and what it showed: a value, the gist of a log line, a
    time.
 3. **Cause:** what it is, or the likeliest, and what would tell them apart.
