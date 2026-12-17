@@ -73,7 +73,8 @@ Claude app. VMID 9091 · 10.10.90.91 · VLAN 90 · server-proxmox-core · 4 vCPU
   failed read, goes to `#alerts` (`discord_alerts_webhook`, passed as a systemd credential).
 - **Unattended runs** (`modules/agent-runs.nix`):
   - `skynet-incident`, each minute, hands each new alert group in Alertmanager to a headless run, at
-    most 8 a day. `skynet-digest` (08:00) and `skynet-report` (Mondays 08:30) post the morning
+    most 8 a day. Groups that start within 10 minutes of each other share one run, which waits
+    until the first is 5 minutes old. `skynet-digest` (08:00) and `skynet-report` (Mondays 08:30) post the morning
     digest and the weekly report.
   - Each is a `skynet-run`: `claude -p --restricted` with AGENTS.md, its runbook
     (`runbooks/incident.md`, `digest.md`, `report.md`) and its data. It only reads: the repo,
