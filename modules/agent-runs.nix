@@ -193,7 +193,7 @@ let
       # One run takes a burst: the oldest new group and every new group that started within 10
       # minutes of it, since one cause (a power cut, a node down) raises an alert on every host it
       # touches. The burst waits until its first alert is 5 minutes old, so the rest can arrive.
-      first= keys=() burst=()
+      first="" keys=() burst=()
       while IFS= read -r g; do
         key=$(jq -r '[.labels.alertname, (.labels.instance // "-")] | join("@")
           | gsub("[^A-Za-z0-9@._-]"; "_")' <<<"$g")
