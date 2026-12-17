@@ -50,6 +50,12 @@
       "allowedVersions": "/^6\\.0\\./"
     },
     {
+      "description": "Zilean's Postgres stays on 16, as in Zilean's own compose: a new major can't open the old data directory",
+      "matchFileNames": ["stacks/dmz/zilean/**"],
+      "matchPackageNames": ["docker.io/library/postgres"],
+      "allowedVersions": "<17"
+    },
+    {
       "description": "jikan's databases stay within jikan's own compose (see above)",
       "matchFileNames": ["stacks/dmz/jikan/**"],
       "matchPackageNames": ["docker.io/library/redis"],

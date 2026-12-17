@@ -117,6 +117,8 @@ endpoints:
   - { <<: *forward, name: clu, url: https://clu.aliammar.net/ }
   - { <<: *app, name: aiometadata, url: https://aiometadata.aliammar.net/health/live, conditions: ["[STATUS] == 200"] }
   - { <<: *app, name: aiostreams, url: https://aiostreams.aliammar.net/api/v1/health, conditions: ["[STATUS] == 200"] }
+  # /healthchecks/ready asks its Postgres too. The door answers the rest of Zilean only to AIOStreams.
+  - { <<: *app, name: zilean, url: https://zilean.aliammar.net/healthchecks/ready, conditions: ["[STATUS] == 200"] }
   - { <<: *app, name: komga, url: https://komga.aliammar.net/actuator/health, conditions: ["[STATUS] == 200"] }
   # /healthz asks its Postgres too (the container's own check, /livez, doesn't).
   - { <<: *app, name: uchiyomi, url: https://uchiyomi.aliammar.net/healthz, conditions: ["[STATUS] == 200"] }
