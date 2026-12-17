@@ -27,14 +27,19 @@ Ali had to click every change.
 - The save gate off. On a public instance, anyone could then create configurations.
 - An Authelia identity for the agent, signing in to AIOStreams by OIDC. Ali would still add it to
   Authelia's users file, and each session would need a browser's sign-in flow.
-- A local login of the agent's own, with permission `none`.
+- A local login of the agent's own with permission `none`: sign-in and saves, no dashboard. Ali
+  wanted the dashboard too ("add the ability to open the dashboard's settings. That could help with
+  tuning further"), and AIOStreams has no permission between the two.
+- A local login of the agent's own, an admin.
 
 ## Decision Outcome
 
-Chosen option: a **local login `skynet` with permission `none`**.
-- **What it can do:** sign in, and edit the configurations it holds the password of. It can't open
-  the dashboard, change the instance's settings, create a configuration, or use the proxy or the
-  engines. A throwaway instance confirmed each of these before this record.
+Chosen option: a **local login `skynet`, an admin**.
+- **What it does with it:** reads the dashboard (settings, analytics, logs, live streams) and edits
+  the configurations it holds the password of. An instance setting changes in the stack's compose,
+  by PR, so git keeps describing the instance (rule 2); in the dashboard, only what changes nothing
+  lasting, such as running a task now. A throwaway instance confirmed before this record that a
+  save needs a signed-in session, which is what the login is for.
 - **The household's configuration** is saved to that account once, with the password Ali gave in
   chat. Afterwards the account opens it without asking him again.
 - **How it changes:** toward the goals Ali sets in chat (what should rank first, what to drop), one
@@ -49,12 +54,14 @@ Chosen option: a **local login `skynet` with permission `none`**.
 
 ### Consequences
 
-- Good, because tuning moves at the speed of a chat, measured before and after, without Ali clicking.
-- Good, because the account reaches nothing on the instance but the configurations it holds the
-  password of.
-- Bad, because one more credential can edit the household's configuration, keys included. Taking
-  `skynet` out of `AIOSTREAMS_AUTH` ends it, and removing the saved entry takes the configuration
-  back.
+- Good, because tuning moves at the speed of a chat, measured before and after, without Ali clicking,
+  with the dashboard's numbers (each addon's timings and failures) behind each change.
+- Bad, because an admin login of the agent's own sits on a public instance. Its password is 48
+  random hex characters, and taking `skynet` out of `AIOSTREAMS_AUTH` ends it; removing its saved
+  entry takes the household's configuration back.
+- Bad, because an admin could change instance settings in the dashboard, where git wouldn't see
+  them. This record keeps those in compose.
+- Bad, because one more credential can edit the household's configuration, keys included.
 - Bad, because what the agent sets lives in AIOStreams' database. It comes back with the stack's
   backup; git records the account, not the settings.
 

@@ -7,8 +7,8 @@
 - **Auth mode:** oidc: sign-in through the apps' Authelia (client `aiostreams`), beside its own local
   login (`AIOSTREAMS_AUTH`). Groups map to permissions: `admins` → admin, `family` → createConfig.
   The addon's own URLs (the ones Stremio holds) carry their config and need no sign-in. The agent
-  signs in locally as `skynet`, permission `none` (ADR-0023): it edits the household's
-  configuration, saved to its account, and nothing else.
+  signs in locally as `skynet`, an admin (ADR-0023): it reads the dashboard and edits the
+  household's configuration, saved to its account. The instance's settings change in compose.
 - **Network:** only the `dmz` macvlan, at 10.10.100.65 (v1's address), so OPNsense rule 820
   (`ROLE_USENET_CLIENTS` → usenet 119/563) still names it. Not on `edge`: a public app with a foot in
   both networks would reach every app on `edge` and every neighbour on the macvlan.

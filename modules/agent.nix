@@ -249,9 +249,9 @@ in
       };
     };
 
-    # The agent's login in AIOStreams (ADR-0023), permission `none`: it signs in and edits the
-    # configurations it holds the password of, nothing more. Agent-generated; the same value is in
-    # AIOStreams' AIOSTREAMS_AUTH (stacks/dmz/aiostreams/secret.sops.env). The body of its sign-in
+    # The agent's login in AIOStreams (ADR-0023), an admin: it reads the dashboard and edits the
+    # configurations it holds the password of. Agent-generated; the same value is in AIOStreams'
+    # AIOSTREAMS_AUTH (stacks/dmz/aiostreams/secret.sops.env). The body of its sign-in
     # (POST /api/v1/auth/login).
     secrets.aiostreams_password.sopsFile = ../hosts/ops/aiostreams.sops.yaml;
     templates."aiostreams-login.json" = {
