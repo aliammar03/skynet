@@ -30,3 +30,6 @@
   (`skynet-restore local aiostreams <snapshot>`), not only the revert.
 - It calls its issuer (`login.aliammar.net`) and aiometadata from inside, through Technitium: both
   are .35, caddy-apps' address on the same macvlan.
+- A variable in compose locks its dashboard setting. Two are pinned over what v1's database still
+  holds: `LOG_LEVEL` (it says debug) and `REQUEST_URL_MAPPINGS` (it sends aiometadata to v1's
+  10.10.40.66:3000, which no longer answers).

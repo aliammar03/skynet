@@ -25,8 +25,11 @@ services:
       AIOSTREAMS_OIDC_ALLOW_LOCAL_LOGIN: "true"
       AIOSTREAMS_OIDC_AUTO_REDIRECT: "false"
       AIOSTREAMS_OIDC_ALLOW_INSECURE_REQUESTS: "false"
-      # Pinned here, over its dashboard setting: v1's database says debug, a line per request.
+      # Pinned here, over their dashboard settings (a variable locks its field): v1's database says
+      # debug, a line per request, and sends every request for aiometadata.aliammar.net to v1's old
+      # address (10.10.40.66:3000), which no longer answers.
       LOG_LEVEL: info
+      REQUEST_URL_MAPPINGS: "{}"
     mem_limit: 1g
     volumes:
       - /opt/appdata/aiostreams/data:/app/data # the database (users, configs)
