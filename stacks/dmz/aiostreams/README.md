@@ -3,7 +3,10 @@
 - **Purpose:** AIOStreams, a Stremio addon that gathers streams from many sources (debrid, usenet,
   other addons) into one.
 - **URL:** https://aiostreams.aliammar.net (caddy-apps → `aiostreams:3000` on the `dmz` macvlan).
-  Public through the tunnel: Stremio clients call the addon from anywhere.
+  Public through the tunnel: Stremio clients call the addon from anywhere. Through the tunnel the
+  routes that take a password login answer 403 (caddy-apps' site): password sign-in, the
+  dashboard, the proxy, WebDAV and the SABnzbd and qBittorrent APIs. They work inside the lab and
+  over Tailscale.
 - **Auth mode:** oidc: sign-in through the apps' Authelia (client `aiostreams`), beside its own local
   login (`AIOSTREAMS_AUTH`). Groups map to permissions: `admins` → admin, `family` → createConfig.
   The addon's own URLs (the ones Stremio holds) carry their config and need no sign-in. The agent
