@@ -9,7 +9,7 @@ outside the lab: `runbooks/survival-kit.md`.
 |---|---|---|
 | Ali | GitHub owner, the age master key, root on the Proxmox nodes, OPNsense and Unraid, the Discord server, the Google, Cloudflare, Tailscale and healthchecks.io accounts | everything |
 | `aliammar-skynet` | classic PAT `public_repo`, `workflow` (`github_token`, `hosts/ops/secret.sops.yaml`) | **Write**: branches, PRs, labels, issues. Can't push `main` (the ruleset), or merge what touches a code owner's file without Ali's review; could merge the rest, but won't (ADR-0013) |
-| ops host key | `hosts/ops/secret.sops.yaml`, `hosts/ops/komga.sops.yaml`, `hosts/ops/uchiyomi.sops.yaml`, `hosts/ops/authelia-smoke.sops.yaml` | ops |
+| ops host key | `hosts/ops/secret.sops.yaml`, `hosts/ops/komga.sops.yaml`, `hosts/ops/uchiyomi.sops.yaml`, `hosts/ops/authelia-smoke.sops.yaml`, `hosts/ops/aiostreams.sops.yaml` | ops |
 | the agent (`skynet` on ops) | root on docker-admin, docker-dmz and both DNS servers (sudo), and on PBS (its SSH key from ops, `hosts/ops/agent.pub`); both doco-cd MCPs' restart and job tools; power over the guests in pool `skynet` (ADR-0022) | those five, and the pool's guests' power; everywhere else diagnose only |
 | Discord bot "Skynet" | bot token (`discord_bot_token`, `hosts/ops/secret.sops.yaml`) | `#skynet`; the unattended runs' posts (`skynet-post`, a header file curl reads) |
 | Renovate app | the repo's contents and PRs | PRs; it never merges |
@@ -35,6 +35,7 @@ outside the lab: `runbooks/survival-kit.md`.
 | Omada's viewer `exporter` | user and password (`stacks/admin/omada-exporter/secret.sops.env`, Ali) | the controller, read only |
 | Authelia's OIDC clients | admin's `grafana`, `technitium-network`, `technitium-core`; the apps' `aiostreams`, `aiometadata`, `komga`, `uchiyomi`: secrets agent-generated into each app's `oidc.sops.*` (Technitium's in its host's folder), digests in each Authelia's `oidc-clients.yml` | each app's login |
 | the agent's Komga and Uchiyomi admins | passwords in `hosts/ops/komga.sops.yaml` and `hosts/ops/uchiyomi.sops.yaml` (agent-generated; Ali and ops) | those two apps, through their APIs (ADR-0016) |
+| the agent's AIOStreams login `skynet` | password in `hosts/ops/aiostreams.sops.yaml` (agent-generated; Ali and ops) and in AIOStreams' `AIOSTREAMS_AUTH` (`stacks/dmz/aiostreams/secret.sops.env`, Ali copies it in) | permission `none`: a sign-in, and the configurations it holds the password of, saved to its account (ADR-0023) |
 | the smoke checks' Authelia account `skynet-smoke` | password and its digest in `hosts/ops/authelia-smoke.sops.yaml` (agent-generated); the digest in both Authelias' `users.sops.yml` (Ali) | a login and nothing more: each Authelia denies it every site |
 | Komf's Komga account `komf@aliammar.net` | password in `stacks/dmz/komga/komf.sops.env` (Ali) | Komga's metadata, as an administrator; komga-wiki uses it too |
 | scan-uchiyomi | Ali's Uchiyomi API token, read + write (`stacks/dmz/scan-uchiyomi/secret.sops.env`) | Uchiyomi's library scans |

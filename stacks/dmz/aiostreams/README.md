@@ -6,7 +6,9 @@
   Public through the tunnel: Stremio clients call the addon from anywhere.
 - **Auth mode:** oidc: sign-in through the apps' Authelia (client `aiostreams`), beside its own local
   login (`AIOSTREAMS_AUTH`). Groups map to permissions: `admins` → admin, `family` → createConfig.
-  The addon's own URLs (the ones Stremio holds) carry their config and need no sign-in.
+  The addon's own URLs (the ones Stremio holds) carry their config and need no sign-in. The agent
+  signs in locally as `skynet`, permission `none` (ADR-0023): it edits the household's
+  configuration, saved to its account, and nothing else.
 - **Network:** only the `dmz` macvlan, at 10.10.100.65 (v1's address), so OPNsense rule 820
   (`ROLE_USENET_CLIENTS` → usenet 119/563) still names it. Not on `edge`: a public app with a foot in
   both networks would reach every app on `edge` and every neighbour on the macvlan.
@@ -14,7 +16,8 @@
   data). Copied from v1.
 - **Secrets:**
   - `secret.sops.env` (from v1): `SECRET_KEY` (encrypts stored configs: keep v1's, or every saved
-    config is lost), `DATABASE_URI`, `AIOSTREAMS_AUTH`, and v1's unused
+    config is lost), `DATABASE_URI`, `AIOSTREAMS_AUTH` (with the agent's `skynet`, its password
+    also in `hosts/ops/aiostreams.sops.yaml`), and v1's unused
     `AIOSTREAMS_OIDC_CLIENT_ID`/`_SECRET`;
   - `oidc.sops.env` (agent-generated): `AIOSTREAMS_OIDC_CLIENT_SECRET` for the apps' Authelia. It's
     listed after `secret.sops.env`, so it wins; the client ID is in compose.

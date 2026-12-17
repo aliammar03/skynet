@@ -248,6 +248,19 @@ in
         password = config.sops.placeholder.omada_password;
       };
     };
+
+    # The agent's login in AIOStreams (ADR-0023), permission `none`: it signs in and edits the
+    # configurations it holds the password of, nothing more. Agent-generated; the same value is in
+    # AIOStreams' AIOSTREAMS_AUTH (stacks/dmz/aiostreams/secret.sops.env). The body of its sign-in
+    # (POST /api/v1/auth/login).
+    secrets.aiostreams_password.sopsFile = ../hosts/ops/aiostreams.sops.yaml;
+    templates."aiostreams-login.json" = {
+      owner = "skynet";
+      content = builtins.toJSON {
+        username = "skynet";
+        password = config.sops.placeholder.aiostreams_password;
+      };
+    };
   };
 
   # The Discord channel plugin reads its token from ~/.claude/channels/discord/.env; Claude doesn't

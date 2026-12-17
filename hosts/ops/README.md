@@ -61,6 +61,16 @@ Claude app. VMID 9091 · 10.10.90.91 · VLAN 90 · server-proxmox-core · 4 vCPU
     same session with `Omada-Request-Source: web-local`.
   - Responses go through jq filters, never whole: `loginStatus` echoes the token, and WLAN settings
     carry the Wi-Fi passwords. A session that leaks ends with `POST /<omadacId>/api/v2/logout`.
+- **AIOStreams (ADR-0023):** `aiostreams_password` (`hosts/ops/aiostreams.sops.yaml`,
+  agent-generated, the same value in AIOStreams' `AIOSTREAMS_AUTH`), the agent's login `skynet`,
+  permission `none`, through caddy-apps like any visitor:
+  - `aiostreams-login.json` is the body of `POST https://aiostreams.aliammar.net/api/v1/auth/login`.
+    It answers the `aiostreams.session` cookie: keep it in a 0600 file, never in a transcript.
+  - With the session, `POST /api/v1/profiles/<id>/open` gives a saved configuration's UUID and
+    password, `GET /api/v1/user?raw=true` (HTTP Basic, UUID and password) reads it, and
+    `PUT /api/v1/user` saves it. Without the session a save is refused (`ADDON_PASSWORD_INVALID`).
+  - A configuration holds the household's service keys: read it only inside the process that changes
+    and saves it, never into a transcript or a file. `GET /api/v1/search` shows what a change did.
 - **doco-cd MCP (`doco-admin`, `doco-dmz` in `.mcp.json`):** `doco_<target>_api_key` (= that Docker
   host's `doco_api_secret`) is rendered to `/run/secrets/rendered/doco-<target>.headers.json`, which
   Claude Code's `headersHelper` prints as the `x-api-key` header. For each server,

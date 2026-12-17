@@ -14,6 +14,9 @@ services:
       BASE_URL: https://aiostreams.aliammar.net
       SESSION_TTL_SECONDS: "2592000"
       AIOSTREAMS_AUTH_REQUIRED: "true"
+      # The agent's login (ADR-0023): `none` signs in and edits the configurations it holds the
+      # password of; no dashboard, no new configurations. Users not listed stay admins.
+      AIOSTREAMS_AUTH_PERMISSIONS: skynet=none
       AIOSTREAMS_OIDC_ENABLED: "true"
       AIOSTREAMS_OIDC_ISSUER: https://login.aliammar.net
       AIOSTREAMS_OIDC_CLIENT_ID: aiostreams
