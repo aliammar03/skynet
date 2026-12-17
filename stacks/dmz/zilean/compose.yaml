@@ -1,0 +1,69 @@
+# Zilean (zilean.aliammar.net): our own index of Debrid Media Manager's shared hashlists, for
+# AIOStreams' built-in Zilean addon, which searches its Torznab API by IMDb id. Every hour it pulls the
+# hashlists from GitHub, and every 14 days IMDb's title list, into its own Postgres. No login of its
+# own: caddy-apps admits only AIOStreams, and anyone to its health checks (Gatus).
+services:
+  zilean:
+    container_name: zilean
+    # The community fork that carries Zilean on (iPromKnight's original stopped in 2025-06).
+    image: ghcr.io/h1n054ur/zilean:v4.2.0@sha256:f7a90bd8229a724bd489b41c03ba00e9f87d788f3258a546e3d19ad04f0c7d34
+    restart: unless-stopped
+    env_file: secret.sops.env # POSTGRES_PASSWORD, shared with zilean-postgres
+    environment:
+      TZ: Asia/Karachi
+      POSTGRES_HOST: zilean-postgres
+      # IMDb matching through an in-memory Lucene index of IMDb's titles, which each sync builds
+      # (~25 s): ~25 times faster than the default string matcher, which compares a torrent with every
+      # title of its years (~15 torrents/s on 4 CPUs, days for a first import). Upstream's "~3 GB" for
+      # it is old: measured, 520 MiB with it.
+      Zilean__Imdb__UseLucene: "true"
+      # Four matching threads (default two), as in the trial: a first import is CPU-bound for hours.
+      Zilean__Imdb__NumberOfCores: "4"
+      # The matchers log a line per torrent at info and warning, millions in a first import.
+      Serilog__MinimumLevel__Override__Zilean.Database.Services.Lucene: Error
+      Serilog__MinimumLevel__Override__Zilean.Database.Services.FuzzyString: Error
+    # Measured 2026-12-17 on the trial, capped with no swap: 1082 MiB working set at most (530 MiB its
+    # own, the rest the clone's pages in the page cache), 520 MiB matching with Lucene.
+    mem_limit: 1280m
+    cpus: 4 # of docker-dmz's 6: the rest keep 2 through a first import (RTN's parsing takes one)
+    volumes:
+      # Its working files (owner 100:101, hosts/docker-dmz): the hashlists' clone, the copy of its
+      # pages it parses, IMDb's title list, settings.json.
+      - /opt/appdata/zilean/data:/app/data
+    networks:
+      # Shared with caddy-apps alone (internal, from the host's Nix config): its API answers
+      # without a login.
+      door-zilean: {}
+      # Its Postgres and its way out (GitHub, IMDb's datasets).
+      backend: {}
+    depends_on:
+      zilean-postgres:
+        condition: service_healthy
+    # The image's healthcheck applies: /healthchecks/ready, which asks its Postgres.
+
+  zilean-postgres:
+    container_name: zilean-postgres
+    # Zilean's own compose runs Postgres 16; Renovate keeps within it (renovate.json).
+    image: docker.io/library/postgres:16.16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
+    restart: unless-stopped
+    env_file: secret.sops.env # POSTGRES_PASSWORD
+    environment:
+      POSTGRES_DB: zilean
+      TZ: Asia/Karachi
+    shm_size: 256m # Zilean's bulk writes; under Docker's 64 MB they fail ("could not resize shared memory segment")
+    # Measured 2026-12-17 on the trial, through its first import's bulk writes: 155 MiB working set at
+    # most, 294 MiB with the page cache.
+    mem_limit: 512m
+    volumes:
+      - /opt/appdata/zilean/postgres:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: [CMD, pg_isready, -U, postgres, -d, zilean]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+networks:
+  door-zilean:
+    external: true
+  backend: {}

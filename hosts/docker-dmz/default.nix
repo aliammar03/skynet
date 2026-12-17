@@ -33,7 +33,7 @@ in
     subnet = "10.10.100.0/24";
     gateway = "10.10.100.1";
   };
-  # calibre, CLU, JDownloader and Suwayomi (Uchiyomi's engine) have no login of their own:
+  # calibre, CLU, JDownloader, Suwayomi (Uchiyomi's engine) and Zilean have no login of their own:
   # caddy-apps reaches each on a network only the two share. Komga and Uchiyomi have one, but read
   # Ali's files, so nothing else on `edge` reaches them either. (SABnzbd has no login either:
   # caddy-apps reaches it on the macvlan, where OPNsense names it for usenet.)
@@ -44,6 +44,7 @@ in
     "door-komga"
     "door-suwayomi"
     "door-uchiyomi"
+    "door-zilean"
   ];
   skynet.docker.docoTarget = "dmz";
   # /opt/appdata is btrfs (disk.nix): btrbk snapshots it for the backup and local restores.
@@ -148,6 +149,9 @@ in
     "d /var/cache/clu/comicvine 0755 99 100 -"
     # SABnzbd's `clu` category folder, mounted in SABnzbd and CLU at the same path.
     "d /var/cache/sabnzbd/clu 0755 99 100 -"
+    # Zilean's working files (stacks/dmz/zilean): its image runs as 100:101 and doesn't take its
+    # folder over.
+    "d /opt/appdata/zilean/data 0750 100 101 -"
   ];
 
   # So copies can arrive over SSH (`--rsync-path='sudo rsync'`), as v1's data did; and Python, for

@@ -16,3 +16,4 @@
 /opt/appdata/karakeep/meili
 /opt/appdata/komga/config/logs
 /opt/appdata/uchiyomi/engine/cache
+/opt/appdata/zilean

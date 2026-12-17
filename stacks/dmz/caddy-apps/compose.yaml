@@ -29,6 +29,7 @@ services:
       door-clu: {}
       door-jdownloader: {}
       door-suwayomi: {}
+      door-zilean: {}
       # Apps that read Ali's files, alone with this door; they reach their issuer here.
       door-komga:
         aliases: [login.aliammar.net]
@@ -59,4 +60,6 @@ networks:
   door-suwayomi:
     external: true
   door-uchiyomi:
+    external: true
+  door-zilean:
     external: true

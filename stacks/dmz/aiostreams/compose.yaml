@@ -33,12 +33,14 @@ services:
       # address (10.10.40.66:3000), which no longer answers.
       LOG_LEVEL: info
       REQUEST_URL_MAPPINGS: "{}"
+      # The built-in Zilean addon searches our own Zilean (stacks/dmz/zilean), not the public one.
+      BUILTIN_ZILEAN_URL: https://zilean.aliammar.net
     mem_limit: 1g
     volumes:
       - /opt/appdata/aiostreams/data:/app/data # the database (users, configs)
     # Only the macvlan: it leaves as .65, and caddy-apps reaches it there. Its issuer and the other
-    # addon (login., aiometadata.aliammar.net) are .35, a macvlan neighbour. Not on `edge`, so a
-    # public app holds no foot in both networks.
+    # addons (login., aiometadata., zilean.aliammar.net) are .35, a macvlan neighbour. Not on `edge`,
+    # so a public app holds no foot in both networks.
     networks:
       dmz:
         ipv4_address: 10.10.100.65 # ROLE_USENET_CLIENTS (rule 820: usenet ports 119/563)
