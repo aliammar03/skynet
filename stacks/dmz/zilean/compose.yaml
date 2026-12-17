@@ -23,7 +23,7 @@ services:
       Serilog__MinimumLevel__Override__Zilean.Database.Services.Lucene: Error
       Serilog__MinimumLevel__Override__Zilean.Database.Services.FuzzyString: Error
     # Measured 2026-12-17 on the trial, capped with no swap: 1082 MiB working set at most (530 MiB its
-    # own, the rest the clone's pages in the page cache), 520 MiB matching with Lucene.
+    # own, the rest the clone's pages in the page cache); 931 MiB through the import with Lucene.
     mem_limit: 1280m
     cpus: 4 # of docker-dmz's 6: the rest keep 2 through a first import (RTN's parsing takes one)
     volumes:
@@ -51,8 +51,8 @@ services:
       POSTGRES_DB: zilean
       TZ: Asia/Karachi
     shm_size: 256m # Zilean's bulk writes; under Docker's 64 MB they fail ("could not resize shared memory segment")
-    # Measured 2026-12-17 on the trial, through its first import's bulk writes: 155 MiB working set at
-    # most, 294 MiB with the page cache.
+    # Measured 2026-12-17 on the trial, through the first import's bulk writes: 381 MiB working set
+    # at most.
     mem_limit: 512m
     volumes:
       - /opt/appdata/zilean/postgres:/var/lib/postgresql/data
