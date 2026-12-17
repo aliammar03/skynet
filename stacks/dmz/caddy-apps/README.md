@@ -36,7 +36,7 @@
 | speed | librespeed:8080 | none (a LAN test) |
 | obsidian · karakeep | obsidian:5984 · karakeep:3000 | own |
 | calibre · sillytavern · marinara | calibre:8080 (`door-calibre`) · sillytavern:8000 · marinara:7860 (`dmz`) | forward (`import authelia`, admins) |
-| aiometadata · aiostreams | aiometadata:3232 · aiostreams:3000 (`dmz`) | oidc |
+| aiometadata · aiostreams | aiometadata:3232 · aiostreams:3000 (`dmz`) | oidc; through the tunnel, aiostreams' password routes answer 403 (its README) |
 | komga · uchiyomi | komga:25600 (`door-komga`) · uchiyomi:3000 (`door-uchiyomi`) | own (OIDC through the apps' Authelia) |
 | suwayomi · clu · jdownloader | uchiyomi-suwayomi:4567 (`door-suwayomi`) · clu:5577 (`door-clu`) · jdownloader:5800 (`door-jdownloader`) | forward (`import authelia`, admins) |
 | sabnzbd | sabnzbd:8080 (`dmz`, .66) | forward (`import authelia`, admins) |
