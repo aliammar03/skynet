@@ -261,6 +261,18 @@ in
         password = config.sops.placeholder.aiostreams_password;
       };
     };
+
+    # The household's aiometadata configuration (ADR-0024): its UUID and password, which Ali types in.
+    # aiometadata loads and saves a configuration with that pair.
+    secrets.aiometadata_uuid.sopsFile = ../hosts/ops/aiometadata.sops.yaml;
+    secrets.aiometadata_password.sopsFile = ../hosts/ops/aiometadata.sops.yaml;
+    templates."aiometadata-config.json" = {
+      owner = "skynet";
+      content = builtins.toJSON {
+        uuid = config.sops.placeholder.aiometadata_uuid;
+        password = config.sops.placeholder.aiometadata_password;
+      };
+    };
   };
 
   # The Discord channel plugin reads its token from ~/.claude/channels/discord/.env; Claude doesn't
