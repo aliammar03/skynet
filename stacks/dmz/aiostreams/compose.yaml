@@ -35,6 +35,10 @@ services:
       REQUEST_URL_MAPPINGS: "{}"
       # The built-in Zilean addon searches our own Zilean (stacks/dmz/zilean), not the public one.
       BUILTIN_ZILEAN_URL: https://zilean.aliammar.net
+      # Regex filters stay for trusted configs only (REGEX_FILTER_ACCESS's default); this one pattern is
+      # open to all: any Cyrillic letter, so the household's English-only config can exclude
+      # Russian-market releases whose audio isn't tagged (keyword filters match whole words only).
+      WHITELISTED_REGEX_PATTERNS: '/[Ѐ-ӿ]/'
     mem_limit: 1g
     volumes:
       - /opt/appdata/aiostreams/data:/app/data # the database (users, configs)
