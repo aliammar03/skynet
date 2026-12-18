@@ -38,7 +38,8 @@ services:
       # Regex filters stay for trusted configs only (REGEX_FILTER_ACCESS's default); this one pattern is
       # open to all: any Cyrillic letter, so the household's English-only config can exclude
       # Russian-market releases whose audio isn't tagged (keyword filters match whole words only).
-      WHITELISTED_REGEX_PATTERNS: '/[Ѐ-ӿ]/'
+      # A JSON array: the range is U+0400–U+04FF, written as its two letters.
+      WHITELISTED_REGEX_PATTERNS: '["/[Ѐ-ӿ]/"]'
     mem_limit: 1g
     volumes:
       - /opt/appdata/aiostreams/data:/app/data # the database (users, configs)
