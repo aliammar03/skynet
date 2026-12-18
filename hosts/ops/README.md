@@ -74,12 +74,15 @@ Claude app. VMID 9091 · 10.10.90.91 · VLAN 90 · server-proxmox-core · 4 vCPU
   - The dashboard's API, `/api/v1/dashboard/…` with the session, is for reading: its settings (secret
     ones come back blank), analytics, logs, streams. An instance setting changes in the stack's
     compose, by PR; in the dashboard only what changes nothing lasting, such as running a task now.
-- **aiometadata (ADR-0024):** `aiometadata_uuid` and `aiometadata_password`
-  (`hosts/ops/aiometadata.sops.yaml`, which Ali types in), the household's configuration, through
-  caddy-apps like any visitor:
-  - `aiometadata-config.json` holds both (`uuid`, `password`). `POST
+- **aiometadata (ADR-0024):** `aiometadata_uuid`, `aiometadata_password` and
+  `aiometadata_admin_key` (`hosts/ops/aiometadata.sops.yaml`, which Ali types in; the key is a copy of
+  the stack's `ADMIN_KEY`), the household's configuration, through caddy-apps like any visitor:
+  - `aiometadata-config.json` holds all three (`uuid`, `password`, `adminKey`). Every call carries
+    `x-admin-key: <adminKey>`, which passes the sign-in gate. `POST
     https://aiometadata.aliammar.net/api/config/load/<uuid>` with `{"password": …}` reads the
     configuration; `PUT /api/config/update/<uuid>` with `{"config": …, "password": …}` saves it.
+  - The key is an instance admin: use it for the household configuration only, never the dashboard
+    or another configuration.
   - The configuration holds the household's API keys: read it only inside the process that changes
     and saves it, never into a transcript or a file. Per-show episode orders are
     `tvdbEpisodeOrders` (TVDB id → order).

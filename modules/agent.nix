@@ -262,15 +262,17 @@ in
       };
     };
 
-    # The household's aiometadata configuration (ADR-0024): its UUID and password, which Ali types in.
-    # aiometadata loads and saves a configuration with that pair.
+    # The household's aiometadata configuration (ADR-0024): its UUID and password, which Ali types in,
+    # and a copy of the instance's ADMIN_KEY, which passes the sign-in gate (x-admin-key).
     secrets.aiometadata_uuid.sopsFile = ../hosts/ops/aiometadata.sops.yaml;
     secrets.aiometadata_password.sopsFile = ../hosts/ops/aiometadata.sops.yaml;
+    secrets.aiometadata_admin_key.sopsFile = ../hosts/ops/aiometadata.sops.yaml;
     templates."aiometadata-config.json" = {
       owner = "skynet";
       content = builtins.toJSON {
         uuid = config.sops.placeholder.aiometadata_uuid;
         password = config.sops.placeholder.aiometadata_password;
+        adminKey = config.sops.placeholder.aiometadata_admin_key;
       };
     };
   };
