@@ -20,7 +20,8 @@ each kind of thing lives; work in flight is in `docs/plans/`.
    reboots, ADR-0022; reading Unraid's copies on PBS and docker-dmz to put back what was lost,
    ADR-0015; admin of Komga and Uchiyomi through their APIs, ADR-0016; admin of Omada through its
    API, each change on Ali's go in chat, ADR-0020; the household's AIOStreams configuration
-   through its API, toward the goals Ali sets in chat, and its dashboard to read, ADR-0023) ·
+   through its API, toward the goals Ali sets in chat, and its dashboard to read, ADR-0023; the
+   household's aiometadata configuration through its API, the same way, ADR-0024) ·
    change (PR) · never (merge, private keys or a Docker socket outside those hosts, OPNsense /
    Proxmox host / Unraid config, deleting data).
    Root changes nothing about rule 2: a fix by hand is followed by its PR, or undone.
