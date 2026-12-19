@@ -1,0 +1,35 @@
+# The household's seedbox: our own releases from Unraid, for TorBox (docs/plans/own-releases.md).
+services:
+  qbittorrent:
+    container_name: qbittorrent
+    # linuxserver's tags: <qBittorrent>_v<libtorrent>-ls<build>; Renovate reads them through a
+    # versioning rule (renovate.json).
+    image: lscr.io/linuxserver/qbittorrent:5.3.1_v2.1.3-ls494@sha256:28815c59056685ecaa8a5daa56c632912093f834268f29763bb51c48600167fc
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Karachi
+      PUID: "99"
+      PGID: "100"
+    # Measured 2026-12-19 (a trial, no network): 9 MiB after adding and checking a 338 MB pack.
+    mem_limit: 512m
+    volumes:
+      - /opt/appdata/qbittorrent/config:/config # its settings and its torrents
+      - ./qBittorrent.conf:/defaults/qBittorrent.conf:ro # its first start's settings (README)
+      # The releases, read-only: it seeds them and can download nothing.
+      - /mnt/storage/Media/Releases:/releases:ro
+    networks:
+      # Its own address on the macvlan, which OPNsense names (stacks/README.md → Networks), so it
+      # alone leaves on any port. caddy-apps reaches it here by name; qBittorrent skips its login
+      # for that address alone (README).
+      dmz:
+        ipv4_address: 10.10.100.67 # ROLE_TORRENT_CLIENTS (rule 840: TCP and UDP out, any port)
+    healthcheck:
+      # The image has none. Localhost needs no login (README → Settings).
+      test: [CMD, curl, -fsS, -o, /dev/null, "http://127.0.0.1:8080/api/v2/app/version"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+networks:
+  dmz:
+    external: true

@@ -45,17 +45,16 @@ Ruled out:
   do.
 - **Data:**
   - `/opt/appdata/qbittorrent/config`, data (its settings and torrent list, a few MB).
-  - The masters, `/mnt/storage/Media/Releases/<show>/`, on Unraid, mounted read-only.
-  - A watch folder, `/mnt/storage/Media/Releases/.torrents/`, mounted writable. A `.torrent`
-    dropped there is added and seeded from the show's folder, so adding needs no API call and no
-    credential.
-- **Settings:** a fixed listening port, UPnP off, no ratio or time limit (it seeds for good; a
-  private torrent only TorBox knows costs nothing idle). DHT, PEX and LSD are off for private
-  torrents anyway.
+  - The masters, `/mnt/storage/Media/Releases/<show>/`, on Unraid, mounted read-only, each show's
+    `.torrent` beside its folder. The agent adds a torrent through qBittorrent's API from inside
+    the container, where localhost needs no login, so adding needs no credential.
+- **Settings:** a fixed listening port, UPnP off, no queue, no ratio or time limit (it seeds for
+  good; a private torrent only TorBox knows costs nothing idle). DHT, PEX and LSD are off for
+  private torrents anyway.
 - **Web UI:** `torrent.aliammar.net`, inside the lab only (no tunnel line), auth mode `forward`
   (Authelia). qBittorrent skips its own login only for the door, 10.10.100.35.
-- **Room:** about 200 to 500 MB; `mem_limit` from a trial, checked against docker-dmz's lowest
-  memory left last week (`runbooks/new-stack.md` → Room).
+- **Room:** 9 MiB in a trial, after checking a 338 MB pack; `mem_limit` 512 MiB, within docker-dmz's
+  lowest memory left last week (3.0 GiB, less 1.2 GiB for `MemoryLow`).
 
 **Beyond our own torrents.** Today it seeds only ours. Anything else (public torrents, a private
 tracker) would leave from the house's IP, so it waits for a decision record. Mature answer: the

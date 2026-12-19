@@ -33,6 +33,7 @@ suwayomi              300       IN  A             10.10.100.35
 status                300       IN  A             10.10.60.60
 technitium-core       300       IN  A             10.10.60.60
 technitium-network    300       IN  A             10.10.60.60
+torrent               300       IN  A             10.10.100.35
 uchiyomi              300       IN  A             10.10.100.35
 unraid                300       IN  A             10.10.60.60
 zilean                300       IN  A             10.10.100.35
