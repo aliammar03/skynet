@@ -38,10 +38,11 @@ Ruled out:
   everything Unraid writes.
 - **Network:** only the `dmz` macvlan at **10.10.100.67**, the way the usenet clients are
   (`stacks/README.md` → Networks), so OPNsense can name it. caddy-apps reaches it there.
-- **Firewall (Ali's, OPNsense):** an alias `ROLE_TORRENT_CLIENTS` (10.10.100.67) and a rule **840**,
-  pass TCP and UDP from it to any address and port. Rule 700 above it still blocks the private
-  ranges, so it reaches the internet only. Outbound only: no port forward. Our seeder dials TorBox,
-  which accepts incoming connections, as datacenter clients do.
+- **Firewall (Ali's, OPNsense):** the alias `ROLE_TORRENT_CLIENTS` (10.10.100.67, in place) and
+  a rule **840**, floating like 820: pass TCP and UDP from it to any address and port. Rule 700
+  above it still blocks the private ranges, so it reaches the internet only. Outbound only: no
+  port forward. Our seeder dials TorBox, which accepts incoming connections, as datacenter clients
+  do.
 - **Data:**
   - `/opt/appdata/qbittorrent/config`, data (its settings and torrent list, a few MB).
   - The masters, `/mnt/storage/Media/Releases/<show>/`, on Unraid, mounted read-only.
