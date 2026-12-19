@@ -76,6 +76,7 @@ each kind of thing lives; work in flight is in `docs/plans/`.
 | A new machine | `runbooks/new-vm.md` | one PR: `hosts/<name>/` |
 | A stack or a machine gone | `runbooks/retire.md` | one PR: its folder, route, row, records and `docs/lab.md` line; destroying its data or the guest is Ali's |
 | Something back as it was | `runbooks/restore.md` | the restore, then its PR if git changes |
+| A show numbered right (our own release) | `runbooks/own-release.md` | the release seeded and in TorBox; a PR only if the runbook changes |
 | A decision changed | `docs/decisions/README.md` | a new record, superseding the old |
 | Work of several PRs | `docs/plans/<slug>.md` | the plan, then its PRs; the last deletes the plan |
 | An alert, the digest, the weekly report | `runbooks/incident.md`, `digest.md`, `report.md` | a report; a fix through its PR |

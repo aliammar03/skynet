@@ -12,6 +12,8 @@ How recurring jobs are done here, step by step. Each states who does what (agent
 - [`drive-access.md`](drive-access.md): Ali's OAuth client for Drive, and a new token for rclone.
 - [`dns-speed-test.md`](dns-speed-test.md): pick Technitium's forwarders by measurement, with
   `packages/dnsbench/`.
+- [`own-release.md`](own-release.md): our own copy of a show numbered the TV's way, cut and named,
+  seeded to TorBox by the seedbox; Ali adds the `.torrent`.
 - [`incident.md`](incident.md), [`digest.md`](digest.md), [`report.md`](report.md): what the
   agent's unattended runs do with an alert, each morning and each Monday (`modules/agent-runs.nix`).
   Each run reads one as its instructions.
