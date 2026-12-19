@@ -9,14 +9,17 @@ services:
     restart: unless-stopped
     # secret.sops.env (from v1): SECRET_KEY, DATABASE_URI, AIOSTREAMS_AUTH, and v1's unused OIDC
     # client. oidc.sops.env: AIOSTREAMS_OIDC_CLIENT_SECRET for the apps' Authelia (later files win).
-    env_file: [secret.sops.env, oidc.sops.env]
+    # usenet.sops.env: USENET_PROVIDERS, the built-in Usenet engine's NNTP accounts (Ali's).
+    env_file: [secret.sops.env, oidc.sops.env, usenet.sops.env]
     environment:
       BASE_URL: https://aiostreams.aliammar.net
       SESSION_TTL_SECONDS: "2592000"
       AIOSTREAMS_AUTH_REQUIRED: "true"
       # The agent's login (ADR-0023), an admin: it reads the dashboard and edits the configurations
-      # it holds the password of. Instance settings change here, by PR. Users not listed stay admins.
-      AIOSTREAMS_AUTH_PERMISSIONS: skynet=admin
+      # it holds the password of. Instance settings change here, by PR. `household` only streams
+      # through the built-in Usenet engine: the household configuration's AIOStreams service uses
+      # it. Users not listed stay admins.
+      AIOSTREAMS_AUTH_PERMISSIONS: skynet=admin,household=service
       AIOSTREAMS_OIDC_ENABLED: "true"
       AIOSTREAMS_OIDC_ISSUER: https://login.aliammar.net
       AIOSTREAMS_OIDC_CLIENT_ID: aiostreams
@@ -40,9 +43,11 @@ services:
       # Russian-market releases whose audio isn't tagged (keyword filters match whole words only).
       # A JSON array: the range is U+0400–U+04FF, written as its two letters.
       WHITELISTED_REGEX_PATTERNS: '["/[Ѐ-ӿ]/"]'
+    # The built-in Usenet engine runs on its defaults: up to 256 MB of memory for streams, and a 2 GB
+    # segment cache in /app/data/cache (not backed up).
     mem_limit: 1g
     volumes:
-      - /opt/appdata/aiostreams/data:/app/data # the database (users, configs)
+      - /opt/appdata/aiostreams/data:/app/data # the database (users, configs), the engine's cache
     # Only the macvlan: it leaves as .65, and caddy-apps reaches it there. Its issuer and the other
     # addons (login., aiometadata., zilean.aliammar.net) are .35, a macvlan neighbour. Not on `edge`,
     # so a public app holds no foot in both networks.
