@@ -1,32 +1,64 @@
-# Our own releases, on top of AIOStreams' results
+# Our own releases, on top of AIOStreams' results, from our own seedbox
 
 Ali, 2026-12-19: for shows no release gets right, the household makes its own copy, numbered and
 named the way the TV asks for it, and AIOStreams puts it first. The pilot is Time Squad (2001). Its
 only 1080p release (Krisu's Max WEB-DL) is numbered by half-hour (26 files), but IMDb and TVDB both
 number it by story (31 + 22). So today the TV plays 480p and 360p files at most numbers.
 
-**Route: TorBox, through a private torrent** (Ali, 2026-12-19). AIOStreams' Library addon, already
-on, reads TorBox's torrents and usenet (not its web downloads), and our file plays from TorBox's
-CDN like every other result, outside the house too. Google Drive was the other route: its
-AIOStreams addon wants scope `drive` (all of an account's Drive), and its files need a sign-in
-header that Infuse may not send, which would leave them playable only at home, through AIOStreams'
-proxy.
+**Route: a private torrent in TorBox, seeded by a seedbox on docker-dmz** (Ali, 2026-12-19).
+AIOStreams' Library addon, already on, reads TorBox's torrents (not its web downloads), and our
+file plays from TorBox's CDN like every other result, outside the house too. The seedbox reads the
+masters from Unraid and seeds them for good: TorBox drops what nobody touches for 30 days, and
+re-adding the `.torrent` refills it from the seedbox, with no other step.
+
+Ruled out:
+- **Google Drive:** its AIOStreams addon wants scope `drive` (all of an account's Drive), and its
+  files need a sign-in header that Infuse may not send.
+- **A web seed through our tunnel:** TorBox does fetch a torrent from an HTTPS address (tested), but
+  Cloudflare's terms bar serving video through its CDN on the free plan, and the tunnel goes
+  through it.
+- **A web seed in Cloudflare R2:** $15 a TB a month kept, or an upload per show and per refill
+  staged.
+- **A web seed through a port forward:** the lab's first inbound opening (ADR-0010), and only if
+  PTCL gives us a public IPv4.
 
 ## What the checks found (2026-12-19)
 
-- **Nobody seeds from the lab.** OPNsense lets Skynet's VLANs out on 80 and 443 only (rules 810,
-  950), so a seeder on docker-dmz reaches no tracker and no TorBox peer.
-- **TorBox downloads from web seeds.** A private torrent whose only source was an HTTPS address
-  (BEP 19 `url-list`, kernel.org) finished in TorBox. So the torrent needs no seeder at all: TorBox
-  fetches our files over HTTPS, once, and keeps them.
-- **The HTTPS address can't be our tunnel.** Cloudflare's terms bar serving video through its CDN on
-  the free plan, and a tunnel's public hostnames go through that CDN. A bucket in Cloudflare R2 is
-  the product made for it: free egress, 10 GB free, then $0.015 per GB a month.
-- **TorBox drops what nobody touches for 30 days** (a staff answer, 2024; no current policy page).
-  With the files in R2, re-adding the `.torrent` refills TorBox from R2 with no step but the add.
+- **A seeder needs an egress rule.** OPNsense lets Skynet's VLANs out on 80 and 443 only (rules
+  810, 950), so today a seeder reaches no tracker and no TorBox peer.
 - **Krisu's files have no chapters.** Each story opens on a "Mission …" title card after a black
   gap of about 3 s. ffmpeg's `blackdetect` finds the gap; one frame confirms it. The Polish
   re-release in TorBox has a Polish dub as its default track; our copies keep English only.
+- **TorBox's retention:** it drops what nobody watches or touches for 30 days (a staff answer, 2024;
+  no current policy page). A finished torrent doesn't count as an active download on a paid plan.
+
+## The seedbox: `stacks/dmz/qbittorrent`
+
+- **Image:** `lscr.io/linuxserver/qbittorrent`, pinned, run as 99:100 (`PUID`/`PGID`) like
+  everything Unraid writes.
+- **Network:** only the `dmz` macvlan at **10.10.100.67**, the way the usenet clients are
+  (`stacks/README.md` → Networks), so OPNsense can name it. caddy-apps reaches it there.
+- **Firewall (Ali's, OPNsense):** an alias `ROLE_TORRENT_CLIENTS` (10.10.100.67) and a rule **830**,
+  pass TCP and UDP from it to any address and port. Rule 700 above it still blocks the private
+  ranges, so it reaches the internet only. Outbound only: no port forward. Our seeder dials TorBox,
+  which accepts incoming connections, as datacenter clients do.
+- **Data:**
+  - `/opt/appdata/qbittorrent/config`, data (its settings and torrent list, a few MB).
+  - The masters, `/mnt/storage/Media/Releases/<show>/`, on Unraid, mounted read-only.
+  - A watch folder, `/mnt/storage/Media/Releases/.torrents/`, mounted writable. A `.torrent`
+    dropped there is added and seeded from the show's folder, so adding needs no API call and no
+    credential.
+- **Settings:** a fixed listening port, UPnP off, no ratio or time limit (it seeds for good; a
+  private torrent only TorBox knows costs nothing idle). DHT, PEX and LSD are off for private
+  torrents anyway.
+- **Web UI:** `torrent.aliammar.net`, inside the lab only (no tunnel line), auth mode `forward`
+  (Authelia). qBittorrent skips its own login only for the door, 10.10.100.35.
+- **Room:** about 200 to 500 MB; `mem_limit` from a trial, checked against docker-dmz's lowest
+  memory left last week (`runbooks/new-stack.md` → Room).
+
+**Beyond our own torrents.** Today it seeds only ours. Anything else (public torrents, a private
+tracker) would leave from the house's IP, so it waits for a decision record. Mature answer: the
+seedbox behind gluetun with a VPN account (Ali's credential).
 
 ## The files
 
@@ -37,30 +69,36 @@ proxy.
   Conquered.1080p.MAX.WEB-DL.H.264-SKYNET.mkv`. Each show has a list of IMDb's numbers and titles,
   in order, which the renaming follows. These names pass AIOStreams' season, episode and title
   checks as they are, so nothing gets a passthrough.
-- **Kept in R2,** one folder per show, in a bucket Ali makes with public access on. The torrent (one
-  per show, private flag, the bucket's URL as its web seed) is made from the same folder.
+- **One private torrent per show** (mktorrent, private flag, two open trackers), made from the
+  show's folder.
 - **Boosted** by one ranked rule in AIOStreams (ADR-0023): `pin(keyword(streams, 'releaseGroup',
   'SKYNET'))` puts our file first, above the live-action resolution bonuses too.
-- No program of our own: ffmpeg, mkvmerge, `mv` from the list, mktorrent, rclone. If the splitting
-  turns into a script, its decision record comes with it (rule 6).
+- No program of our own: ffmpeg, mkvmerge, `mv` from the list, mktorrent. If the splitting turns
+  into a script, its decision record comes with it (rule 6).
 
 ## Steps
 
-1. **Checks, no PR.** Done, above, but one: a two-file torrent from a web seed (the shape of a show
-   pack), sent to Ali to add in TorBox.
-2. **R2, Ali's** (Cloudflare is his): a bucket `skynet-releases` with its r2.dev public URL on, and
-   an R2 token for that bucket only (Object Read & Write), typed in with
-   `nix run .#secret -- <file> <KEY>` in a PR that also holds the decision record letting the agent
-   upload to that bucket and add our own torrents to TorBox with Ali's key (create-torrent only).
-   Without that record, Ali uploads and adds each show himself, from exact commands.
-3. **Time Squad, no PR.** Split and named as above, uploaded, one torrent for the show, added in
-   TorBox. The `pin` rule goes in. Checked: every number from the meta list gives our file first,
-   the right story, at home and outside.
-4. **Closing PR:** a runbook, `runbooks/own-release.md`, says how a show is added, and this plan is
+1. **Checks, no PR.** Done, above.
+2. **The seedbox, one PR** (`runbooks/new-stack.md`): the stack, its site file, DNS record, Gatus
+   row and `docs/lab.md` lines (the address, the alias, rule 830). The PR gives Ali the OPNsense
+   steps, exact. He applies them after the merge.
+3. **The test, no PR.** The two-file Time Squad test (our S01E01 and S01E02) is seeded and Ali adds
+   its `.torrent` in TorBox. Checked:
+   - it finishes, with no port forward;
+   - the Library addon gives each file at its number;
+   - the `pin` rule puts it first.
+   If TorBox can't reach us, a port forward to the seedbox is the next question, Ali's.
+4. **Time Squad, no PR.** The whole show, split and named, one torrent, added in TorBox. Checked:
+   every number from the meta list gives our file first, the right story, at home and outside.
+5. **Optional, one PR:** a decision record that lets the agent add our own torrents to TorBox with
+   Ali's key (create-torrent only, and re-adding what TorBox dropped), so each show needs no step
+   from Ali.
+6. **Closing PR:** a runbook, `runbooks/own-release.md`, says how a show is added, and this plan is
    deleted.
 
 ## Undo
 
 - The `pin` rule: one rollback in the agent's configuration tool.
-- The torrent removed in TorBox.
-- The bucket and its token stay, unless Ali deletes them.
+- The torrents removed in TorBox; the seedbox removed by `runbooks/retire.md`, and rule 830 and its
+  alias by Ali.
+- The masters on Unraid stay, unless Ali says to delete them.
