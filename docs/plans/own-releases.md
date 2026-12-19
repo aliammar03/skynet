@@ -38,7 +38,7 @@ Ruled out:
   everything Unraid writes.
 - **Network:** only the `dmz` macvlan at **10.10.100.67**, the way the usenet clients are
   (`stacks/README.md` → Networks), so OPNsense can name it. caddy-apps reaches it there.
-- **Firewall (Ali's, OPNsense):** an alias `ROLE_TORRENT_CLIENTS` (10.10.100.67) and a rule **830**,
+- **Firewall (Ali's, OPNsense):** an alias `ROLE_TORRENT_CLIENTS` (10.10.100.67) and a rule **840**,
   pass TCP and UDP from it to any address and port. Rule 700 above it still blocks the private
   ranges, so it reaches the internet only. Outbound only: no port forward. Our seeder dials TorBox,
   which accepts incoming connections, as datacenter clients do.
@@ -80,7 +80,7 @@ seedbox behind gluetun with a VPN account (Ali's credential).
 
 1. **Checks, no PR.** Done, above.
 2. **The seedbox, one PR** (`runbooks/new-stack.md`): the stack, its site file, DNS record, Gatus
-   row and `docs/lab.md` lines (the address, the alias, rule 830). The PR gives Ali the OPNsense
+   row and `docs/lab.md` lines (the address, the alias, rule 840). The PR gives Ali the OPNsense
    steps, exact. He applies them after the merge.
 3. **The test, no PR.** The two-file Time Squad test (our S01E01 and S01E02) is seeded and Ali adds
    its `.torrent` in TorBox. Checked:
@@ -99,6 +99,6 @@ seedbox behind gluetun with a VPN account (Ali's credential).
 ## Undo
 
 - The `pin` rule: one rollback in the agent's configuration tool.
-- The torrents removed in TorBox; the seedbox removed by `runbooks/retire.md`, and rule 830 and its
+- The torrents removed in TorBox; the seedbox removed by `runbooks/retire.md`, and rule 840 and its
   alias by Ali.
 - The masters on Unraid stay, unless Ali says to delete them.
