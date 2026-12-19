@@ -115,6 +115,7 @@ endpoints:
   - { <<: *forward, name: sabnzbd, url: https://sabnzbd.aliammar.net/ }
   - { <<: *forward, name: jdownloader, url: https://jdownloader.aliammar.net/ }
   - { <<: *forward, name: clu, url: https://clu.aliammar.net/ }
+  - { <<: *forward, name: qbittorrent, url: https://torrent.aliammar.net/ }
   - { <<: *app, name: aiometadata, url: https://aiometadata.aliammar.net/health/live, conditions: ["[STATUS] == 200"] }
   - { <<: *app, name: aiostreams, url: https://aiostreams.aliammar.net/api/v1/health, conditions: ["[STATUS] == 200"] }
   # /healthchecks/ready asks its Postgres too. The door answers the rest of Zilean only to AIOStreams.

@@ -41,7 +41,8 @@ native VLAN on both nodes) · 60 Admin access · 70 Net services · 80 Identity 
 | Omada, CT 525 | network | 10.10.50.25 | 2 vCPU, 3 GB | Ali |
 
 Apps with an address of their own, on docker-dmz's macvlan, because a firewall rule names them:
-aiostreams .65, SABnzbd .66, sillytavern .69, marinara .85 (`stacks/README.md` → Networks).
+aiostreams .65, SABnzbd .66, qBittorrent .67, sillytavern .69, marinara .85 (`stacks/README.md` →
+Networks).
 
 ## Change flow
 
@@ -65,13 +66,14 @@ Git doesn't hold these; Ali applies them, and the PR that needs a change gives t
 
 ### OPNsense
 
-The rules and aliases the lab relies on, as read through `skynet-read` on 2026-11-16. A new host
-gets a `HOST_` alias, nested (not its IP) in the roles its job needs (`runbooks/new-vm.md`, step
-2).
+The rules and aliases the lab relies on, as read through `skynet-read` on 2026-11-16 (840 and its
+alias on 2026-12-19). A new host gets a `HOST_` alias, nested (not its IP) in the roles its job
+needs (`runbooks/new-vm.md`, step 2).
 
 - **Roles:** `ROLE_DNS_RESOLVERS` (both Technitium servers), `ROLE_NIX_CACHE_CLIENTS` (every NixOS
   host but ops), `ROLE_METRICS_TARGETS` and `ROLE_LOG_SHIPPERS` (ops, docker-dmz, both DNS servers,
-  PBS, Unraid), `ROLE_USENET_CLIENTS` (.65, .66), `ROLE_DMZ_AI_CLIENTS` (.69, .85). Ports:
+  PBS, Unraid), `ROLE_USENET_CLIENTS` (.65, .66), `ROLE_TORRENT_CLIENTS` (.67),
+  `ROLE_DMZ_AI_CLIENTS` (.69, .85). Ports:
   `PORT_METRICS` (4243, 9100, 9120, 9338, 9633), `PORT_LOG_INGEST` (9429, 5515). `NET_WEB_EGRESS`
   holds VLANs 20, 50, 60, 70, 80, 90 and 100; `NET_TAILNET` is 100.64.0.0/10.
 - **DNS:** 100 every Skynet VLAN → the resolvers :53; 110 the resolvers → any :53 (forwarding); 135
@@ -92,7 +94,8 @@ gets a `HOST_` alias, nested (not its IP) in the roles its job needs (`runbooks/
 - **ops:** 260 → PBS and the nodes :8006–8007; 265 the Nix cache's clients → ops :5000; 390 ops →
   every Skynet VLAN on any port.
 - **Egress:** 800 cloudflared → Cloudflare :443, :7844; 810 `NET_WEB_EGRESS` → any :80/:443; 820
-  `ROLE_USENET_CLIENTS` → :119/:563; 340 the two AI apps → ComfyUI on the workstation :8188; 700
+  `ROLE_USENET_CLIENTS` → :119/:563; 840 `ROLE_TORRENT_CLIENTS` → any, TCP and UDP (the seedbox);
+  340 the two AI apps → ComfyUI on the workstation :8188; 700
   blocks Skynet → the other private ranges; 950 denies the rest.
 - **The tailnet:** below.
 - **Users:** `skynet-read` (ops's key: diagnostics, aliases, rules, config writes denied;

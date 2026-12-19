@@ -41,8 +41,8 @@ access_control:
     - domain: '*.aliammar.net'
       subject: ['user:skynet-smoke']
       policy: deny
-    # Ali only: none of these has a login of its own (Marinara's, Suwayomi's, SABnzbd's and
-    # JDownloader's are switched off; CLU is single-user, which has none).
+    # Ali only: none of these has a login of its own (Marinara's, Suwayomi's, SABnzbd's,
+    # JDownloader's and qBittorrent's are switched off; CLU is single-user, which has none).
     - domain:
         - calibre.aliammar.net
         - sillytavern.aliammar.net
@@ -51,6 +51,7 @@ access_control:
         - sabnzbd.aliammar.net
         - jdownloader.aliammar.net
         - clu.aliammar.net
+        - torrent.aliammar.net
       subject: ['group:admins']
       policy: one_factor
     # Last: a name no rule above allows is refused. (With a `deny` default, Authelia also refuses to
