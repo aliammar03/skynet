@@ -14,16 +14,20 @@
   nothing shows twice in KMReader; mangarr's own page has a reader.
 - **Which copy it takes:** the first of its sites that has the chapter, in the order MangaDot,
   Atsumaru, Weeb Central, MangaDex (`compose.yaml`; an added series gets all four that have it);
-  there, TCB's before another group's, then the earliest. A copy mostly under 1000 px wide is passed
-  over while another site has the chapter. A copy that ranks higher and comes later takes the file's
-  place, and the old one stays in the recycle bin for a week. It ranks by this order alone, never by
-  how sharp the pages are.
+  there, the profile's group before another (TCB; Asura for webtoons), then the earliest. A copy
+  mostly narrower than the profile wants (1000 px; 800 for webtoons, which are made that wide) is
+  passed over while another site has the chapter. A copy that ranks higher and comes later takes the
+  file's place, and the old one stays in the recycle bin for a week. It ranks by this order alone,
+  never by how sharp the pages are.
 - **Setup (once, the agent's, as root on docker-dmz through its API, `/api/v1/…` on port 8787 of the
   container's own address):**
   - the 19 other sites it ships on, off: `PUT catalogs`, each as `"2:<id>": {"enabled": false}`;
   - the profile, `PUT profiles/1`: `config.lowRes` `{"width": 1000, "action": "retry"}`,
     `config.allowUpgrades` `true`, `config.preferredScanlators` `["TCB"]`;
-  - One Piece, new chapters from #1199. Another series is added in its page, or by the agent.
+  - a second one, `Webtoon`, for a series read as one long strip, `POST profiles`: the first one's
+    record with `id` 0, `lowRes.width` 800 and `preferredScanlators` `["Asura"]`;
+  - the series Ali reads, each from its latest chapters on: One Piece from #1199, Omniscient Reader
+    from #319 (`Webtoon`). Another is added in its page, or by the agent.
 - **Data:** `/opt/appdata/mangarr/config` → `/config` (owner 99:100, `hosts/docker-dmz`): its
   database, its nightly backups of it (7 kept), logs and the recycle bin (backup class: data);
   `cache`, the covers (cache: `stacks/dmz/backup/excludes.txt`).

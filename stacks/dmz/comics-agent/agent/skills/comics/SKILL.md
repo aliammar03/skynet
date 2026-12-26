@@ -16,7 +16,7 @@ what it answers. GET takes query arguments (`curl -sS --get comics-tools:8080/co
 --data-urlencode 'q=…'`), POST a JSON body (`curl -sS comics-tools:8080/comics/search -d '{…}'`). A
 refusal is `{"error": …}` with its status. A search, a check, a filing pass, a comparison or a deep
 rescan can take minutes: add `--max-time 900` and give the command a long timeout. Grabs are capped
-at 360 an hour.
+at 360 an hour. For a loop or its JSON, your shell has node; no Python, no jq.
 
 ## The library
 
@@ -105,7 +105,8 @@ Times are Pakistan time, always (`date`); the apps' times ending in `Z` are UTC:
    volume's release date). `library/find` for its Komga id, then `manga/wiki` with that id, the
    wiki's page for chapter 1 as `url` and the list as `chapters`: within the hour Komga has each
    chapter's title, summary and release date, and a chapter the fan wiki has none for gets its
-   volume's date and its English title. Either missing: link the other, and say so on the card.
+   volume's date and its English title. Either missing: link the other, and say so on the card. It
+   answers how many of the first 50 chapters have a page named so: only one, and that wiki won't fill.
    `locked: false`: Komf hasn't matched the series yet, and its match would drop the links: link
    again when the watch-through ends.
 5. The card, with why that source, and the wiki its chapters come from.

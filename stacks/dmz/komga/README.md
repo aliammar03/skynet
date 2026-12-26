@@ -94,7 +94,8 @@
   text to a number (Komf #350, open since 2026-10-23); it would only offer smaller copies of the
   covers CLU already gives.
 - A wiki is linked by its page for chapter 1, and that page's name gives every other's: `Chapter_1` →
-  `Chapter_1126`, `Chapter_001` → `Chapter_007`. A wiki that names its pages otherwise doesn't fill.
+  `Chapter_1126`, `Chapter_001` → `Chapter_007`, `Chapter_1_(webtoon)` → `Chapter_28_(webtoon)`. A
+  wiki that names its pages otherwise doesn't fill, and few wikis have a page for every chapter.
 - A chapter's title, summary or release date edited and locked by hand in Komga stays: komga-wiki
   writes only what isn't locked (or a volume's date it set itself). So does an issue's release date:
   `comics/dates` sets only one that isn't locked.

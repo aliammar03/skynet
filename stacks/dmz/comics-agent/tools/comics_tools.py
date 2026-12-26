@@ -30,7 +30,7 @@ DISCORD = "https://discord.com/api/v10"
 AUTH = {
     KOMGA: {"X-API-Key": E.get("KOMGA_API_KEY", "")},
     UCHIYOMI: {"Authorization": "Bearer " + E.get("UCHIYOMI_TOKEN", "")},
-    DISCORD: {"Authorization": "Bot " + E.get("DISCORD_BOT_TOKEN", "")},
+    DISCORD: {"Authorization": "Bot " + E.get("DISCORD_BOT_TOKEN", ""), "User-Agent": "DiscordBot (https://github.com/aliammar03/skynet, 1)"},
 }
 GRABS_PER_HOUR = 360
 LOCK = threading.Lock()
@@ -47,7 +47,7 @@ class Refused(Exception):
 
 def call(method, url, body=None, timeout=120, raw=False):
     base = next((b for b in AUTH if url.startswith(b)), None)
-    headers = {"User-Agent": "DiscordBot (https://github.com/aliammar03/skynet, 1)", **AUTH.get(base, {})}
+    headers = {"User-Agent": "comics-tools/1.0 (a home library)", **AUTH.get(base, {})}
     if body is not None:  # Uchiyomi refuses a JSON content type without a body
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, None if body is None else json.dumps(body).encode(), headers, method=method)
@@ -709,30 +709,60 @@ def manga_add(a):
     return call("POST", f"{UCHIYOMI}/api/sources/add", body, timeout=180)
 
 
-def wiki_page(url, prop):
-    """A MediaWiki page's parse (its `prop`), from its /wiki/ link: Fandom's API, then MediaWiki's own path."""
+# A fan wiki's page for chapter 1: "Chapter_1", "Chapter_001" or "Chapter_1_(webtoon)"; komga-wiki reads
+# the others' names from it (stacks/dmz/komga/wiki/wiki.py).
+CHAPTER_1 = re.compile(r"(.*?/wiki/)(.*?)(?<!\d)(0*1)((?:[ _]\([^()]*\))?)")
+
+
+def wiki_api(url, **ask):
+    """What a MediaWiki's API answers, from one of the wiki's /wiki/ links: at Fandom's path, then MediaWiki's own."""
     u = urllib.parse.urlsplit(url)
-    base, _, name = urllib.parse.unquote(u.path).partition("/wiki/")
-    ask = urllib.parse.urlencode({"action": "parse", "page": name, "prop": prop, "format": "json", "formatversion": 2, "redirects": 1})
+    base = urllib.parse.unquote(u.path).partition("/wiki/")[0]
+    ask = urllib.parse.urlencode({**ask, "format": "json", "formatversion": 2})
     for api in (f"https://{u.netloc}{base}/api.php", f"https://{u.netloc}{base}/w/api.php"):
         try:
             found = call("GET", f"{api}?{ask}", timeout=30)
         except (Refused, OSError, ValueError):
             continue
-        if isinstance(found, dict) and "parse" in found:
-            return found["parse"]
-        break  # that API answered: the wiki has no such page
-    raise Refused(404, f"no such page: {url}")
+        if isinstance(found, dict):
+            return found
+    return {}
 
 
-@verb("POST", "/manga/wiki", "komga_id (a manga series in Komga, from library/find), and url (its fan wiki's page for chapter 1: https://…/wiki/…1) and/or chapters (its Wikipedia list of chapters: https://en.wikipedia.org/wiki/List_of_…_chapters) → linked in Komga (Wiki, Chapters), and locked once Komf has matched the series (locked: true), so its later matches keep them (locked: false: Komf hasn't matched it yet, and its match would drop them: link again after it has): within the hour komga-wiki fills each chapter's title, summary and release date from the fan wiki, and a chapter it has none for gets its volume's date and its English title from Wikipedia; answers what each page holds")
+def wiki_page(url, prop):
+    """A wiki page's parse (its `prop`), from its link; a page that only points at another is that other."""
+    name = urllib.parse.unquote(urllib.parse.urlsplit(url).path).partition("/wiki/")[2]
+    found = wiki_api(url, action="parse", page=name, prop=prop, redirects=1)
+    if "parse" not in found:
+        raise Refused(404, f"no such page: {url}")
+    return found["parse"]
+
+
+def wiki_chapters(url):
+    """How many of a series' first 50 chapters have a page named as `url`'s, its page for chapter 1, is."""
+    _, stem, one, tail = CHAPTER_1.fullmatch(urllib.parse.unquote(urllib.parse.urlsplit(url).path)).groups()
+    names = "|".join(f"{stem}{str(n).zfill(len(one))}{tail}" for n in range(1, 51))
+    return sum(not p.get("missing") for p in (wiki_api(url, action="query", titles=names).get("query") or {}).get("pages") or [])
+
+
+def wiki_link(url, title):
+    """(the link for a series' wiki, how many of its first 50 chapters have a page there): `url`, or the
+    page it only points at (`title`: "Episode_1_(webtoon)" may point at "Chapter_1_(webtoon)") when more
+    chapters have a page under that name."""
+    root = url.partition("/wiki/")[0] + "/wiki/"
+    real = root + urllib.parse.quote(title.replace(" ", "_"), safe="/:()'!,")
+    links = [url] + [real] * bool(CHAPTER_1.fullmatch("/wiki/" + title))
+    return max(((link, wiki_chapters(link)) for link in dict.fromkeys(links)), key=lambda x: x[1])
+
+
+@verb("POST", "/manga/wiki", "komga_id (a manga series in Komga, from library/find), and url (its fan wiki's page for chapter 1: https://…/wiki/…1, or …1_(webtoon)) and/or chapters (its Wikipedia list of chapters: https://en.wikipedia.org/wiki/List_of_…_chapters) → linked in Komga (Wiki, Chapters), and locked once Komf has matched the series (locked: true), so its later matches keep them (locked: false: Komf hasn't matched it yet, and its match would drop them: link again after it has): within the hour komga-wiki fills each chapter's title, summary and release date from the fan wiki, and a chapter it has none for gets its volume's date and its English title from Wikipedia; answers what each page holds")
 def manga_wiki(a):
     sid = need(a, "komga_id")[0]
     url, listing = a.get("url"), a.get("chapters")
     if not url and not listing:
         raise Refused(400, "missing: url or chapters")
-    if url and (urllib.parse.urlsplit(url).scheme != "https" or not re.fullmatch(r".*?/wiki/.*?0*1", urllib.parse.unquote(urllib.parse.urlsplit(url).path))):
-        raise Refused(400, "url: the wiki's page for chapter 1, https://<wiki>/wiki/<its name>1")
+    if url and (urllib.parse.urlsplit(url).scheme != "https" or not CHAPTER_1.fullmatch(urllib.parse.unquote(urllib.parse.urlsplit(url).path))):
+        raise Refused(400, "url: the wiki's page for chapter 1, https://<wiki>/wiki/<its name>1, or …1_(webtoon)")
     if listing and not re.fullmatch(r"https://[a-z-]+\.wikipedia\.org/wiki/List_of_.+_chapters(_\(.*\))?", urllib.parse.unquote(listing).replace(" ", "_")):
         raise Refused(400, "chapters: Wikipedia's list, https://en.wikipedia.org/wiki/List_of_<series>_chapters")
     s = call("GET", f"{KOMGA}/api/v1/series/{q(sid)}")
@@ -740,7 +770,10 @@ def manga_wiki(a):
         raise Refused(400, "komga_id: a series in Komga's Manga library")
     out, add = {"success": True, "series": s["metadata"].get("title") or s.get("name")}, {}
     if url:
-        out["sections"] = [x.get("line") for x in wiki_page(url, "sections").get("sections") or []][:8]
+        first = wiki_page(url, "sections")
+        out["sections"] = [x.get("line") for x in first.get("sections") or []][:8]
+        url, pages = wiki_link(url, first.get("title") or "")
+        out.update(page=urllib.parse.unquote(url.partition("/wiki/")[2]), chapters_with_a_page=f"{pages} of the first 50")
         add["wiki"] = {"label": "Wiki", "url": url}
     if listing:
         text = wiki_page(listing, "wikitext")["wikitext"]
