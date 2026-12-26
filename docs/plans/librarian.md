@@ -103,7 +103,9 @@ followed one he hasn't opened in 90 days is a question, once: keep following it?
    60 MB.
    It is also three months old with one author, so it has to win: every new chapter whole and within a
    day of its first post, pages at least as good as Uchiyomi's, under 300 MB. Then Uchiyomi, its engine,
-   its solver and `scan-uchiyomi` go. Otherwise it goes, and Uchiyomi moves to 0.114.
+   its solver and `scan-uchiyomi` go, its files move to mangarr's library in Komga's Manga folder, and
+   mangarr joins the library's writers in `skynet-merge`. Otherwise it goes, and Uchiyomi moves to
+   0.114.
 5. **Arcs.** Metron's and ComicVine's story arcs as CLU reading lists with *Track Wanted* on, so the
    nightly search fills them, and the same list in Komga as a read list, in order, for KMReader.
 6. **Close:** the READMEs, and this plan deleted.
