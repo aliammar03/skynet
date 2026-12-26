@@ -27,7 +27,9 @@
   - a second one, `Webtoon`, for a series read as one long strip, `POST profiles`: the first one's
     record with `id` 0, `lowRes.width` 800 and `preferredScanlators` `["Asura"]`;
   - the series Ali reads, each from its latest chapters on: One Piece from #1199, Omniscient Reader
-    from #319 (`Webtoon`). Another is added in its page, or by the agent.
+    from #319 (`Webtoon`), Goodnight Punpun from #145, and Pokémon Adventures from volume 62, on Weeb
+    Central alone (the others mix its volumes with chapters). Another is added in its page, or by the
+    agent.
 - **Data:** `/opt/appdata/mangarr/config` → `/config` (owner 99:100, `hosts/docker-dmz`): its
   database, its nightly backups of it (7 kept), logs and the recycle bin (backup class: data);
   `cache`, the covers (cache: `stacks/dmz/backup/excludes.txt`).
