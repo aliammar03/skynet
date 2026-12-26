@@ -112,6 +112,7 @@ endpoints:
   - { <<: *forward, name: sillytavern, url: https://sillytavern.aliammar.net/ }
   - { <<: *forward, name: marinara, url: https://marinara.aliammar.net/ }
   - { <<: *forward, name: suwayomi, url: https://suwayomi.aliammar.net/ }
+  - { <<: *forward, name: mangarr, url: https://mangarr.aliammar.net/ }
   - { <<: *forward, name: sabnzbd, url: https://sabnzbd.aliammar.net/ }
   - { <<: *forward, name: jdownloader, url: https://jdownloader.aliammar.net/ }
   - { <<: *forward, name: clu, url: https://clu.aliammar.net/ }

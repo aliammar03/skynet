@@ -33,15 +33,16 @@ in
     subnet = "10.10.100.0/24";
     gateway = "10.10.100.1";
   };
-  # calibre, CLU, JDownloader, Suwayomi (Uchiyomi's engine) and Zilean have no login of their own:
-  # caddy-apps reaches each on a network only the two share. Komga and Uchiyomi have one, but read
-  # Ali's files, so nothing else on `edge` reaches them either. (SABnzbd has no login either:
+  # calibre, CLU, JDownloader, mangarr, Suwayomi (Uchiyomi's engine) and Zilean have no login of
+  # their own: caddy-apps reaches each on a network only the two share. Komga and Uchiyomi have one,
+  # but read Ali's files, so nothing else on `edge` reaches them either. (SABnzbd has no login either:
   # caddy-apps reaches it on the macvlan, where OPNsense names it for usenet.)
   skynet.docker.doorNetworks = [
     "door-calibre"
     "door-clu"
     "door-jdownloader"
     "door-komga"
+    "door-mangarr"
     "door-suwayomi"
     "door-uchiyomi"
     "door-zilean"
@@ -100,9 +101,9 @@ in
 
   # A container's bind mount of a folder on the share goes stale ("Stale file handle", until the
   # container restarts) once nothing has read the folder for a while, whatever Unraid's
-  # fuse_remember says (#129). So every 2 minutes each running container's share mounts are listed
-  # from inside it. The unit logs only a mount it finds stale already, as a warning: that container
-  # needs a restart.
+  # fuse_remember says (#129). So every 2 minutes each running container's share mounts are listed as
+  # the container sees them, through /proc/<pid>/root: an image needn't have `ls` (mangarr's has not).
+  # The unit logs only a mount it finds stale already, as a warning: that container needs a restart.
   systemd.services.storage-keepalive = {
     description = "Read every container's mounts of the share";
     requires = [ "docker.service" ];
@@ -114,10 +115,10 @@ in
     };
     script = ''
       for c in $(docker ps --format '{{.Names}}'); do
-        docker inspect -f '{{range .Mounts}}{{if eq .Type "bind"}}{{.Source}}|{{.Destination}}{{println}}{{end}}{{end}}' "$c" |
-          grep '^/mnt/storage/' |
-          while IFS='|' read -r _ dst; do
-            if docker exec "$c" ls -A "$dst" 2>&1 >/dev/null </dev/null | grep -qi stale; then
+        docker inspect -f '{{$pid := .State.Pid}}{{range .Mounts}}{{if eq .Type "bind"}}{{$pid}}|{{.Source}}|{{.Destination}}{{println}}{{end}}{{end}}' "$c" |
+          grep '|/mnt/storage/' |
+          while IFS='|' read -r pid _ dst; do
+            if ls -A "/proc/$pid/root$dst" 2>&1 >/dev/null | grep -qi stale; then
               echo "<4>stale: $c $dst"
             fi
           done
@@ -151,6 +152,8 @@ in
     "d /var/cache/clu/comicvine 0755 99 100 -"
     # SABnzbd's `clu` category folder, mounted in SABnzbd and CLU at the same path.
     "d /var/cache/sabnzbd/clu 0755 99 100 -"
+    # mangarr's database (stacks/dmz/mangarr): it runs as 99:100 and can't make its own folder.
+    "d /opt/appdata/mangarr/config 0750 99 100 -"
     # Zilean's working files (stacks/dmz/zilean): its image runs as 100:101 and doesn't take its
     # folder over.
     "d /opt/appdata/zilean/data 0750 100 101 -"

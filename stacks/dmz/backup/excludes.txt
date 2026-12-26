@@ -16,5 +16,6 @@
 /opt/appdata/jikan/typesense
 /opt/appdata/karakeep/meili
 /opt/appdata/komga/config/logs
+/opt/appdata/mangarr/config/cache
 /opt/appdata/uchiyomi/engine/cache
 /opt/appdata/zilean

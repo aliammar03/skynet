@@ -14,6 +14,7 @@ karakeep              300       IN  A             10.10.100.35
 komga                 300       IN  A             10.10.100.35
 login                 300       IN  A             10.10.100.35
 logs                  300       IN  A             10.10.60.60
+mangarr               300       IN  A             10.10.100.35
 marinara              300       IN  A             10.10.100.35
 metrics               300       IN  A             10.10.60.60
 ns                    300       IN  A             10.10.70.50
