@@ -9,6 +9,7 @@ stack's in its folder.
 - [`decisions/`](decisions/README.md): what was decided, by whom and when, one record each.
 - [`plans/`](plans/): projects in flight, one file each; the folder is empty when nothing is.
   - [`autonomy.md`](plans/autonomy.md): the agent merges, verifies and rolls back by itself.
+  - [`librarian.md`](plans/librarian.md): the comics and manga library runs by itself.
   - [`retire-v1.md`](plans/retire-v1.md): v1's last credentials, and disaster recovery proven.
 
 The contracts: `stacks/README.md` (a stack), `hosts/README.md` (a machine), `packages/README.md`
