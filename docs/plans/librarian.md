@@ -87,7 +87,7 @@ followed one he hasn't opened in 90 days is a question, once: keep following it?
      About seven of our eighteen fixes look redundant; each stays only if a test fails without it. What
      7.6 still gets wrong: reposts, and special editions when the right post is absent.
    - `comics/replace` in place of trash-then-file, for every swap. CLU's trash to 5 GB.
-   - JDownloader goes, and Suwayomi's own web page with its door, name and Gatus row.
+   - JDownloader goes. Suwayomi keeps its web page (Ali, 2026-12-26).
    - Komga 1.30.
 2. **The keeper and its ledger.** Its first run is its test: over today's library and the six copies
    waiting in `processed/` it must flag Ultimate Spider-Man #130 and The Long Halloween #5, pass the five
@@ -102,10 +102,11 @@ followed one he hasn't opened in 90 days is a question, once: keep following it?
    of One Piece's latest chapters whole and in order, 55 of them sharper than ours and 3 softer, in
    60 MB.
    It is also three months old with one author, so it has to win: every new chapter whole and within a
-   day of its first post, pages at least as good as Uchiyomi's, under 300 MB. Then Uchiyomi, its engine,
-   its solver and `scan-uchiyomi` go, its files move to mangarr's library in Komga's Manga folder, and
-   mangarr joins the library's writers in `skynet-merge`. Otherwise it goes, and Uchiyomi moves to
-   0.114.
+   day of its first post, pages at least as good as Uchiyomi's, under 300 MB. Then Uchiyomi
+   and `scan-uchiyomi` go, its files move to mangarr's library in Komga's Manga folder, and mangarr
+   joins the library's writers in `skynet-merge`. Suwayomi, Uchiyomi's engine until then, stays for its
+   web page with its solver, in a stack of its own: about 1.4 GB that nothing else then needs, so the
+   verdict names it. Otherwise mangarr goes, and Uchiyomi moves to 0.114.
 5. **Arcs.** Metron's and ComicVine's story arcs as CLU reading lists with *Track Wanted* on, so the
    nightly search fills them, and the same list in Komga as a read list, in order, for KMReader.
 6. **Close:** the READMEs, and this plan deleted.
@@ -116,8 +117,8 @@ followed one he hasn't opened in 90 days is a question, once: keep following it?
 |---|---|---|---|
 | Scheduled model turns a week | 36 | 1, and the cases | the same |
 | Posts with nothing new, a week | about 31 | 0 | 0 |
-| Containers and jobs | 12 | 11 | 8 |
-| Memory | 3.0 GB | 2.6 GB | about 1.1 GB |
+| Containers and jobs | 12 | 11 | 10 (8 without Suwayomi) |
+| Memory | 3.0 GB | 2.6 GB | about 2.5 GB (1.1 without Suwayomi) |
 
 ## Mature tools looked at
 
@@ -146,7 +147,7 @@ filed is whole. It stays in `comics-tools` (ADR-0017).
 
 1. Proven swaps need no ✅.
 2. The patrol posts and the morning report end; the cards and the Sunday digest replace them.
-3. JDownloader and Suwayomi's web page go.
+3. JDownloader goes.
 4. Uchiyomi keeps adding a backup extension by itself when a series is stuck, as it does today.
 
 Any of these can be struck in the PR before the merge.
