@@ -1,4 +1,15 @@
 # Codex's settings for the comics agent (ADR-0017), read as its system config
-# (/etc/codex/config.toml, below anything in ~/.codex): live web search, for arcs and reading orders,
-# release news, reviews and covers.
+# (/etc/codex/config.toml, below anything in ~/.codex).
+
+# Live web search, for arcs and reading orders, release news, reviews and covers.
 web_search = "live"
+
+# Sol at high, Ali's pick from the arena (2026-11-05), for a resumed session: OpenAB sets its own
+# (../config.toml → [pool]) on a new one only. Without these a resume runs on ChatGPT's default model at
+# low effort. Change both files together.
+model = "gpt-6.1-sol"
+model_reasoning_effort = "high"
+
+# The desk is one conversation for weeks: summarised past this many tokens (Codex's own limit let it
+# grow to 450,000, carried into every call). What must last is in the apps and in comics-tools, not here.
+model_auto_compact_token_limit = 80000

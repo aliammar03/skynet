@@ -21,7 +21,7 @@
     for a long series), read at each start and weekly; an exact date found later replaces the
     volume's, and a volume's date the list now gives otherwise is put right. A chapter in no volume
     yet, or only in one announced for later, has no date. What the wiki hasn't written yet is read
-    again a week later. Links a later Komf match drops are put back, locked (below). It also clears
+    again a week later, or a day later in a chapter's first two weeks, when its page is filled in. Links a later Komf match drops are put back, locked (below). It also clears
     the series' description from every manga chapter, linked or not: Uchiyomi writes it into each
     chapter's ComicInfo, and Komga reads it from there. A chapter shows its own summary or none.
   - Comics need neither: each issue's ComicInfo (Metron, through CLU) is right, and every series'

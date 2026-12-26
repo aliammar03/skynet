@@ -45,8 +45,9 @@
   - on the host's ext4, outside `/opt/appdata`'s snapshots and the backup (`hosts/docker-dmz` makes
     them, `99:100`): `/var/cache/clu/thumbnails` → `/cache` (covers); `/var/cache/clu/comicvine` →
     `/comicvine` (`localcv.db`, ComicVine's data as one SQLite file, 3.2 GB, which CLU downloads
-    from a public mirror and refreshes every two weeks; a refresh holds about 7 GB for a few
-    minutes: the old file, the zip and the new one); `/var/cache/clu/downloads` →
+    from a public mirror every two weeks; a refresh holds about 7 GB for a few minutes: the old file,
+    the zip and the new one. The mirror answers 404 since some time in November or December 2026, so
+    the copy is 2026-10-30's); `/var/cache/clu/downloads` →
     CLU's `/downloads` (`temp/`, where downloads arrive, and `processed/`, before filing), its
     `temp/` also JDownloader's `/output`; `/var/cache/sabnzbd` → SABnzbd's `/downloads`; and
     `/var/cache/sabnzbd/clu` → `/usenet` in both CLU and SABnzbd: SABnzbd's `clu` category, where
@@ -68,10 +69,13 @@
     timezone `5` (an hour offset);
     folder monitoring on; sources `usenet`, then `getcomics`; SABnzbd as its Usenet client
     (`sabnzbd`, 8080, SABnzbd's API key, category `clu`); the schedules (CLU takes UTC): the
-    GetComics index at 00:30, the auto-download at 03:30, the library index at 04:30, Pakistan time;
+    GetComics index at 00:30, the series sync at 03:00 (each followed series' issues from Metron
+    again, then the creators Metron added since; off as CLU ships, and without it CLU never learns of
+    an issue announced after a series was added), the auto-download at 03:30, the library index at
+    04:30, Pakistan time;
     the local ComicVine database: its path `/comicvine/localcv.db`, its two-weekly refresh on, a
     first download (`POST /api/providers/comicvine_sqlite/update`); the library's metadata providers
-    in the order ComicVine (local), ComicVine (its API, for issues newer than the copy), Metron;
+    in the order Metron, ComicVine (local), ComicVine (its API, for issues newer than the copy);
     file names `{series_name} ({volume_year}) #{issue_number}`, the issue number padded to three digits (its default):
     `Ultimate Spider-Man (2000) #004.cbz`; series folders `{publisher}/{series_name} ({start_year})`
     (`CUSTOM_MOVE_PATTERN`), which the Subscribe dialog suggests:
@@ -152,8 +156,10 @@
     no route of CLU's gives the day. comics-tools' `comics/dates` sets Komga's release dates from it.
 
   A fix whose text CLU's code no longer has (after an update) is left out with a `clu-patch:` line,
-  and that file runs as shipped. On a CLU update or a change to `apply.py`: read those lines, drop
-  each fix CLU now has, and run `patches/test/run.sh` (from ops). It runs CLU's matcher, patched, on
+  and that whole file runs as shipped, so one moved line in `usenet.py` drops its ten fixes. The test
+  fails on that, in CI too, so an update merges only once `apply.py` fits it. On a CLU update or a
+  change to `apply.py`: read those lines, drop each fix CLU now has, and run `patches/test/run.sh`
+  (from ops). It runs CLU's matcher, patched, on
   `test/posts.json`: 517 real posts for 15 issues that tripped it, each labelled. It should still
   print 15/15 issues found, 15/15 best copy, 0 wrong picks, 44/49 right posts recognised, 0 wrong
   posts accepted, and 0/15 wrong grabs with the right post absent. Then CLU's filing match on file

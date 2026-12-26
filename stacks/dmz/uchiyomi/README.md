@@ -49,9 +49,12 @@
 - **Library scan:** Uchiyomi scans its folders only when asked (its Tasks list: "on demand").
   `stacks/dmz/scan-uchiyomi`, a doco-cd job every 30 minutes, asks (`POST /api/refresh`), so what
   CLU files shows within half an hour.
-- **Sources are Ali's:** Uchiyomi enables none by itself. Ali names a source, and the agent turns
-  it on. Licensed series come from their publishers' apps, or as bought DRM-free files in the
-  library.
+- **Sources are Ali's:** Ali names a source, and the agent turns it on. One exception is Uchiyomi's
+  own: when a followed series is stuck, it tries extensions from the repository (at most six a day),
+  keeps one that has the series as a backup and removes it after 3 days without use (TCB Scans for One
+  Piece, 2026-12-21 to 24). One Ali removed (Comix, Toonkotsu) is never added again. The switch is
+  Admin → Settings → Downloads → *Finish downloads on their own*, on as shipped. Licensed series come
+  from their publishers' apps, or as bought DRM-free files in the library.
 - **Source order** (settings, `sourcePrefs`; set 2026-11-03 from a measurement of every manga
   source, in the comics agent's skill: `references/manga.md` → Sources): Atsumaru, MangaFire, Weeb
   Central, MangaDot, Asura Scans, Flame Comics, Webtoons.com, MangaDex, Kagane, OniSaga. A series that

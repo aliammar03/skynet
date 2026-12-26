@@ -14,13 +14,20 @@ allowed_role_ids = ["${COMICS_ROLE}"]
 allow_user_messages = "involved"
 allow_bot_messages = "off"
 
+[agent]
+# Full access inside its container, which is the boundary (Codex's own sandbox needs user namespaces),
+# for every session it opens: OpenAB's options below reach a new session only, and a resumed one (the
+# first turn after any restart) would open in the adapter's default, a sandbox with no network where a
+# second model reviews every command. The model and effort of a resumed session: agent/codex.toml.
+env = { INITIAL_AGENT_MODE = "agent-full-access" }
+
 [pool]
 # A Codex session per thread: the desk, and one more thread an @mention opens (the oldest idle one
 # is set aside and resumed when it is written in again).
 max_sessions = 2
 session_ttl_hours = 24
-# Full access inside its container, which is the boundary (Codex's own sandbox needs user
-# namespaces); the model and how hard it thinks: Sol at high, Ali's pick from the arena (2026-11-05).
+# A new session's mode, model and how hard it thinks: Sol at high, Ali's pick from the arena
+# (2026-11-05). The same as [agent] above and agent/codex.toml, which a resumed session takes.
 default_config_options = { mode = "agent-full-access", model = "gpt-6.1-sol", reasoning_effort = "high" }
 
 [reactions]
