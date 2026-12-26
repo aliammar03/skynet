@@ -95,14 +95,15 @@ followed one he hasn't opened in 90 days is a question, once: keep following it?
    A record replaces ADR-0017.
 3. **Cases.** First a test that a webhook's @mention opens a fresh session (OpenAB's `trusted_bot_ids`).
    The arena's comics rounds become cases, which also shows whether a smaller model is enough.
-4. **Manga: a two-week trial, then #209's verdict.** [mangarr](https://github.com/Asion001/mangarr)
-   beside Uchiyomi, in a folder of its own, on the same three series and only the sources Ali already
-   allows. It reads those sites itself, with no engine (and a solver only if a site asks for one),
-   replaces a chapter in place when a better source has it, tells Komga to scan, and can take its
-   settings from the environment, so from git.
-   It is also three months old with one author, so it has to win: every chapter within a day, better
-   pages than now, under 300 MB. Then Uchiyomi, its engine, its solver and `scan-uchiyomi` go.
-   Otherwise it goes, and Uchiyomi moves to 0.114.
+4. **Manga: #209's verdict.** [mangarr](https://github.com/Asion001/mangarr) runs beside Uchiyomi for
+   two weeks (`stacks/dmz/mangarr`; Ali asked for the trial on 2026-12-26), in a folder of its own, on
+   only the sites Ali already allows. It reads them itself, with no engine, replaces a chapter in place
+   when a copy it ranks higher comes, and can tell Komga to scan. On its first day it fetched all 78
+   of One Piece's latest chapters whole and in order, 55 of them sharper than ours and 3 softer, in
+   60 MB.
+   It is also three months old with one author, so it has to win: every new chapter whole and within a
+   day of its first post, pages at least as good as Uchiyomi's, under 300 MB. Then Uchiyomi, its engine,
+   its solver and `scan-uchiyomi` go. Otherwise it goes, and Uchiyomi moves to 0.114.
 5. **Arcs.** Metron's and ComicVine's story arcs as CLU reading lists with *Track Wanted* on, so the
    nightly search fills them, and the same list in Komga as a read list, in order, for KMReader.
 6. **Close:** the READMEs, and this plan deleted.
@@ -144,7 +145,6 @@ filed is whole. It stays in `comics-tools` (ADR-0017).
 1. Proven swaps need no ✅.
 2. The patrol posts and the morning report end; the cards and the Sunday digest replace them.
 3. JDownloader and Suwayomi's web page go.
-4. mangarr gets its trial.
-5. Uchiyomi keeps adding a backup extension by itself when a series is stuck, as it does today.
+4. Uchiyomi keeps adding a backup extension by itself when a series is stuck, as it does today.
 
 Any of these can be struck in the PR before the merge.
