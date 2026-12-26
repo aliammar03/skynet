@@ -284,7 +284,7 @@ def inside(path):
 
 
 def dims(head):
-    """(width, height) from an image's first bytes: JPEG, PNG, GIF or WebP."""
+    """(width, height) from an image's first bytes: JPEG, PNG, GIF, WebP or AVIF."""
     if head[:8] == b"\x89PNG\r\n\x1a\n":
         return struct.unpack(">II", head[16:24])
     if head[:6] in (b"GIF87a", b"GIF89a"):
@@ -298,6 +298,9 @@ def dims(head):
             return (b & 0x3FFF) + 1, ((b >> 14) & 0x3FFF) + 1
         if kind == b"VP8X":
             return int.from_bytes(head[24:27], "little") + 1, int.from_bytes(head[27:30], "little") + 1
+    if head[4:10] == b"ftypav":  # AVIF: its largest `ispe` box; a tiled page has one for its tiles too
+        return max((struct.unpack(">II", head[m.end() + 4:m.end() + 12]) for m in re.finditer(b"ispe", head[:4096])),
+                   key=lambda wh: wh[0] * wh[1], default=None)
     i = 2 if head[:2] == b"\xff\xd8" else len(head)
     while i + 9 < len(head):  # JPEG: walk its segments to the frame header
         marker = head[i + 1]
