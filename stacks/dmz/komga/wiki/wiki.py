@@ -8,12 +8,13 @@ the wiki's MediaWiki API, takes the title from the infobox, the short summary as
 release date, and writes them into Komga, locked: nothing overwrites them, and a chapter with all
 three is never read again. A chapter the fan wiki gives no date gets the day its volume came out in
 Japan, and one it gives no title its English title, from the Wikipedia list, read at each start and
-weekly; an exact date found later replaces the volume's. A chapter whose page, summary or date isn't
-written yet is read again a week later, and one whose number isn't its file's (Komf's reset numbers
-them 1, 2, 3…) once it is again. Links a later match dropped (Komf replaces links that aren't
-locked) are put back, locked. Every chapter in the library, linked or not, loses the series'
-description that Uchiyomi writes into each one: a chapter shows its own summary or none. Hourly, a
-request a second to a wiki. Python's standard library only."""
+weekly; an exact date found later replaces the volume's. A chapter whose page, title, summary or
+date isn't written yet is read again a week later (a day later in its first two weeks), and one
+whose number isn't its file's (Komf's reset numbers them 1, 2, 3…) once it is again. Links a later
+match dropped (Komf replaces links that aren't locked) are put back, locked. Every chapter in the
+library, linked or not, loses the series' description that Uchiyomi writes into each one: a chapter
+shows its own summary or none. Hourly, a request a second to a wiki. Python's standard library
+only."""
 import base64
 import datetime
 import json
@@ -29,6 +30,7 @@ KOMGA = E.get("KOMGA_URL", "http://komga:25600")
 LIBRARY = E.get("KOMGA_LIBRARY", "0S2GKXTMMD47G")  # Manga
 STATE = E.get("STATE", "/data/state.json")
 EVERY, AGAIN, PAUSE = 3600, 7 * 86400, 1.0  # a pass an hour; what's missing a week later
+NEW = 14 * 86400  # … or a day later, for a chapter this new: its page is filled in over its first days
 UA = "skynet-komga-wiki/1.0 (a home library's chapter titles and dates; a request a second)"
 SUMMARIES = ("short summary", "summary", "synopsis", "plot summary", "plot")
 DATES = ("date", "release date", "release_date", "released", "jdate", "publication date")  # a chapter's infobox
@@ -128,16 +130,16 @@ def chapter(wikitext, html=None, limit=1500):
     first of its summary sections that has any text, cut at a sentence near `limit`, and the day it
     came out: from the rendered infobox's date field, else from one in the wikitext's infobox."""
     title = date = None
-    for key in ("title", "ename"):
-        m = re.search(rf"^\s*\|\s*{key}\s*=\s*(.*?)\s*$", wikitext[:4000], re.M)
-        if m and plain(m.group(1)):
+    for key in ("title", "ename"):  # a page made on release day has them empty, or "TBA", for a few days
+        m = re.search(rf"^\s*\|\s*{key}\s*=[ \t]*(.*?)[ \t]*$", wikitext[:4000], re.M)
+        if m and plain(m.group(1)).upper() not in ("", "TBA", "TBD", "?", "???"):
             title = plain(m.group(1))
             break
     for source, label, value in infobox(html):
         if re.search(r"date|release|publish", f"{source} {label}", re.I) and (date := day(value)):
             break
     for key in DATES if not date else ():
-        m = re.search(rf"^\s*\|\s*{key}\s*=\s*(.*?)\s*$", wikitext[:4000], re.M | re.I)
+        m = re.search(rf"^\s*\|\s*{key}\s*=[ \t]*(.*?)[ \t]*$", wikitext[:4000], re.M | re.I)
         if m and (date := day(m.group(1))):
             break
     sections = {}
@@ -287,6 +289,19 @@ def linked(s, state):
     return state["wikis"].get(s["id"]), state["lists"].get(s["id"])
 
 
+def rested(book, state, now):
+    """Whether a chapter with something missing may be read again: a day after the last time while it's
+    new, else a week."""
+    added = datetime.datetime.fromisoformat(book["created"]).timestamp()
+    return now - state["checked"].get(book["id"], 0) >= (86400 if now - added < NEW else AGAIN)
+
+
+def titled_by(m):
+    """Whether a chapter has its own title, locked. One that starts with "|" isn't: until 2026-12 the
+    line after an empty title was taken for it ("| jname = TBA"), so it's read again."""
+    return m.get("titleLock") and not (m.get("title") or "").startswith("|")
+
+
 def numbered(book):
     """Whether a chapter's number in Komga is the one its file's name ends with, when it ends with one:
     renumbered chapters' pages would be other chapters'."""
@@ -316,14 +331,14 @@ def run(state, now=None, sleep=time.sleep):
         link, listing = linked(s, state)
         wiki = link and wiki_of(link)
         dated = {b["id"] for b in books if b["metadata"].get("releaseDateLock")}
-        titled = {b["id"] for b in books if b["metadata"].get("titleLock")}
+        titled = {b["id"] for b in books if titled_by(b["metadata"])}
         if wiki:
             apis, name = wiki
             filled = waiting = renumbered = 0
             for b in books:
                 m = b["metadata"]
                 need_date = not m.get("releaseDateLock") or b["id"] in state["approx"]
-                if (m.get("titleLock") and m.get("summaryLock") and not need_date) or now - state["checked"].get(b["id"], 0) < AGAIN:
+                if (titled_by(m) and m.get("summaryLock") and not need_date) or not rested(b, state, now):
                     continue
                 if not numbered(b):
                     renumbered += 1
@@ -336,7 +351,7 @@ def run(state, now=None, sleep=time.sleep):
                 sleep(PAUSE)
                 title, summary, date = chapter(parsed["wikitext"], parsed.get("text")) if parsed else (None, None, None)
                 patch = {}
-                if title and not m.get("titleLock"):
+                if title and not titled_by(m):
                     patch.update(title=title, titleLock=True)
                     titled.add(b["id"])
                 if summary and not m.get("summaryLock"):
@@ -348,7 +363,7 @@ def run(state, now=None, sleep=time.sleep):
                 if patch:
                     komga("PATCH", f"/api/v1/books/{b['id']}/metadata", patch)
                     filled += 1
-                if not summary or (need_date and not date):
+                if not summary or (need_date and not date) or not (title or titled_by(m)):
                     state["checked"][b["id"]] = now
                     waiting += 1
                 done.append((s["name"], m["number"], bool(title), bool(summary), date))

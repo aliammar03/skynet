@@ -2,9 +2,9 @@
 
 A fixed list of verbs over CLU, SABnzbd, Komga and Uchiyomi, for the agent in `comics-agent`, which
 reaches this on the stack's `backend` and holds no key: every key is here. `GET /` lists the verbs;
-anything else is refused. Grabs are capped at 360 an hour, and a trash waits for Ali's ✅ in #comics,
-read back from Discord. Answers carry no URL (an indexer's NZB link holds its API key) and no key.
-Python's standard library only.
+anything else is refused. Grabs are capped at 360 an hour. A removal waits for Ali's ✅: this posts the
+proposal in the desk itself, keeps it on disk, and reads his answer back from Discord. Answers carry
+no URL (an indexer's NZB link holds its API key) and no key. Python's standard library only.
 """
 import collections
 import concurrent.futures
@@ -382,20 +382,16 @@ def comics_put_back(a):
     return {"issue": u["issue"], "edited": u["edited"], "pages": "in CLU's trash" if trashed.get("success") else trashed.get("error")}
 
 
-@verb("POST", "/comics/trash", "paths: [strays in /downloads/processed] → CLU's trash now; series_id + issues: [numbers] | paths: [other files] → a proposal for Ali's ✅; then code + the ✅'s message_id, thread_id, channel_id → CLU's trash")
+@verb("POST", "/comics/trash", "paths: [strays in /downloads/processed] → CLU's trash now; series_id + issues: [numbers] | paths: [other files] → a proposal, posted in the desk for Ali's ✅ (then POST /approvals)")
 def comics_trash(a):
-    if a.get("code"):
-        return confirm(a)
-    acts, said, strays = [], [], []
-    if a.get("paths"):
-        for path in a["paths"]:
-            real = inside(path)
-            act = lambda real=real: call("POST", f"{CLU}/api/delete-multiple", {"targets": [real]})
-            if real.startswith("/downloads/processed/"):  # a stray CLU won't file: no ✅
-                strays.append((real, act))
-            else:
-                acts.append(act)
-                said.append(real)
+    steps, said, strays = [], [], []
+    for path in a.get("paths") or []:
+        real = inside(path)
+        if real.startswith("/downloads/processed/"):  # a stray CLU won't file: no ✅
+            strays.append(real)
+        else:
+            steps.append(["clu-file", real])
+            said.append(real)
     if a.get("issues"):
         sid = int(need(a, "series_id")[0])
         st = collection(sid)["issue_status"]
@@ -403,55 +399,146 @@ def comics_trash(a):
             path = (st.get(n) or {}).get("file_path")
             if not path:
                 raise Refused(404, f"#{n} has no file in the library")
-            acts.append(lambda n=n, path=path: call("POST", f"{CLU}/api/series/{sid}/issue/{q(n)}/delete-file", {"path": path}))
+            steps.append(["clu-issue", sid, n, path])
             said.append(f"{path} (back on the wanted list)")
-    if not acts and not strays:
+    if not steps and not strays:
         raise Refused(400, "missing: paths, or series_id and issues")
-    trashed = [{"path": real, "result": act()} for real, act in strays]  # after every check above
-    if not acts:
+    trashed = [{"path": real, "result": step(["clu-file", real])} for real in strays]  # after every check above
+    if not steps:
         return {"trashed": trashed}
-    return {**propose("to CLU's trash", said, acts), **({"trashed": trashed} if trashed else {})}
+    return {**propose("to CLU's trash", said, steps), **({"trashed": trashed} if trashed else {})}
 
 
-def propose(what, said, acts):
-    """A removal waits for Ali: a code and the post that names it, kept a week (not across a restart)."""
-    code = secrets.token_hex(3).upper()
+# --- removals, and Ali's ✅ ------------------------------------------------------------------------
+
+STATE = "/state/proposals.json"  # a folder of comics-tools' own, which the agent can't reach
+WEEK = 7 * 86400
+STEPS = {  # what an approved removal does, kept as data ([kind, its arguments…]) so it outlives a restart
+    "clu-file": lambda path: call("POST", f"{CLU}/api/delete-multiple", {"targets": [path]}),
+    "clu-issue": lambda sid, n, path: call("POST", f"{CLU}/api/series/{sid}/issue/{q(n)}/delete-file", {"path": path}),
+    "uchiyomi-unfollow": lambda sid: call("POST", f"{UCHIYOMI}/api/admin/series/bulk/auto-update", {"seriesIds": [sid], "autoUpdate": False}),
+    "uchiyomi-chapters": lambda sid, ids: call("POST", f"{UCHIYOMI}/api/admin/series/{q(sid)}/chapters/delete", {"bookIds": ids}),
+    "uchiyomi-series": lambda sid: call("DELETE", f"{UCHIYOMI}/api/admin/series/{q(sid)}"),
+}
+
+
+def step(s):
+    try:
+        return STEPS[s[0]](*s[1:]) or "done"
+    except (Refused, OSError) as e:
+        return {"error": str(e)}
+
+
+def keep():
+    """The proposals to disk; the caller holds LOCK. With no folder (the arena's world) they stay in memory."""
+    if os.path.isdir(os.path.dirname(STATE)):
+        with open(STATE + ".new", "w", encoding="utf-8") as f:
+            json.dump(PROPOSALS, f, ensure_ascii=False)
+        os.replace(STATE + ".new", STATE)
+
+
+def desk(path="", body=None):
+    return call("GET" if body is None else "POST", f"{DISCORD}/channels/{E['COMICS_DESK']}/messages{path}", body)
+
+
+def propose(what, said, steps):
+    """A removal waits for Ali: comics-tools posts it in the desk itself, so what he approves is what
+    runs, however the agent words it. Kept a week, across restarts."""
+    for w in approvals_waiting({}):
+        if PROPOSALS[w["code"]]["steps"] == steps:
+            return {"code": w["code"], "posted": "already waiting in the desk", "hours_left": w["hours_left"]}
+    code, posts = secrets.token_hex(3).upper(), [""]
+    for line in [f"🗑️ **{code}**: {what}", *(f"• {s}" for s in said), "React ✅ here to approve, or answer ✅ in this thread."]:
+        if len(posts[-1]) + len(line) > 1900:  # Discord takes 2,000 characters a message
+            posts.append("")
+        posts[-1] += line + "\n"
+    ids = [desk(body={"content": p, "allowed_mentions": {"parse": []}})["id"] for p in posts]
     with LOCK:
-        PROPOSALS[code] = (time.time() + 7 * 86400, said, acts)
-    return {"code": code, "post": f"🗑️ {code}: {what} —\n" + "\n".join(f"• {s}" for s in said) + "\nReact ✅ to approve.",
-            "next": "post `post` as its own message; when Ali's ✅ arrives, call again with code and the ✅'s message_id, thread_id and channel_id"}
+        PROPOSALS[code] = {"until": time.time() + WEEK, "what": what, "said": said, "steps": steps, "messages": ids}
+        keep()
+    return {"code": code, "posted": "in the desk, for Ali's ✅: don't post it again", "waiting_for": said,
+            "next": "when he answers, POST /approvals"}
 
 
-def confirm(a):
-    """The ✅'s sender context (its message_id, and thread_id or else channel_id) → the proposal's acts."""
-    code, message = need(a, "code", "message_id")
+def ticked(message, channel):
+    """Whether Ali has reacted ✅ to a message."""
+    return E["COMICS_ALI"] in {u["id"] for u in call("GET", f"{DISCORD}/channels/{q(channel)}/messages/{q(message)}/reactions/%E2%9C%85")}
+
+
+def answers(since):
+    """Ali's messages with a ✅ in the desk after message `since`."""
+    out = []
+    for _ in range(20):  # 2,000 messages: more than a week of the desk
+        page = desk(f"?after={since}&limit=100")
+        out += [m for m in page if m["author"]["id"] == E["COMICS_ALI"] and "✅" in m["content"]]
+        if len(page) < 100:
+            break
+        since = max((m["id"] for m in page), key=int)
+    return out
+
+
+ASSENT = set("yes yeah ok okay sure go ahead approve approved do it them all both everything of swap replace delete trash please".split())
+
+
+def meant(m, waiting):
+    """The proposals Ali's ✅ message `m` approves: the one it replies to or those it names; else, when
+    it holds nothing but assent, all of them for "all", "both" or "them", or the only one waiting if
+    CLU's trash can give it back (deleted manga files need the ✅ on their post, a reply or the code).
+    Anything more ("✅ add all of Saga") is about something else and approves nothing."""
+    there = {c for c, p in waiting.items() if int(p["messages"][0]) < int(m["id"])}
+    ref = (m.get("message_reference") or {}).get("message_id")
+    named = {c for c in there if ref in waiting[c]["messages"] or c in m["content"].upper()}
+    if named or ref:
+        return named
+    words = set(re.findall(r"[a-z0-9]+", m["content"].lower()))
+    if not words <= ASSENT:
+        return set()
+    if words & {"all", "both", "everything", "them"}:
+        return there
+    return {c for c in there if len(there) == 1 and all(s[0].startswith("clu-") for s in waiting[c]["steps"])}
+
+
+@verb("GET", "/approvals", "→ the removals waiting for Ali's ✅: code, what, hours left")
+def approvals_waiting(a):
+    with LOCK:
+        return [{"code": c, "what": p["what"], "items": p["said"], "hours_left": round((p["until"] - time.time()) / 3600)}
+                for c, p in PROPOSALS.items() if p["until"] > time.time()]
+
+
+@verb("POST", "/approvals", "[message_id + thread_id or channel_id, from the ✅'s sender context: a message of yours he reacted to that names codes] → carries out every removal Ali has approved, by his ✅ on its post or his ✅ answer in the desk: what was done, and what still waits for him")
+def approvals(a):
+    with LOCK:
+        for code in [c for c, p in PROPOSALS.items() if p["until"] < time.time()]:
+            del PROPOSALS[code]  # a week with no answer
+        waiting = dict(PROPOSALS)
+    yes = {c for c, p in waiting.items() if any(ticked(m, E["COMICS_DESK"]) for m in p["messages"])}
+    if waiting:
+        for m in answers(min((p["messages"][0] for p in waiting.values()), key=int)):
+            yes |= meant(m, waiting)
+    if a.get("message_id"):
+        yes |= reported(a, waiting)
+    done = []
+    for code in sorted(yes):
+        with LOCK:
+            p = PROPOSALS.pop(code, None)
+            keep()
+        if p:  # not carried out meanwhile by another call
+            done.append({"code": code, "what": p["what"], "items": p["said"], "results": [step(s) for s in p["steps"]]})
+    return {"done": done, "waiting": approvals_waiting({})}
+
+
+def reported(a, waiting):
+    """The proposals named in another message of the agent's in #comics (a report) that Ali reacted ✅ to."""
     channel = a.get("thread_id") or need(a, "channel_id")[0]
-    with LOCK:
-        p = PROPOSALS.get(code)
-    if not p or p[0] < time.time():
-        raise Refused(404, "no such proposal (they last a week, and not across a restart): propose again")
-    approved(code, channel, message)
-    with LOCK:
-        PROPOSALS.pop(code, None)
-    return [act() for act in p[2]]
-
-
-def approved(code, channel, message):
-    """Ali's ✅ for `code`: his reaction on the agent's proposal, or his ✅ reply to it, in #comics or a thread of it."""
-    ali, home = E["COMICS_ALI"], E["COMICS_CHANNEL"]
     where = call("GET", f"{DISCORD}/channels/{q(channel)}")
-    if home not in (where.get("id"), where.get("parent_id")):
+    if E["COMICS_CHANNEL"] not in (where.get("id"), where.get("parent_id")):
         raise Refused(403, "not in #comics")
-    msg = call("GET", f"{DISCORD}/channels/{q(channel)}/messages/{q(message)}")
-    if msg["author"]["id"] == ali and "✅" in msg["content"] and msg.get("message_reference"):
-        ref = msg["message_reference"]
-        msg = call("GET", f"{DISCORD}/channels/{q(ref.get('channel_id', channel))}/messages/{q(ref['message_id'])}")
-    elif ali not in {u["id"] for u in call("GET", f"{DISCORD}/channels/{q(channel)}/messages/{q(message)}/reactions/%E2%9C%85")}:
-        raise Refused(403, "no ✅ from Ali on that message")
+    m = call("GET", f"{DISCORD}/channels/{q(channel)}/messages/{q(a['message_id'])}")
     if not ME:
         ME.update(call("GET", f"{DISCORD}/users/@me"))
-    if msg["author"]["id"] != ME["id"] or code not in msg["content"]:
-        raise Refused(403, "that message is not the agent's proposal " + code)
+    if m["author"]["id"] != ME["id"] or not ticked(a["message_id"], channel):
+        return set()
+    return {c for c in waiting if c in m["content"].upper()}
 
 
 @verb("GET", "/sab/queue", "→ SABnzbd's queue")
@@ -620,7 +707,7 @@ def manga_library(a):
     return [{"id": s["id"], "name": s.get("name"), "books": s.get("booksCount"), "following": s.get("autoUpdate")} for s in r]
 
 
-@verb("GET", "/manga/status", "series_id (from library) → books, its folder here (for inspect), the runs it lacks, what its sources list that it lacks and why, its downloads")
+@verb("GET", "/manga/status", "series_id (from library) → books, its newest chapters, its folder here (for inspect), the runs it lacks, what its sources list that it lacks and why, its downloads")
 def manga_status(a):
     sid = need(a, "series_id")[0]
     s = call("GET", f"{UCHIYOMI}/api/series/{q(sid)}")
@@ -628,7 +715,8 @@ def manga_status(a):
     jobs = call("GET", f"{UCHIYOMI}/api/sources/jobs")["content"]
     # Uchiyomi's downloads (its /library-dl) are Unraid's Books/Manga/uchiyomi, here /manga/uchiyomi.
     folder = f"/manga/uchiyomi/{s['folder']}" if s.get("folder") else None
-    return {"name": s.get("name"), "books": s.get("booksCount"), "following": s.get("autoUpdate"),
+    held = sorted({b["number"] for b in series_books(sid) if b["number"] is not None})
+    return {"name": s.get("name"), "books": s.get("booksCount"), "newest": held[-5:], "following": s.get("autoUpdate"),
             "folder": folder, "files": sorted(os.listdir(folder))[:3] if folder and os.path.isdir(folder) else None,
             "gaps": call("GET", f"{UCHIYOMI}/api/series/{q(sid)}/gaps")["gaps"], "checked": listing.get("checkedAt"),
             "lacks": [{k: x.get(k) for k in ("number", "why", "sourceName", "scanlator", "attempts")} for x in listing["content"]],
@@ -691,17 +779,13 @@ def series_books(sid):
         page += 1
 
 
-@verb("POST", "/manga/trash", "series_id + numbers: [chapters] | whole: true → a proposal for Ali's ✅; then code + the ✅'s message_id, thread_id, channel_id → those chapters' files deleted (whole: unfollowed, every file deleted, out of the library)")
+@verb("POST", "/manga/trash", "series_id + numbers: [chapters] | whole: true → a proposal, posted in the desk for Ali's ✅ (then POST /approvals): those chapters' files deleted (whole: unfollowed, every file deleted, out of the library)")
 def manga_trash(a):
-    if a.get("code"):
-        return confirm(a)
     sid = need(a, "series_id")[0]
     s, books = call("GET", f"{UCHIYOMI}/api/series/{q(sid)}"), series_books(sid)
     if a.get("whole"):
         ids = [b["id"] for b in books]
-        acts = [lambda: call("POST", f"{UCHIYOMI}/api/admin/series/bulk/auto-update", {"seriesIds": [sid], "autoUpdate": False}),
-                lambda: ids and call("POST", f"{UCHIYOMI}/api/admin/series/{q(sid)}/chapters/delete", {"bookIds": ids}),
-                lambda: call("DELETE", f"{UCHIYOMI}/api/admin/series/{q(sid)}")]
+        steps = [["uchiyomi-unfollow", sid], *([["uchiyomi-chapters", sid, ids]] if ids else []), ["uchiyomi-series", sid]]
         said = [f"{s.get('name')} ({s.get('folder')}): unfollowed, its {len(ids)} chapters' files deleted, out of the library"]
     else:
         wanted = {float(n) for n in need(a, "numbers")[0]}
@@ -709,10 +793,10 @@ def manga_trash(a):
         if not found:
             raise Refused(404, "none of those chapters is in the series")
         ids = [b["id"] for b in found]
-        acts = [lambda: call("POST", f"{UCHIYOMI}/api/admin/series/{q(sid)}/chapters/delete", {"bookIds": ids})]
+        steps = [["uchiyomi-chapters", sid, ids]]
         numbers = sorted({float(b["number"]) for b in found})
         said = [f"{s.get('name')}: the files of chapters {', '.join(str(n).removesuffix('.0') for n in numbers)} (fetchable again)"]
-    return propose("deleted from Uchiyomi", said, acts)
+    return propose("deleted from Uchiyomi", said, steps)
 
 
 # --- what Ali has, and reads ---------------------------------------------------------------------
@@ -840,9 +924,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         self.answer("POST")
 
-    def log_message(self, fmt, *args):  # one line per call, no query values
+    def log_message(self, fmt, *args):  # one line per call, no query values; none for the health check
+        if self.path == "/healthz":
+            return
         print(f"{self.command} {urllib.parse.urlsplit(self.path).path} {args[1] if len(args) > 1 else ''}", flush=True)
 
 
 if __name__ == "__main__":
+    try:
+        with open(STATE, encoding="utf-8") as kept:
+            PROPOSALS.update(json.load(kept))
+    except (OSError, ValueError) as e:  # none yet, or unreadable: the agent proposes again
+        print(f"no proposals read: {e}", flush=True)
     http.server.ThreadingHTTPServer(("0.0.0.0", 8080), Handler).serve_forever()

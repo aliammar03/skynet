@@ -2,10 +2,13 @@
 
 The container runs this as root before CLU's entrypoint. Each fix replaces one exact piece of
 CLU's code. A file is rewritten only when all its fixes apply and the result compiles; when CLU's
-code has changed (an update), the fix is reported in the log and that file runs as shipped.
+code has changed (an update), the fix is reported in the log and that file runs as shipped. With
+--strict (the test, so CI on an update's PR) that is an error: one line CLU moved in usenet.py would
+otherwise drop its ten fixes in silence.
 """
 
 import os
+import sys
 
 USENET = "/app/models/usenet.py"
 APP = "/app/app.py"
@@ -619,6 +622,7 @@ FIXES = {
 
 
 def patch(path, fixes):
+    """Whether the file runs with its fixes."""
     with open(path, encoding="utf-8") as f:
         text = original = f.read()
     for name, old, new in fixes:
@@ -626,24 +630,29 @@ def patch(path, fixes):
             continue  # applied at an earlier start of this container
         if text.count(old) != 1:
             print(f"clu-patch: {path}: {name} doesn't match CLU's code; the file runs as shipped")
-            return
+            return False
         text = text.replace(old, new)
     names = ", ".join(dict.fromkeys(name for name, _, _ in fixes))
     if text == original:
         print(f"clu-patch: {path}: {names} (already applied)")
-        return
+        return True
     try:
         compile(text, path, "exec")
     except SyntaxError as e:
         print(f"clu-patch: {path}: the patched code doesn't compile ({e}); the file runs as shipped")
-        return
+        return False
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
     print(f"clu-patch: {path}: {names}")
+    return True
 
 
+failed = False
 for path, fixes in FIXES.items():
     try:
-        patch(path, fixes)
+        failed |= not patch(path, fixes)
     except Exception as e:
         print(f"clu-patch: {path}: {e}; the file runs as shipped")
+        failed = True
+if failed and "--strict" in sys.argv:
+    sys.exit("clu-patch: not every fix applies to this CLU (README → Patches)")

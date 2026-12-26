@@ -111,17 +111,21 @@ Times are Pakistan time, always (`date`); the apps' times ending in `Z` are UTC:
 
 ## Approvals: trash and swaps
 
-Removing or replacing a file in the library waits for Ali's ✅; comics-tools checks it itself.
+Removing or replacing a file in the library waits for Ali's ✅; comics-tools asks him and reads his
+answer itself.
 
 1. `POST /comics/trash` with `{"series_id", "issues"}` (the issues go back on the wanted list) or
    `{"paths"}`; `POST /manga/trash` with `{"series_id", "numbers"}` or `{"series_id", "whole": true}`.
-   Each answers a `code` and a `post`.
-2. Post `post` as its own reply, word for word, with one line before it on why.
-3. Ali reacts ✅ to it, or replies ✅.
-4. Call the same verb again with `code` and, from that ✅'s sender context, `message_id`, `thread_id`
-   and `channel_id`. Comics go to CLU's trash (recoverable); manga files are deleted.
-5. A swap: find the better copy before proposing; after the trash, `grab` it (manga: the better source,
-   or `manga/fill`), `file`, then `/rescan` with `deep`.
+   comics-tools posts the proposal in the desk, with its code. Never post it yourself: say why in a
+   line, and that it's there.
+2. Ali reacts ✅ to that post, or answers ✅ in the desk (with the code, "both" or "all" when several
+   wait).
+3. On any ✅ from Ali, `POST /approvals` with `message_id`, `thread_id` and `channel_id` from its sender
+   context: it carries out what he approved, and answers what still waits. Something still waits that
+   he meant to approve: ask him which, once, by its code.
+4. Comics go to CLU's trash (recoverable); manga files are deleted.
+5. A swap: find the better copy before proposing; once it's carried out, `file` the copy waiting in
+   `processed/`, or `grab` it (manga: the better source, or `manga/fill`), then `/rescan` with `deep`.
 
 ## Fixing what went wrong
 
@@ -170,6 +174,8 @@ Ali wants the card the moment a thing is ready. Nothing wakes you when downloads
 - Only follow-ups to your own work, only into #comics. Never `disable_on_success`.
 
 ## Patrol (every 6 hours)
+
+First `POST /approvals`: it carries out what Ali approved since; finish those swaps.
 
 1. `wanted`: `search` each (cover year) and grab a right post. Nothing right posted: note it, once a
    day.
