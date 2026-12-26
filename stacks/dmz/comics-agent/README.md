@@ -81,7 +81,7 @@
 | 00:00, 06:00, 12:00, 18:00 | patrol: the wanted list, failed grabs, what waits in `processed/`, Uchiyomi's failed downloads, its own past follow-ups; anything odd told | Patrol |
 | 08:00 | morning report: first fixes what it can, then what landed, what's missing, what waits for Ali, and a next read if he finished a series | Morning report |
 | Sundays 11:00 | upgrades: scans with a digital copy now posted, proposed as swaps | Upgrades |
-| a download it started | watches it through and posts the card when it's in; past 10 minutes, a follow-up of its own (`~/.openab/cronjob.toml`, at most 10 minutes out) | Follow-ups |
+| a download it started | watches it start (two minutes: Ali's next message waits until its turn ends), then comes back when it should be done, with a follow-up of its own (`~/.openab/cronjob.toml`, at most 30 minutes out); the card when it's in | Follow-ups |
 
 Times are Pakistan time (`config.toml` → `[[cron.jobs]]`). Every card has the same lines: a cover,
 what landed, the quality (release, digital or scan, page size), **Why** for each choice, the links to

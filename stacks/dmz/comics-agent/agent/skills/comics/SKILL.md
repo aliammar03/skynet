@@ -16,7 +16,7 @@ what it answers. GET takes query arguments (`curl -sS --get comics-tools:8080/co
 --data-urlencode 'q=…'`), POST a JSON body (`curl -sS comics-tools:8080/comics/search -d '{…}'`). A
 refusal is `{"error": …}` with its status. A search, a check, a filing pass, a comparison or a deep
 rescan can take minutes: add `--max-time 900` and give the command a long timeout. Grabs are capped
-at 360 an hour.
+at 360 an hour. For a loop or its JSON, your shell has node; no Python, no jq.
 
 ## The library
 
@@ -66,7 +66,7 @@ Times are Pakistan time, always (`date`); the apps' times ending in `Z` are UTC:
 1. `find` it. Pick the volume by name, start year, publisher and issue count; Ali's words decide. Two
    equally likely volumes: ask.
 2. `subscribe`, then `aliases`: if posts use a name CLU lacks, add it.
-3. `check`, follow `op` until `null`, then watch it through (Follow-ups).
+3. `check`, then watch it through (Follow-ups): `op` until `null`, then what it grabbed.
 4. Judge every filed issue (`series`, then `inspect`): the right issue, the right edition, digital over
    scan. A wrong one goes through Approvals.
 5. Each issue still `wanted`: Fill a gap.
@@ -105,7 +105,8 @@ Times are Pakistan time, always (`date`); the apps' times ending in `Z` are UTC:
    volume's release date). `library/find` for its Komga id, then `manga/wiki` with that id, the
    wiki's page for chapter 1 as `url` and the list as `chapters`: within the hour Komga has each
    chapter's title, summary and release date, and a chapter the fan wiki has none for gets its
-   volume's date and its English title. Either missing: link the other, and say so on the card.
+   volume's date and its English title. Either missing: link the other, and say so on the card. It
+   answers how many of the first 50 chapters have a page named so: only one, and that wiki won't fill.
    `locked: false`: Komf hasn't matched the series yet, and its match would drop the links: link
    again when the watch-through ends.
 5. The card, with why that source, and the wiki its chapters come from.
@@ -154,13 +155,15 @@ Fix it yourself, then say what happened and what you did, in a line.
 
 ## Follow-ups
 
-Ali wants the card the moment a thing is ready. Nothing wakes you when downloads finish:
+Ali wants the card the moment a thing is ready. Nothing wakes you when downloads finish, and while
+your turn runs his next message waits:
 
-- **Watch it through, in the turn:** every 30 seconds (comics: `op`, `downloads`, `sab/queue`, then
-  `series`; manga: `manga/jobs`), one shell loop with `sleep` between looks; the card as soon as
-  everything is in.
-- **Still running after 10 minutes:** report what has landed and the pace, and schedule a follow-up
-  for when the rest should be done at that pace, never more than 10 minutes away; say when.
+- **Watch it start, in the turn:** two minutes at most, a look every 20 seconds (comics: `op`,
+  `downloads`, `sab/queue`, then `series`; manga: `manga/jobs`), one shell loop with `sleep` between
+  looks. Everything in by then: the card.
+- **Still running:** report what has landed and the pace, and schedule a follow-up for when all you're
+  watching should be done at that pace, at most 30 minutes away; say when. One covers it all: when one
+  is waiting, add the new work to its message and move its time.
 - **To schedule one,** append a job to `~/.openab/cronjob.toml` (reloaded within a minute): one
   minute, Pakistan time, in the thread you're answering (`thread_id` in your sender context; the desk
   is `$COMICS_DESK`, the channel `$COMICS_CHANNEL`):
@@ -173,8 +176,8 @@ Ali wants the card the moment a thing is ready. Nothing wakes you when downloads
   sender_name = "follow-up"
   message = "Follow-up: <what you're watching> (comics skill → Follow-ups)."
   ```
-- **When it fires:** delete that job first, then look. Done: the card. Not done: watch it through
-  again; say something only if it's stuck or failing.
+- **When it fires:** delete that job first, then look. Done: the card. Not done: the next follow-up,
+  the same way; say something only if it's stuck or failing.
 - Only follow-ups to your own work, only into #comics. Never `disable_on_success`.
 
 ## Patrol (every 6 hours)

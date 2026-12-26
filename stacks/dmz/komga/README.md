@@ -94,14 +94,18 @@
   text to a number (Komf #350, open since 2026-10-23); it would only offer smaller copies of the
   covers CLU already gives.
 - A wiki is linked by its page for chapter 1, and that page's name gives every other's: `Chapter_1` →
-  `Chapter_1126`, `Chapter_001` → `Chapter_007`. A wiki that names its pages otherwise doesn't fill.
+  `Chapter_1126`, `Chapter_001` → `Chapter_007`, `Chapter_1_(webtoon)` → `Chapter_28_(webtoon)`. A
+  wiki that names its pages otherwise doesn't fill, and few wikis have a page for every chapter. A
+  series filed by volume is linked by its page for volume 1 (Bulbapedia's `Pokémon_Adventures_volume_1`:
+  its title, blurb and day of release).
 - A chapter's title, summary or release date edited and locked by hand in Komga stays: komga-wiki
   writes only what isn't locked (or a volume's date it set itself). So does an issue's release date:
   `comics/dates` sets only one that isn't locked.
 - Wikipedia's lists number chapters four ways: `{{Numbered list|start=…}}` through the series,
-  `*001.` at a line's start (`*008–011.` for a run under one title: dates, no titles), each
-  volume's from 1 (20th Century Boys: counted on from the volumes before, a sequel's table starting
-  again), or not at all: a volume whose chapters aren't numbered gets nothing (Berserk's first ones).
+  `*001.` or `* Chapter 001:` at a line's start (`*008–011.` for a run under one title: dates, no
+  titles), each volume's from 1 (20th Century Boys: counted on from the volumes before, a sequel's
+  table starting again), or not at all: a volume whose chapters aren't numbered gets nothing
+  (Berserk's first ones).
 - Komf matches a series again each time Komga's scan adds chapters to it, and replaces its links
   unless they're locked. `manga/wiki` locks them once Komf's own are in (before Komf's first match,
   it doesn't, or that match would bring none), and komga-wiki locks those it puts back. Locked,
