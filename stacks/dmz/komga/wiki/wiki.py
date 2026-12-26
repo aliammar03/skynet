@@ -32,7 +32,7 @@ STATE = E.get("STATE", "/data/state.json")
 EVERY, AGAIN, PAUSE = 3600, 7 * 86400, 1.0  # a pass an hour; what's missing a week later
 NEW = 14 * 86400  # … or a day later, for a chapter this new: its page is filled in over its first days
 UA = "komga-wiki/1.0 (a home library's chapter titles and dates; a request a second)"
-SUMMARIES = ("short summary", "summary", "synopsis", "plot summary", "plot")
+SUMMARIES = ("short summary", "summary", "synopsis", "plot summary", "plot", "blurb")
 UNWRITTEN = ("", "TBA", "TBD", "N/A", "?", "???", "TO BE ADDED", "COMING SOON")  # what stands where nobody has written yet
 DATES = ("date", "release date", "release_date", "released", "jdate", "publication date")  # a chapter's infobox
 MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1)}
@@ -130,7 +130,9 @@ def infobox(html):
 def chapter(wikitext, html=None, limit=1500):
     """(title, summary, date) from a chapter's page: the infobox's title (or its English one), the
     first of its summary sections that has any text, cut at a sentence near `limit`, and the day it
-    came out: from the rendered infobox's date field, else from one in the wikitext's infobox."""
+    came out: from the rendered infobox's date field, else from one in the wikitext's infobox.
+    Bulbapedia has the title in its first line ("'''Volume 1: Desperado Pikachu'''") and a date for each
+    edition in a {{publications}}, Japan's first."""
     title = date = None
     written = lambda text: text.strip(" .").upper() not in UNWRITTEN  # noqa: E731
     for key in ("title", "ename", "ep_name"):  # a page made on release day has them empty, or "TBA", for a few days
@@ -138,12 +140,17 @@ def chapter(wikitext, html=None, limit=1500):
         if m and written(plain(m.group(1))):
             title = plain(m.group(1))
             break
+    if not title and (m := re.search(r"^'''(?:volume|chapter|episode) [\d.]+: *(.+?)'''", wikitext, re.M | re.I)):
+        title = plain(m.group(1))
     for source, label, value in infobox(html):
         if re.search(r"date|release|publish", f"{source} {label}", re.I) and (date := day(value)):
             break
     for key in DATES if not date else ():
         m = re.search(rf"^\s*\|\s*{key}\s*=[ \t]*(.*?)[ \t]*$", wikitext[:4000], re.M | re.I)
         if m and (date := day(m.group(1))):
+            break
+    for edition in templates(wikitext, "publications") if not date else ():
+        if date := day(params(edition)[0].get("date")):
             break
     sections = {}
     for m in re.finditer(r"^==\s*([^=].*?)\s*==\s*$(.*?)(?=^==[^=]|\Z)", wikitext, re.M | re.S):
@@ -217,12 +224,12 @@ def volumes(wikitext):
     """({chapter number: (the day its volume came out in Japan, its English title)}, [sub-pages]) from
     a Wikipedia list of chapters: each {{Graphic novel list}}'s date and the chapters it holds,
     numbered as the page shows them: by a {{Numbered list}} (from its start=, else on from the list
-    before it in the volume, else from 1) or at the line's start ("*001.", or "*008–011." for a run
-    of chapters under one title, which none of them gets). A volume the page numbers from 1 itself
-    (its first list has no start=: 20th Century Boys') is counted on from the volumes before it in
-    its table (a sequel's table starts again). A volume whose chapters aren't numbered is skipped, not
-    guessed, and so is one numbered from 1 after it, the count lost. A long series' list is split into
-    sub-pages, "(1–186)" and on."""
+    before it in the volume, else from 1) or at the line's start ("*001.", "* Chapter 001:", or
+    "*008–011." for a run of chapters under one title, which none of them gets). A volume the page
+    numbers from 1 itself (its first list has no start=: 20th Century Boys') is counted on from the
+    volumes before it in its table (a sequel's table starts again). A volume whose chapters aren't
+    numbered is skipped, not guessed, and so is one numbered from 1 after it, the count lost. A long
+    series' list is split into sub-pages, "(1–186)" and on."""
     text, out = re.sub(r"<!--.*?-->", "", wikitext, flags=re.S), {}
     for table in re.split(r"\{\{\s*Graphic novel list/header", text, flags=re.I):
         before = 0  # the chapters in the table's volumes so far; None after one that isn't numbered
@@ -232,7 +239,7 @@ def volumes(wikitext):
             for key, value in fields.items():
                 if not key.startswith("chapterlist"):
                     continue
-                for a, b, e in re.findall(r"^\s*[*#]+\s*0*(\d+)(?:\s*[–-]\s*0*(\d+))?\s*[.:]\s*(.*)$", value, re.M):
+                for a, b, e in re.findall(r"^\s*[*#]+\s*(?:Chapter\s+)?0*(\d+)(?:\s*[–-]\s*0*(\d+))?\s*[.:]\s*(.*)$", value, re.M):
                     held += [(n, english(e) if not b else None) for n in range(int(a), int(b or a) + 1)]  # "008–011.": one entry
                 for numbered_list in templates(value, "Numbered list"):
                     start, entries = params(numbered_list)
