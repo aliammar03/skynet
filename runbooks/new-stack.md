@@ -50,6 +50,11 @@ networks:
   trial's `container_memory_working_set_bytes`) has to fit in the host's lowest memory left last
   week, `min_over_time(node_memory_MemAvailable_bytes{instance="<host>"}[7d])`, less 10% of its
   memory (`MemoryLow`'s line). If it doesn't fit, it waits: another stack goes, or the node gets RAM.
+- **Networks:** Docker's own address ranges hold 31 bridges a host, and an app with a door network and
+  its own way out takes two. Count them (`sudo docker network ls -q --filter driver=bridge | wc -l`).
+  At 31 a deploy fails (`all predefined address pools have been fully subnetted`), so a wider range
+  comes first: `default-address-pools` in `virtualisation.docker.daemon.settings`
+  (`modules/docker-host.nix`), which restarts Docker and every container on the host.
 - **Never mount the stack folder itself.** doco-cd decrypts `secret.sops.env` into it on deploy.
 - Use the image's own healthcheck if it has one
   (`nix run nixpkgs#skopeo -- inspect --config --raw docker://<image>@sha256:<digest>` →

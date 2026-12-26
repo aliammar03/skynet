@@ -1,0 +1,45 @@
+# mangarr (mangarr.aliammar.net), on trial beside Uchiyomi (#209): it follows manga, finds each new
+# chapter on the sites Ali allows, and files it as a CBZ into Books/mangarr on Unraid. It reads the
+# sites itself: no extension engine and no browser beside it. Its own login is off: the apps' Authelia
+# guards it (admins). Inside and over Tailscale only. Not on `edge`: caddy-apps is the only container
+# that reaches it.
+services:
+  mangarr:
+    container_name: mangarr
+    # slim: without the page upscaler, which wants a GPU.
+    image: ghcr.io/asion001/mangarr:1.1.2-slim@sha256:8d2c72cc272f1dc9a54651d183a8dc3c95881107a04a5a4b2488ddaef7f9767b
+    restart: unless-stopped
+    user: "99:100" # Unraid's nobody:users, who owns everything on the share (all_squash)
+    # A setting made here is locked in its web page. What can't be made here (the other sites off, the
+    # rules for a chapter's pages) is in its database: README → Setup.
+    environment:
+      TZ: Asia/Karachi
+      MANGARR_AUTH_DISABLED: "true" # the door's Authelia asks instead
+      MANGARR_GENERAL_PUBLIC_URL: https://mangarr.aliammar.net
+      MANGARR_ROOT_FOLDERS: /data/manga|en
+      MANGARR_SOURCES_DEFAULT_LANGUAGES: en
+      MANGARR_MODULE_SOURCES_IMPL: source/native # its own readers for the sites
+      # The sites a series gets when it's added, and the order it prefers them in: MangaDot, Atsumaru,
+      # Weeb Central, MangaDex. `2:` is its own readers' number, then the site's id, as in Uchiyomi's
+      # `sw:<id>`.
+      MANGARR_SOURCES_LANGUAGE_DEFAULTS: >-
+        [{"language": "en", "sources": ["2:5900936305360403385", "2:2327480808438768017",
+        "2:2131019126180322627", "2:2499283573021220255"]}]
+      MANGARR_MODULE_ANILIST_IMPL: metadata/anilist
+    # Measured 2026-12-26 over 78 chapters: 60 MiB, bursts to 115, once 260. It lets its heap grow to half
+    # of this.
+    mem_limit: 512m
+    volumes:
+      - /opt/appdata/mangarr/config:/config # its database, logs, chapters it replaced (7 days)
+      # Its library. A missing folder fails the start rather than becoming an empty one on this disk.
+      - { type: bind, source: /mnt/storage/Books/mangarr, target: /data/manga, bind: { create_host_path: false } }
+    networks:
+      # Shared with caddy-apps alone (internal, from the host's Nix config): it answers without a login.
+      door-mangarr: {}
+      # Its way out (the sites, AniList); nothing else is on it.
+      egress: {}
+    # The image's healthcheck applies (`/mangarr healthcheck`).
+networks:
+  door-mangarr:
+    external: true
+  egress: {}

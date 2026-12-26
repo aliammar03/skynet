@@ -28,9 +28,9 @@ VMID 10010 · 10.10.100.10 · server-proxmox-core · 6 vCPU / 12 GB (10 guarante
   (`modules/base.nix`). A new stack takes its room from that floor (`runbooks/new-stack.md` → Room).
 - **Docker:** `modules/docker-host.nix`, with journald logs and a weekly image prune. The
   `docker-networks` unit creates `edge` (bridge), `dmz` (macvlan on NIC `dmz`, 10.10.100.0/24) and
-  the door networks `door-calibre`, `door-clu`, `door-jdownloader`, `door-komga`, `door-suwayomi`,
-  `door-uchiyomi` (internal, each shared by caddy-apps and one app); stacks only join them, and
-  every container on `dmz` sets a fixed `ipv4_address`.
+  the door networks `door-calibre`, `door-clu`, `door-jdownloader`, `door-komga`, `door-mangarr`,
+  `door-suwayomi`, `door-uchiyomi` and `door-zilean` (internal, each shared by caddy-apps and one
+  app); stacks only join them, and every container on `dmz` sets a fixed `ipv4_address`.
 - **Storage:** Unraid's share `Storage` (`10.10.20.20:/mnt/user/Storage`) at `/mnt/storage`, NFS
   4.2, mounted on first access and kept (the containers' bind mounts hold it), `hard`, and
   `lookupcache=positive` (`/etc/nfsmount.conf`, from the share's next mount): a folder looked up
@@ -38,10 +38,11 @@ VMID 10010 · 10.10.100.10 · server-proxmox-core · 6 vCPU / 12 GB (10 guarante
   export admits this host read-write and writes everything as `nobody:users` (99:100, all_squash);
   OPNsense rule 300 carries it. Comics and manga live in `Books/Manga/` and `Books/Comics/`, each
   with Ali's own files in `library/` and the downloaders' beside them (`uchiyomi/`, `suwayomi/`, and
-  `Comics/clu/`). The share isn't in this host's backups. A container's mount of a folder on it goes
-  stale once nothing has read the folder for a while, so `storage-keepalive` lists every
-  container's share mounts from inside it every 2 minutes; a mount it finds stale already is a
-  warning in the journal (`stale: <container> <path>`), and that container needs a restart.
+  `Comics/clu/`); mangarr's trial files are in `Books/mangarr/`. The share isn't in this host's
+  backups. A container's mount of a folder on it goes stale once nothing has read the folder for a
+  while, so `storage-keepalive` lists every container's share mounts, as it sees them, every 2 minutes;
+  a mount it finds stale already is a warning in the journal (`stale: <container> <path>`), and that
+  container needs a restart.
 - **Undo:** Unraid's dated copies of `Storage` (`10.10.20.20:/mnt/user/undo-Storage`, 14 nights)
   at `/mnt/undo`, `ro` and `soft`, mounted on use and let go after 10 idle minutes. Unraid exports
   them read-only to this host, so not even root here can change one; no container mounts them.
