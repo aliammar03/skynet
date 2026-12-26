@@ -758,7 +758,7 @@ def wiki_link(url, title):
     return max(((link, wiki_chapters(link)) for link in dict.fromkeys(links)), key=lambda x: x[1])
 
 
-@verb("POST", "/manga/wiki", "komga_id (a manga series in Komga, from library/find), and url (its fan wiki's page for chapter 1: https://…/wiki/…1, or …1_(webtoon)) and/or chapters (its Wikipedia list of chapters: https://en.wikipedia.org/wiki/List_of_…_chapters) → linked in Komga (Wiki, Chapters), and locked once Komf has matched the series (locked: true), so its later matches keep them (locked: false: Komf hasn't matched it yet, and its match would drop them: link again after it has): within the hour komga-wiki fills each chapter's title, summary and release date from the fan wiki, and a chapter it has none for gets its volume's date and its English title from Wikipedia; answers what each page holds")
+@verb("POST", "/manga/wiki", "komga_id (a manga series in Komga, from library/find), and url (its fan wiki's page for chapter 1, or for volume 1 when it's filed by volume: …/wiki/Chapter_1, …/wiki/Chapter_1_(webtoon)) and/or chapters (its Wikipedia list of chapters: …/wiki/List_of_…_chapters) → linked in Komga (Wiki, Chapters), and locked once Komf has matched the series (locked: true), so its later matches keep them (locked: false: Komf hasn't matched it yet, and its match would drop them: link again after it has): within the hour komga-wiki fills each chapter's title, summary and release date from the fan wiki, and a chapter it has none for gets its volume's date and its English title from Wikipedia; answers what each page holds")
 def manga_wiki(a):
     sid = need(a, "komga_id")[0]
     url, listing = a.get("url"), a.get("chapters")
