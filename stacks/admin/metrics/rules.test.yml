@@ -8,6 +8,24 @@ rule_files:
   - rules/hosts.yml
 evaluation_interval: 1m
 tests:
+  # comin's own metrics stay at 0 while it refuses main; ours (modules/observability.nix) says so.
+  - name: comin refuses main
+    interval: 1m
+    input_series:
+      - series: 'comin_last_fetch_failed{instance="stuck",job="comin",remote_name="origin"}'
+        values: "0x120"
+      - series: 'comin_main_refused{instance="stuck",job="node"}'
+        values: "1x120"
+      - series: 'comin_main_refused{instance="fine",job="node"}'
+        values: "0x120"
+    alert_rule_test:
+      - eval_time: 90m
+        groupname: deploys
+        alertname: CominFailing
+        exp_alerts:
+          - exp_labels: { instance: stuck, severity: warning }
+            exp_annotations:
+              summary: "comin on stuck has failed to fetch, accept, evaluate or build main for an hour."
   # doco-cd counts every poll in polls_total and the failed ones in poll_errors_total too.
   - name: doco-cd polls
     interval: 1m

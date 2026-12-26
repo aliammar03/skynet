@@ -23,13 +23,14 @@ groups:
     rules:
       # Not the deploy itself: a switch where one unit fails counts as failed until the next deploy,
       # though the host runs main. comin posts each failed switch, and UnitFailed covers a unit that
-      # stays failed.
+      # stays failed. comin_main_refused is ours (modules/observability.nix): comin's own metrics
+      # don't say when it won't take main.
       - alert: CominFailing
-        expr: max by (instance) ({__name__=~"comin_last_(fetch|eval|build)_failed"}) == 1
+        expr: max by (instance) ({__name__=~"comin_last_(fetch|eval|build)_failed|comin_main_refused"}) == 1
         for: 1h
         labels: { severity: warning }
         annotations:
-          summary: "comin on {{ $labels.instance }} has failed to fetch, evaluate or build main for an hour."
+          summary: "comin on {{ $labels.instance }} has failed to fetch, accept, evaluate or build main for an hour."
 
       # doco-cd counts every poll in polls_total, failed or not, and a failed one in
       # poll_errors_total too (the latter appears with the first failure). No poll at all, or only
