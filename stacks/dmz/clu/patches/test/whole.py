@@ -1,0 +1,226 @@
+"""CLU whole, offline, on a made-up library: its nightly search, a post that fails, its filing, its search
+window, and the swap of a library file. Each check names the fix it fails without (run.sh --each).
+
+Run by run.sh inside CLU's image after apply.py. The app starts as it does in the container, with an
+empty database; the indexers answer from posts.json by word, as Newznab does; the download client is
+one that fails what it is told to fail. Exits 1 when a check fails.
+"""
+
+import json
+import logging
+import os
+import re
+import sqlite3
+import sys
+import types
+import zipfile
+
+os.makedirs("/config", exist_ok=True)
+os.chdir("/app")
+sys.path.insert(0, "/app")
+import app  # noqa: E402
+
+logging.disable(logging.CRITICAL)
+import core.database as db  # noqa: E402
+import models.comicvine_sqlite as cv  # noqa: E402
+import models.download_clients as clients  # noqa: E402
+import models.download_sources as sources  # noqa: E402
+import models.getcomics as getcomics  # noqa: E402
+import models.indexers as indexers  # noqa: E402
+import models.usenet as usenet  # noqa: E402
+
+CASES = {c["case"]: c for c in json.load(open("/patches/test/posts.json"))}
+failed = 0
+
+
+def check(fix, what, ok, got=""):
+    global failed
+    failed += not ok
+    print(f"  {'ok   ' if ok else 'FAILS'} {fix}: {what}" + ("" if ok else f" (got {got})"))
+
+
+# --- the library, as ours is set up ---------------------------------------------------------------
+
+for key, value in {
+    "watch": "/downloads/temp", "target": "/downloads/processed",
+    "enable_custom_rename": True, "custom_rename_pattern": "{series_name} ({volume_year}) #{issue_number}",
+}.items():
+    db.set_user_preference(key, value)
+    app.app.config[key.upper()] = value
+for d in ("/downloads/temp", "/downloads/processed", "/data"):
+    os.makedirs(d, exist_ok=True)
+SERIES = {  # id: publisher, name, start year, ComicVine's id, {number: (cover date, on-sale date)}
+    1: ("DC Comics", "Watchmen", 1986, 100, {"5": ("1987-01-01", None)}),
+    2: ("Marvel", "Ultimate Spider-Man", 2000, 200, {"15": ("2002-01-01", "2001-11-07"), "½": ("2002-01-01", "2002-01-02")}),
+    3: ("IDW Publishing", "TMNT: The Last Ronin", 2020, 300, {"3": ("2021-05-01", "2021-05-26")}),
+    4: ("DC Comics", "All Star Superman", 2006, 400, {"1": ("2006-01-01", "2005-11-16")}),
+}
+con = db.get_db_connection()
+for sid, (pub, name, year, cv_id, issues) in SERIES.items():
+    con.execute("INSERT OR IGNORE INTO publishers (id, name) VALUES (?, ?)", (sid * 10, pub))
+    folder = f"/data/{pub}/{name.replace(':', ' -')} ({year})"
+    os.makedirs(folder, exist_ok=True)
+    con.execute("INSERT INTO series (id, name, volume, volume_year, publisher_id, cv_id, mapped_path, monitored)"
+                " VALUES (?, ?, 1, ?, ?, ?, ?, 1)", (sid, name, year, sid * 10, cv_id, folder))
+    for i, (number, (cover, sale)) in enumerate(issues.items()):
+        con.execute("INSERT INTO issues (id, series_id, number, cover_date, store_date) VALUES (?, ?, ?, ?, ?)",
+                    (sid * 100 + i, sid, number, cover, sale))
+con.commit()
+con.close()
+# ComicVine's local copy: the name The Last Ronin is posted under is its volume's alias.
+con = sqlite3.connect("/tmp/cv.db")
+con.execute("CREATE TABLE cv_volume (id INTEGER, name TEXT, aliases TEXT)")
+con.execute("INSERT INTO cv_volume VALUES (300, 'TMNT: The Last Ronin', 'Teenage Mutant Ninja Turtles: The Last Ronin')")
+con.commit()
+con.close()
+cv.get_connection_params = lambda: {"database_path": "/tmp/cv.db"}
+
+# --- the outside world ----------------------------------------------------------------------------
+
+POSTS = {(p["title"], p["size"]): p for c in CASES.values() for p in c["posts"]}
+words = lambda text: set(re.findall(r"[a-z0-9]+", text.lower().replace("'", "")))  # noqa: E731
+
+
+class Indexer:
+    last_error = None
+
+    def search(self, query, limit=100, indexer_id=0):
+        return [types.SimpleNamespace(title=t, size=s, nzb_url=f"post:{t}:{s}", guid=f"post:{t}:{s}", indexer_id=1,
+                                      indexer_name="test") for t, s in POSTS if words(query) <= words(t)]
+
+
+class Client:
+    grabs = []
+
+    def add_nzb(self, payload, name):
+        self.grabs.append(payload)
+        return types.SimpleNamespace(success=True, client_id=str(len(self.grabs)), error=None)
+
+
+db.get_enabled_indexers = lambda: [{"id": 1, "name": "test", "url": "", "api_key": "", "indexer_type": "newznab", "enabled": True}]
+db.get_active_download_client = lambda: {"client_type": "test", "config": {}}
+indexers.get_indexer_impl = lambda *a, **k: Indexer()
+clients.get_download_client_by_name = lambda *a, **k: Client()
+usenet._fetch_nzb = lambda url: url  # the client gets the post's name for its NZB
+usenet._ensure_poller = lambda: None  # its loop is run by hand below
+getcomics.search_getcomics_for_issue = lambda *a, **k: []
+getcomics.search_getcomics = lambda *a, **k: []
+getcomics.repair_series_tags = lambda *a, **k: None
+taken = {}
+
+
+def usenet_first(series, issue, **k):
+    out = usenet.try_download_for_issue(series, issue, **k)
+    taken[(series, issue)] = (out["chosen"] or {}).get("title")
+    return out
+
+
+sources.split_around_getcomics = lambda: ([("usenet", "Usenet", usenet_first)], [])
+
+
+def best(case, title):
+    c = CASES[case]
+    return title in {c["posts"][i]["title"] for i in c["best"]}
+
+
+# --- the nightly search ---------------------------------------------------------------------------
+
+app.scheduled_getcomics_download(dry_run=True)
+got = taken.get(("Watchmen", "5"))
+check("search-undated-issues", "Watchmen #5, with no on-sale date, is searched", best("Watchmen (1986) #5 (no on-sale date)", got), got)
+got = taken.get(("Ultimate Spider-Man", "15"))
+check("cover-year", "Ultimate Spider-Man #15, on sale in 2001, is found as (2002)", best("Ultimate Spider-Man (2000) #15 (cover year 2002)", got), got)
+got = getcomics.get_series_aliases("TMNT: The Last Ronin") or ""
+check("aliases-from-comicvine", "The Last Ronin gets its long name", "teenage mutant ninja turtles" in got.lower(), got)
+getcomics.update_series_aliases("TMNT: The Last Ronin", "Teenage Mutant Ninja Turtles The Last Ronin")
+taken.clear()
+app.scheduled_getcomics_download(dry_run=True, only_series_id=3)
+got = taken.get(("TMNT: The Last Ronin", "3"))
+check("aliases-searched", "The Last Ronin #3 is found under its alias", best("TMNT: The Last Ronin (2020) #3", got), got)
+
+# --- the search window ----------------------------------------------------------------------------
+
+web = app.app.test_client()
+got = web.post("/api/usenet/search", json={"series": "TMNT: The Last Ronin", "issue": "3", "issue_year": 2021}).get_json()
+got = [r["title"] for r in got["results"] if r["decision"] == "ACCEPT"]
+check("aliases-in-search-window", "the window finds it under its alias too", bool(got), got)
+
+# --- a post that fails at the client, then the next, until none is left -----------------------------
+
+
+class Round(Exception):
+    pass
+
+
+def after_poll(_):
+    raise Round
+
+
+def poll():
+    """One round of CLU's own loop over its downloads."""
+    sleep, usenet.time = usenet.time, types.SimpleNamespace(**{**vars(usenet.time), "sleep": after_poll})
+    try:
+        usenet._poll_loop()
+    except Round:
+        pass
+    finally:
+        usenet.time = sleep
+
+
+usenet._statuses_for = lambda _: {str(i + 1): types.SimpleNamespace(status="failed", percent=0, stage="", storage_path=None)
+                                  for i in range(len(Client.grabs))}
+app.scheduled_getcomics_download(only_series_id=4)
+first = len(Client.grabs)
+for _ in range(8):
+    poll()
+grabs = [g.split(":")[1] for g in Client.grabs]
+right = {CASES["All Star Superman (2006) #1"]["posts"][i]["title"] for i in CASES["All Star Superman (2006) #1"]["right"]}
+check("failover", "a failed post gives way to the next right one, each tried once",
+      first == 1 and len(grabs) == len(set(Client.grabs)) == 3 and set(grabs) <= right, grabs)
+Client.grabs.clear()
+stamps = db.get_wanted_queue_stamps(4)
+check("retry-failed-downloads", "with none left, the issue is searched again next night", not stamps.get("1"), stamps)
+
+# --- filing ---------------------------------------------------------------------------------------
+
+
+def comic(path, info=None, pages=3):
+    with zipfile.ZipFile(path, "w") as z:
+        for n in range(pages):
+            z.writestr(f"{n:03}.jpg", b"\xff\xd8\xff\xe0" + bytes([n]) * 4000)
+        if info:
+            z.writestr("ComicInfo.xml", "<ComicInfo>" + "".join(f"<{k}>{v}</{k}>" for k, v in info.items()) + "</ComicInfo>")
+
+
+# A release tagged by its scanner: its Volume is ComicVine's series id, which reads as a year.
+comic("/downloads/processed/Watchmen 005 (1987) (digital) (Marika-Empire).cbz",
+      {"Series": "Watchmen", "Number": "5", "Volume": "3622", "Year": "1987", "Notes": "Tagged with ComicTagger 1.3 using info from Comic Vine"})
+comic("/downloads/processed/Ultimate Spider-Man (2002) #000.5.cbz")
+app.process_incoming_wanted_issues()
+files = {os.path.relpath(os.path.join(r, f), "/data") for r, _, fs in os.walk("/data") for f in fs if f.endswith(".cbz")}
+want = "DC Comics/Watchmen (1986)/Watchmen (1986) #005.cbz"
+check("name-from-series", "Watchmen #5 is filed under the series' start year", want in files, sorted(files))
+want = "Marvel/Ultimate Spider-Man (2000)/Ultimate Spider-Man (2000) #000.5.cbz"
+check("half-issues", "#½ is filed from a download named #000.5", want in files, sorted(files))
+got = web.get("/api/series/2/check-collection").get_json()["issue_status"].get("½", {})
+check("half-issues", "and counts as in the library", bool(got.get("found")), got)
+web.get("/api/series/1/check-collection")
+got = {d["number"]: d for d in web.get("/api/skynet/issue-dates").get_json() or []} if \
+    web.get("/api/skynet/issue-dates").status_code == 200 else {}
+check("issue-dates", "a filed issue's dates are given with its file", (got.get("5") or {}).get("cover_date") == "1987-01-01", got)
+
+# --- a swap (CLU's own; comics-tools' comics/replace leans on it) -----------------------------------
+
+old = "/data/DC Comics/Watchmen (1986)/Watchmen (1986) #005.cbz"
+if not os.path.exists(old):
+    comic(old)
+comic("/downloads/processed/Watchmen (1987) #005.cbz", pages=9)
+web.post("/api/problem-files/replace", json={"path": old, "series": "Watchmen", "issue": "5"})
+got = web.post("/api/problem-files/replacements/apply", json={}).get_json()["changed"]
+pages = len(zipfile.ZipFile(old).namelist()) if os.path.exists(old) else 0
+check("CLU's own swap", "the waiting copy takes the library file's place, the old one goes to the trash",
+      pages == 9 and [c["status"] for c in got] == ["applied"] and os.path.exists((got[0] or {}).get("trashed_path") or ""), got)
+
+print(f"whole: {'all right' if not failed else f'{failed} wrong'}")
+sys.stdout.flush()
+os._exit(1 if failed else 0)

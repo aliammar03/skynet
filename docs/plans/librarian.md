@@ -49,21 +49,34 @@ can't. **Rules do the routine, the model judges and talks, and a ledger remember
    first. The swap goes through CLU's own replacement, which checks the new file, moves the old one to
    its trash and never leaves the issue missing.
 5. **What the rules can't settle is a case:** two volumes of one name, a cover that doesn't match, a post
-   no rule recognises. The keeper @mentions the agent in `#comics`; that opens a thread, so a fresh
-   session with that one case in it. The verdict is kept, and the same question isn't asked twice.
+   no rule recognises, a release they can't find. The keeper @mentions the agent in `#comics`; that opens
+   a thread, so a fresh session with that one case in it. The verdict is kept, and the same question
+   isn't asked twice.
+
+### A release the rules can't find
+
+Ali, 2026-12-26: the agent then looks for it by hand. An issue is a case once it has been on sale for a
+day with no right post; a chapter, once a newer one is out and no followed site has it. The case holds
+what the rules tried: the names searched, every post they turned down with its score, what GetComics
+had. The agent looks where a rule can't: another name or numbering, a post under the wrong title, a pack
+that holds it, what the web says of its release. Its verdict is one of three:
+- **a grab**, judged like any other;
+- **a new alias** for the series, so the rules find the next ones themselves;
+- **not out anywhere:** a line in the digest, and the case comes back after a week, then once a month.
 
 ### What it does alone
 
 | | Now | Then |
 |---|---|---|
 | Grab a wanted issue, file it, retry | alone | alone |
+| Look by hand for a release the rules can't find | the patrol, every 6 hours | alone, as a case; a collected edition in its place asks |
 | Swap in a better copy of the same issue and edition | ✅ | **alone, once proven:** it passes the checks in 2 above, and its pages are sharper or the missing ones are back; told in the digest, undone on request |
 | Swap in a sharper copy of a manga chapter | not done | the same |
 | Another edition, an unclear volume, a new series, an arc's tie-ins | asks | asks |
 | Remove anything with nothing in its place | ✅ | ✅ |
 | A new manga source, an app's settings | Ali's | Ali's |
 
-Every swap can be undone: CLU's trash holds the last 1 GB, and Unraid keeps copies of the whole library
+Every swap can be undone: CLU's trash holds the last 5 GB, and Unraid keeps copies of the whole library
 for 14 nights that nothing in the lab can change (ADR-0015).
 
 ### What Ali sees
@@ -82,18 +95,17 @@ followed one he hasn't opened in 90 days is a question, once: keep following it?
 
 ## Steps, a PR each
 
-1. **CLU 7.6, and the trim.**
-   - 7.6 without a patch finds 15 of our 15 test issues with no wrong pick (7.0 without: 10, and 2 wrong).
-     About seven of our eighteen fixes look redundant; each stays only if a test fails without it. What
-     7.6 still gets wrong: reposts, and special editions when the right post is absent.
-   - `comics/replace` in place of trash-then-file, for every swap. CLU's trash to 5 GB.
-   - JDownloader goes. Suwayomi keeps its web page (Ali, 2026-12-26).
-   - Komga 1.30.
+1. **CLU 7.6, and the trim:** done. Fourteen of our eighteen fixes stay, each with a test that fails
+   without it (`stacks/dmz/clu/patches/test/`): 7.6 finds all 15 test issues by itself, but turns down a
+   third of the right posts. A swap is one ✅ (`comics/replace`, CLU's own), CLU's trash holds 5 GB,
+   JDownloader is gone, Suwayomi keeps its web page (Ali, 2026-12-26), and Komga is on 1.30.
 2. **The keeper and its ledger.** Its first run is its test: over today's library and the six copies
    waiting in `processed/` it must flag Ultimate Spider-Man #130 and The Long Halloween #5, pass the five
    swaps, and hold the #½. Then the patrol, morning report and upgrade prompts go, and the digest comes.
    A record replaces ADR-0017.
-3. **Cases.** First a test that a webhook's @mention opens a fresh session (OpenAB's `trusted_bot_ids`).
+3. **Cases,** a release the rules can't find first among them: until they come, the patrol's search for
+   missing issues stays, once a day. First a test that a webhook's @mention opens a fresh session
+   (OpenAB's `trusted_bot_ids`).
    The arena's comics rounds become cases, which also shows whether a smaller model is enough.
 4. **Manga: #209's verdict.** [mangarr](https://github.com/Asion001/mangarr) runs beside Uchiyomi for
    two weeks (`stacks/dmz/mangarr`; Ali asked for the trial on 2026-12-26), in a folder of its own, on

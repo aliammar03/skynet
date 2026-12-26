@@ -1,16 +1,15 @@
 # CLU, Comic Library Utilities (clu.aliammar.net): Western comics. It follows Ali's series (Metron),
 # finds their missing issues on Usenet (NZBGeek, downloaded by its SABnzbd from Easynews) and then on
 # GetComics (its own index and scorer), and files them into its library, Books/Comics/clu on Unraid,
-# where Komga and Uchiyomi read them. JDownloader 2 (jdownloader.aliammar.net) is for Ali's own
-# picks: what it downloads through his Premiumize lands in CLU's downloads, which CLU processes. No
-# logins of their own: the apps' Authelia guards all three (admins). Inside and over Tailscale only.
-# Not on `edge`: caddy-apps is the only container that reaches their pages.
+# where Komga and Uchiyomi read them. No logins of their own: the apps' Authelia guards both (admins).
+# Inside and over Tailscale only. Not on `edge`: caddy-apps is the only container that reaches their
+# pages.
 services:
   clu:
     container_name: clu
-    image: docker.io/allaboutduncan/comic-utils-web:v7.0@sha256:64d14273c891f5a94d5c7d1756cfce6b67dcc948027a2a2e2fce9915f66b037d
+    image: docker.io/allaboutduncan/comic-utils-web:v7.6@sha256:d9804f71aa5b4ab477bb050715b0dc72fe826d62b74533358cb7d8a148cd93fe
     restart: unless-stopped
-    # Eighteen fixes to CLU v7.0 (patches/apply.py; README → Patches), applied before its own
+    # Fourteen fixes to CLU v7.6 (patches/apply.py; README → Patches), applied before its own
     # entrypoint. The image's command is restated: a new entrypoint drops it.
     entrypoint: [/usr/bin/tini, --, /bin/sh, -c, 'python3 -I /patches/apply.py; exec /usr/local/bin/entrypoint.sh "$$@"', clu-entrypoint]
     command: [gunicorn, -w, "1", --threads, "8", -b, "0.0.0.0:5577", --timeout, "120", "app:app"]
@@ -21,19 +20,18 @@ services:
       PUID: "99"
       PGID: "100"
       UMASK: "022"
-    # Measured 2026-10-30: 200 MiB after start, 230 MiB building its index and filing Ultimate
-    # Spider-Man's backfill.
+    # Measured: 250 MiB after start (v7.6, 2026-12-26); 7.0 took 30 more filing a long backfill.
     mem_limit: 1g
     volumes:
       - ./patches:/patches:ro
-      - /opt/appdata/clu/config:/config # its database: settings, library index, wanted list, keys
+      - /opt/appdata/clu/config:/config # its database: settings, library index, wanted list, keys; its trash
       - /var/cache/clu/thumbnails:/cache # covers it draws; rebuilt on demand
       # ComicVine's data as one SQLite file (3.2 GB; a 569 MB download, 2026-10-30), which CLU
       # tags from without the API's hourly limit and refreshes every two weeks. Re-downloadable, so
       # on the host's ext4 with the other caches.
       - /var/cache/clu/comicvine:/comicvine
       # Downloads (temp/) and their processed copies (processed/) before it files them; on the host's
-      # ext4, outside /opt/appdata's snapshots and the backup. JDownloader saves into temp/ too.
+      # ext4, outside /opt/appdata's snapshots and the backup.
       - /var/cache/clu/downloads:/downloads
       # SABnzbd's `clu` category: it finishes CLU's Usenet jobs here, and CLU moves them into its
       # downloads (temp/) to process. The same path in both, because CLU looks for a finished job
@@ -90,38 +88,8 @@ services:
       timeout: 10s
       retries: 3
       start_period: 30s
-  jdownloader:
-    container_name: jdownloader
-    image: docker.io/jlesage/jdownloader-2:v26.09.1@sha256:bd6cd2fdc72818f30207e677b33cd7f1b425048c4e7132624e541e99f992be4c
-    restart: unless-stopped
-    environment:
-      TZ: Asia/Karachi
-      USER_ID: "99"
-      GROUP_ID: "100"
-      DARK_MODE: "1"
-      JDOWNLOADER_MAX_MEM: 512M # its Java heap
-    # Measured 2026-10-29: 184 MiB after start, 475-500 MiB downloading and unpacking.
-    mem_limit: 1g
-    volumes:
-      - /opt/appdata/clu/jdownloader:/config # its settings (Premiumize's login), its own updates
-      # Its default download folder is CLU's downloads/temp/, which CLU processes and files.
-      - /var/cache/clu/downloads/temp:/output
-    networks:
-      # Its desktop in the browser (5800), shared with caddy-apps alone.
-      door-jdownloader: {}
-      # Its way out (file hosts, Premiumize, its own updates).
-      egress: {}
-    healthcheck:
-      # The image has none; its web server answers once the desktop is up.
-      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:5800/]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 60s
 networks:
   door-clu:
-    external: true
-  door-jdownloader:
     external: true
   dmz:
     external: true
