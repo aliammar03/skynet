@@ -1,4 +1,4 @@
-"""CLU's filing match on downloads named like ones that stuck, after apply.py (patch 17).
+"""CLU's filing match on downloads named like ones that stuck, after apply.py (half-issues).
 
 Run by run.sh inside CLU's image, offline: CLU's own matcher pairs each file with a wanted issue,
 as its filing pass does. Exits 1 when a file goes to the wrong issue, or the right one misses it.
@@ -9,7 +9,7 @@ import sys
 
 logging.disable(logging.CRITICAL)
 sys.path.insert(0, "/app")
-from helpers.collection import match_wanted_issues_to_files, normalize_issue_number  # noqa: E402
+from helpers.collection import issue_match_key, match_wanted_issues_to_files  # noqa: E402
 
 SERIES = "Ultimate Spider-Man"
 CASES = [  # the issues wanted, a file in processed/, the issue that should take it (None: none)
@@ -23,7 +23,7 @@ SAME = [("½", "000.5"), ("½", "0.5"), ("1/2", ".5"), ("1½", "001.5")]
 
 failed = 0
 for a, b in SAME:
-    if normalize_issue_number(a) != normalize_issue_number(b):
+    if issue_match_key(a) != issue_match_key(b):
         failed += 1
         print(f"  NOT ONE NUMBER: {a!r} and {b!r}")
 for pattern in ("{series_name} {issue_number}", "{series_name} #{issue_number}"):

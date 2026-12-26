@@ -28,9 +28,9 @@ VMID 10010 · 10.10.100.10 · server-proxmox-core · 6 vCPU / 12 GB (10 guarante
   (`modules/base.nix`). A new stack takes its room from that floor (`runbooks/new-stack.md` → Room).
 - **Docker:** `modules/docker-host.nix`, with journald logs and a weekly image prune. The
   `docker-networks` unit creates `edge` (bridge), `dmz` (macvlan on NIC `dmz`, 10.10.100.0/24) and
-  the door networks `door-calibre`, `door-clu`, `door-jdownloader`, `door-komga`, `door-mangarr`,
-  `door-suwayomi`, `door-uchiyomi` and `door-zilean` (internal, each shared by caddy-apps and one
-  app); stacks only join them, and every container on `dmz` sets a fixed `ipv4_address`.
+  the door networks `door-calibre`, `door-clu`, `door-komga`, `door-mangarr`, `door-suwayomi`,
+  `door-uchiyomi` and `door-zilean` (internal, each shared by caddy-apps and one app); stacks only
+  join them, and every container on `dmz` sets a fixed `ipv4_address`.
 - **Storage:** Unraid's share `Storage` (`10.10.20.20:/mnt/user/Storage`) at `/mnt/storage`, NFS
   4.2, mounted on first access and kept (the containers' bind mounts hold it), `hard`, and
   `lookupcache=positive` (`/etc/nfsmount.conf`, from the share's next mount): a folder looked up

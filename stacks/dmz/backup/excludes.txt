@@ -9,8 +9,7 @@
 /opt/appdata/aiostreams/data/cache
 /opt/appdata/arena/jobs
 /opt/appdata/authelia/redis
-/opt/appdata/clu/jdownloader/logs
-/opt/appdata/clu/jdownloader/tmp
+/opt/appdata/clu/config/trash
 /opt/appdata/clu/sabnzbd/logs
 /opt/appdata/jikan/redis
 /opt/appdata/jikan/typesense

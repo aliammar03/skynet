@@ -7,8 +7,8 @@
   cloudflared).
 - **Auth mode:** it *is* the auth. A caddy-apps site with `import authelia` asks it. Access rules
   are first-match; `default_policy: deny` plus a last catch-all deny, and each app's PR adds its rule
-  above that. Now: calibre, sillytavern, marinara, suwayomi, mangarr, sabnzbd, jdownloader, clu and
-  torrent for group `admins`, with a password (`one_factor`).
+  above that. Now: calibre, sillytavern, marinara, suwayomi, mangarr, sabnzbd, clu and torrent for
+  group `admins`, with a password (`one_factor`).
 - **OIDC provider** (issuer `https://login.aliammar.net`), for aiostreams, aiometadata, komga and
   uchiyomi:
   - `oidc-clients.yml`: the clients (secrets as pbkdf2 digests); policies `apps` (a password from
@@ -26,8 +26,8 @@
   unused. Sessions live in the stack's Redis (`authelia-redis`, on its own internal `backend`),
   encrypted with the session secret, so restarting Authelia (a config change, an update) or
   docker-dmz signs no one out. A request with no cookie (a status check, a scanner) gets a session
-  too, kept a week: Gatus checks its nine forward-auth doors every 5 minutes, about 18k sessions
-  (~13 MiB) at any time.
+  too, kept a week: Gatus checks its eight forward-auth doors every 5 minutes, about 16k sessions
+  (~12 MiB) at any time.
 - **Data:** `/opt/appdata/authelia` on docker-dmz: `db.sqlite3` (passkeys, TOTP, consent; backup
   class: app data), `notification.txt` (one-time codes; no mail server) and `redis/` (the sessions,
   saved each minute and at a stop; cache: `stacks/dmz/backup/excludes.txt`).

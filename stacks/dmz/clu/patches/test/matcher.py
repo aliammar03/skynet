@@ -3,7 +3,7 @@
 Run by run.sh inside CLU's image after apply.py, offline: CLU's indexers are replaced by one that
 answers every query with the issue's posts, and its own search scores them and picks one. Two
 passes: with every post, and with the right ones removed (any pick there is a wrong download).
-Exits 1 when the first pass picks a wrong post.
+Exits 1 when the numbers are worse than our fixes make them (WANT).
 """
 
 import json
@@ -18,6 +18,7 @@ import models.indexers as mi  # noqa: E402
 from core.settings import get_list  # noqa: E402
 from models.usenet import search_usenet_for_issue  # noqa: E402
 
+WANT = {"best copy": 15, "right posts recognised": 44}  # of 15 and 49; and nothing wrong taken
 cases = json.load(open("/patches/test/posts.json"))
 variants = [v.lower() for v in get_list("VARIANT_TYPES")]
 cdb.get_enabled_indexers = lambda: [
@@ -76,4 +77,5 @@ n = len(cases)
 print(f"issue found {got}/{n} · best copy {best}/{n} · wrong picks {wrong} · right posts recognised "
       f"{found}/{total} · wrong posts accepted {wrong_accepted} · wrong grabs, right post absent {wrong_grabs}/{n}")
 print("\n".join(notes))
-sys.exit(1 if wrong else 0)
+sys.exit(0 if best >= WANT["best copy"] and found >= WANT["right posts recognised"]
+         and not wrong + wrong_accepted + wrong_grabs else 1)

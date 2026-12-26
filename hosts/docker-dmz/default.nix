@@ -33,14 +33,13 @@ in
     subnet = "10.10.100.0/24";
     gateway = "10.10.100.1";
   };
-  # calibre, CLU, JDownloader, mangarr, Suwayomi (Uchiyomi's engine) and Zilean have no login of
-  # their own: caddy-apps reaches each on a network only the two share. Komga and Uchiyomi have one,
-  # but read Ali's files, so nothing else on `edge` reaches them either. (SABnzbd has no login either:
+  # calibre, CLU, mangarr, Suwayomi (Uchiyomi's engine) and Zilean have no login of their own:
+  # caddy-apps reaches each on a network only the two share. Komga and Uchiyomi have one, but read
+  # Ali's files, so nothing else on `edge` reaches them either. (SABnzbd has no login either:
   # caddy-apps reaches it on the macvlan, where OPNsense names it for usenet.)
   skynet.docker.doorNetworks = [
     "door-calibre"
     "door-clu"
-    "door-jdownloader"
     "door-komga"
     "door-mangarr"
     "door-suwayomi"
@@ -141,9 +140,8 @@ in
     "d /opt/appdata/arena/jobs/claude 0750 1000 1000 -"
     # SABnzbd's downloads (stacks/dmz/clu), outside /opt/appdata; it runs as 99:100.
     "d /var/cache/sabnzbd 0755 99 100 -"
-    # CLU's covers and downloads (JDownloader saves into downloads/temp); 99:100 too. temp/ and
-    # processed/ as well: CLU's entrypoint makes a missing one as root, then finds it unwritable as
-    # 99:100 and runs CLU as root.
+    # CLU's covers and downloads; 99:100 too: CLU's entrypoint runs CLU as root when it can't write one
+    # of these as 99:100.
     "d /var/cache/clu/thumbnails 0755 99 100 -"
     "d /var/cache/clu/downloads 0755 99 100 -"
     "d /var/cache/clu/downloads/temp 0755 99 100 -"

@@ -2,9 +2,10 @@
 
 A fixed list of verbs over CLU, SABnzbd, Komga and Uchiyomi, for the agent in `comics-agent`, which
 reaches this on the stack's `backend` and holds no key: every key is here. `GET /` lists the verbs;
-anything else is refused. Grabs are capped at 360 an hour. A removal waits for Ali's ✅: this posts the
-proposal in the desk itself, keeps it on disk, and reads his answer back from Discord. Answers carry
-no URL (an indexer's NZB link holds its API key) and no key. Python's standard library only.
+anything else is refused. Grabs are capped at 360 an hour. A removal or a swap waits for Ali's ✅: this
+posts the proposal in the desk itself, keeps it on disk, and reads his answer back from Discord.
+Answers carry no URL (an indexer's NZB link holds its API key) and no key. Python's standard library
+only.
 """
 import collections
 import concurrent.futures
@@ -233,7 +234,7 @@ def comics_grab(a):
 def comics_downloads(a):
     d = call("GET", f"{CLU}/api/usenet/downloads")["downloads"][-int(a.get("limit") or 30):]
     keys = ("filename", "series", "issue", "status", "stage", "percent", "error")
-    # skynet_post: the post's title and size, kept by CLU's patch 6; the release a report names.
+    # skynet_post: the post's title and size, kept by our fix `failover` in CLU; the release a report names.
     return {"downloads": [{**{k: x.get(k) for k in keys}, "post": (x.get("skynet_post") or [None])[0]} for x in d],
             "processed": sorted(os.listdir("/downloads/processed")), "temp": sorted(os.listdir("/downloads/temp"))}
 
@@ -409,12 +410,67 @@ def comics_trash(a):
     return {**propose("to CLU's trash", said, steps), **({"trashed": trashed} if trashed else {})}
 
 
+def damaged(path):
+    """What's wrong with an archive: the first file in it whose checksum fails, or why it can't be read; else None."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            return z.testzip()
+    except (zipfile.BadZipFile, OSError) as e:
+        return str(e)
+
+
+def brief(path):
+    """A copy in a few words, for the proposal: its pages, their usual size, its weight."""
+    if damaged(path):
+        return f"a damaged file, {round(os.path.getsize(path) / 1e6, 1)} MB"
+    i = comics_inspect({"path": path})
+    px = sorted(filter(None, (i.get("page_sizes") or {}).values()))
+    w, h = px[len(px) // 2] if px else ("?", "?")
+    return f"{i.get('pages', '?')} pages of {w}×{h}, {i['mb']} MB"
+
+
+@verb("POST", "/comics/replace", "series_id, swaps: [{issue, path (a better copy waiting in /downloads/processed)}] → a proposal, posted in the desk with both copies' pages, for Ali's ✅ (then POST /approvals does the whole swap): the new file in the old one's place, tagged, the old one in CLU's trash, the issue never missing")
+def comics_replace(a):
+    sid, swaps = need(a, "series_id", "swaps")
+    st = collection(int(sid))["issue_status"]
+    series = call("GET", f"{CLU}/api/series/{int(sid)}/search-aliases")["series_name"]  # CLU's name for it
+    steps, said = [], []
+    for s in swaps:
+        n, new = str(need(s, "issue")[0]), inside(need(s, "path")[0])
+        old = (st.get(n) or {}).get("file_path")
+        if not old:
+            raise Refused(404, f"#{n} has no file in the library: POST /comics/file files the copy")
+        if not (new.startswith("/downloads/processed/") and new.lower().endswith(".cbz") and os.path.isfile(new)):
+            raise Refused(400, f"#{n}: path must be a .cbz waiting in /downloads/processed")
+        if damaged(new):
+            raise Refused(409, f"#{n}: the new copy is damaged ({damaged(new)}): grab another post")
+        steps.append(["clu-replace", series, n, old, new])
+        said.append(f"#{n}: {brief(old)} → {brief(new)}")
+    return propose(f"better copies for {series}", said, steps, "🔁")
+
+
+def clu_replace(series, n, old, new):
+    """CLU's own swap: it checks the copy waiting in processed/, puts it in the library file's place and the old
+    file in its trash. It tags what it files, but not what it swaps in, so its folder tagger follows."""
+    claim = {"path": old, "series": series, "issue": n}
+    call("POST", f"{CLU}/api/problem-files/replace", claim)
+    after = call("POST", f"{CLU}/api/problem-files/replacements/apply", {}, timeout=600)["replacements"]
+    r = next((x for x in after if x["target_path"] == old), {})
+    call("POST", f"{CLU}/api/problem-files/replacements/ack", {"path": old, "cancel": r.get("status") != "applied"})
+    if r.get("status") != "applied":
+        raise Refused(409, f"not swapped, nothing changed: {r.get('detail') or 'CLU found no copy of it in processed/'}")
+    call("POST", f"{CLU}/api/batch-metadata", {"directory": os.path.dirname(old)}, timeout=900, raw=True)
+    took = r.get("new_filename")
+    return {"swapped in": took, "old copy": "in CLU's trash", **({} if took == os.path.basename(new) else {"note": f"CLU took {took}, not {new}"})}
+
+
 # --- removals, and Ali's ✅ ------------------------------------------------------------------------
 
 STATE = "/state/proposals.json"  # a folder of comics-tools' own, which the agent can't reach
 WEEK = 7 * 86400
 STEPS = {  # what an approved removal does, kept as data ([kind, its arguments…]) so it outlives a restart
     "clu-file": lambda path: call("POST", f"{CLU}/api/delete-multiple", {"targets": [path]}),
+    "clu-replace": lambda series, n, old, new: clu_replace(series, n, old, new),
     "clu-issue": lambda sid, n, path: call("POST", f"{CLU}/api/series/{sid}/issue/{q(n)}/delete-file", {"path": path}),
     "uchiyomi-unfollow": lambda sid: call("POST", f"{UCHIYOMI}/api/admin/series/bulk/auto-update", {"seriesIds": [sid], "autoUpdate": False}),
     "uchiyomi-chapters": lambda sid, ids: call("POST", f"{UCHIYOMI}/api/admin/series/{q(sid)}/chapters/delete", {"bookIds": ids}),
@@ -441,14 +497,14 @@ def desk(path="", body=None):
     return call("GET" if body is None else "POST", f"{DISCORD}/channels/{E['COMICS_DESK']}/messages{path}", body)
 
 
-def propose(what, said, steps):
-    """A removal waits for Ali: comics-tools posts it in the desk itself, so what he approves is what
+def propose(what, said, steps, icon="🗑️"):
+    """A removal or a swap waits for Ali: comics-tools posts it in the desk itself, so what he approves is what
     runs, however the agent words it. Kept a week, across restarts."""
     for w in approvals_waiting({}):
         if PROPOSALS[w["code"]]["steps"] == steps:
             return {"code": w["code"], "posted": "already waiting in the desk", "hours_left": w["hours_left"]}
     code, posts = secrets.token_hex(3).upper(), [""]
-    for line in [f"🗑️ **{code}**: {what}", *(f"• {s}" for s in said), "React ✅ here to approve, or answer ✅ in this thread."]:
+    for line in [f"{icon} **{code}**: {what}", *(f"• {s}" for s in said), "React ✅ here to approve, or answer ✅ in this thread."]:
         if len(posts[-1]) + len(line) > 1900:  # Discord takes 2,000 characters a message
             posts.append("")
         posts[-1] += line + "\n"
@@ -498,14 +554,14 @@ def meant(m, waiting):
     return {c for c in there if len(there) == 1 and all(s[0].startswith("clu-") for s in waiting[c]["steps"])}
 
 
-@verb("GET", "/approvals", "→ the removals waiting for Ali's ✅: code, what, hours left")
+@verb("GET", "/approvals", "→ the removals and swaps waiting for Ali's ✅: code, what, hours left")
 def approvals_waiting(a):
     with LOCK:
         return [{"code": c, "what": p["what"], "items": p["said"], "hours_left": round((p["until"] - time.time()) / 3600)}
                 for c, p in PROPOSALS.items() if p["until"] > time.time()]
 
 
-@verb("POST", "/approvals", "[message_id + thread_id or channel_id, from the ✅'s sender context: a message of yours he reacted to that names codes] → carries out every removal Ali has approved, by his ✅ on its post or his ✅ answer in the desk: what was done, and what still waits for him")
+@verb("POST", "/approvals", "[message_id + thread_id or channel_id, from the ✅'s sender context: a message of yours he reacted to that names codes] → carries out every removal and swap Ali has approved, by his ✅ on its post or his ✅ answer in the desk: what was done, and what still waits for him")
 def approvals(a):
     with LOCK:
         for code in [c for c, p in PROPOSALS.items() if p["until"] < time.time()]:

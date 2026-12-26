@@ -1,13 +1,13 @@
-"""Eighteen fixes to CLU v7.0 until CLU ships its own (stacks/dmz/clu/README.md → Patches).
+"""Fourteen fixes to CLU v7.6 until CLU ships its own (stacks/dmz/clu/README.md → Patches).
 
 The container runs this as root before CLU's entrypoint. Each fix replaces one exact piece of
 CLU's code. A file is rewritten only when all its fixes apply and the result compiles; when CLU's
 code has changed (an update), the fix is reported in the log and that file runs as shipped. With
 --strict (the test, so CI on an update's PR) that is an error: one line CLU moved in usenet.py would
-otherwise drop its ten fixes in silence.
+otherwise drop its five fixes in silence. --without <name> leaves one out: the test then has to
+fail, or CLU no longer needs it (test/run.sh --each).
 """
 
-import os
 import sys
 
 USENET = "/app/models/usenet.py"
@@ -18,68 +18,19 @@ DOWNLOAD_ROUTES = "/app/routes/download_clients.py"
 DOWNLOAD_RUNS = "/app/core/download_runs.py"
 COLLECTION = "/app/helpers/collection.py"
 
-# 1. A Usenet download is filed like any other: CLU runs its filing pass once WATCH empties after
-#    a direct download, and never after a Usenet import. A failed download's leftover in WATCH
-#    doesn't count: two from GetComics held The Lost Years #3-#5 unfiled.
-FILE_AFTER_IMPORT = (
-    "file-usenet-downloads",
-    '        app_logger.info(f"{source} import: moved {moved} file(s) into WATCH for {filename}")\n'
-    "        return True\n",
-    '        app_logger.info(f"{source} import: moved {moved} file(s) into WATCH for {filename}")\n'
-    "        _skynet_file_when_watch_empty(watch)\n"
-    "        return True\n",
-)
-FILE_AFTER_IMPORT_HELPER = (
-    "file-usenet-downloads",
-    "def _move_into_watch(src_file, watch) -> int:\n",
-    '''def _skynet_file_when_watch_empty(watch):
-    """Skynet patch: CLU's filing pass once WATCH has emptied, as after a direct download."""
-    import threading
-    import time
-
-    def run():
-        from core.download_utils import is_temporary_download_file
-
-        for _ in range(90):  # 15 minutes
-            time.sleep(10)
-            busy = False
-            for _root, dirs, files in os.walk(watch):
-                dirs[:] = [d for d in dirs if not d.startswith(".")]
-                # A failed download's leftover (.part, .crdownload) is no comic on its way.
-                if any(not f.startswith((".", "_")) and not is_temporary_download_file(f) for f in files):
-                    busy = True
-                    break
-            if not busy:
-                from app import process_incoming_wanted_issues
-
-                process_incoming_wanted_issues()
-                return
-        app_logger.warning("Skynet patch: WATCH did not empty within 15 minutes; not filing")
-
-    threading.Thread(target=run, name="skynet_file_after_import", daemon=True).start()
-
-
-def _move_into_watch(src_file, watch) -> int:
-''',
-)
-
-# 2. Among results with the same score, the bigger post wins: CLU kept the first one the indexers
-#    returned, often a small, low-resolution copy.
+# Among results with the same score, the bigger post wins: CLU kept the first one the indexers
+# returned, often a small, low-resolution copy.
 BIGGER_WINS = (
     "bigger-post-wins-ties",
-    '        if decision == "ACCEPT":\n'
-    "            if best_accept is None or score > best_accept[1]:\n"
-    "                best_accept = (r, score)\n",
-    '        if decision == "ACCEPT":\n'
-    "            # Skynet patch: among equal scores, the bigger post (the better copy) wins.\n"
-    "            if best_accept is None or score > best_accept[1] or (\n"
-    "                score == best_accept[1] and (r.size or 0) > (best_accept[0].size or 0)\n"
-    "            ):\n"
-    "                best_accept = (r, score)\n",
+    "    for r in raw_results:\n"
+    "        details = score_result(\n",
+    "    # Skynet patch: among equal scores CLU keeps the first, so the biggest (the better copy) goes first.\n"
+    "    for r in sorted(raw_results, key=lambda r: r.size or 0, reverse=True):\n"
+    "        details = score_result(\n",
 )
 
-# 3. An issue with no on-sale date is out by its cover date: CLU's sweep skipped it as unreleased
-#    (Metron lacks on-sale dates for many older issues), while its filing pass accepts it.
+# An issue with no on-sale date is out by its cover date: CLU's sweep skipped it as unreleased
+# (Metron lacks on-sale dates for many older issues), while its filing pass accepts it.
 UNDATED_SEARCHED = (
     "search-undated-issues",
     "                status = issue_status.get(issue_num, {})\n"
@@ -89,9 +40,9 @@ UNDATED_SEARCHED = (
     '                store_date = issue.get("store_date") or issue.get("cover_date")\n',
 )
 
-# 4. A filed issue is named from CLU's own record of it (the series' start year), not from the
-#    release's name, whose year is the cover year: CLU renamed from metadata only when it fetched
-#    some, and it fetches none for a release that arrives tagged.
+# A filed issue is named from CLU's own record of it (the series' start year), not from the
+# release's name, whose year is the cover year: CLU renamed from metadata only when it fetched
+# some, and it fetches none for a release that arrives tagged.
 NAME_FROM_SERIES = (
     "name-from-series",
     "                new_filename = get_renamed_filename(filename, file_path=temp_dest)\n",
@@ -145,9 +96,9 @@ def process_incoming_wanted_issues():
 ''',
 )
 
-# 5. A hyphen is a space when a release's series name is compared with the wanted one: CLU scored
-#    "All-Star Superman" 0 against Metron's "All Star Superman" and took the scans named the
-#    other way. Tried only when the names don't match as written.
+# A hyphen is a space when a release's series name is compared with the wanted one: CLU scored
+# "All-Star Superman" 0 against Metron's "All Star Superman" and took the scans named the
+# other way. Tried only when the names don't match as written.
 HYPHEN_IS_SPACE = (
     "hyphen-is-space",
     "    # Series name matching — must happen before range rejection logic\n"
@@ -169,9 +120,9 @@ HYPHEN_IS_SPACE = (
     "        )\n",
 )
 
-# 6. When the download client fails a post (articles missing), CLU records it, never takes it again,
-#    and grabs the next-best accepted post for the issue; and "REPOST" in a title no longer costs it
-#    the match (CLU scored All Star Superman #1 and #4's complete reposts 30 and gave up on both).
+# When the download client fails a post (articles missing), CLU records it, never takes it again,
+# and grabs the next-best accepted post for the issue. CLU stopped at a failed post, and for one issue
+# in the nightly search held off for a week.
 FAILOVER_HELPERS = (
     "failover",
     "def try_download_for_issue(\n",
@@ -204,15 +155,6 @@ def _skynet_mark_failed(title, size):
                 json.dump(sorted(keys), f)
         except OSError as e:
             app_logger.warning(f"Skynet patch: could not record failed post {title}: {e}")
-
-
-def _skynet_scoring_title(title):
-    """Skynet patch: a trailing "REPOST" says nothing about which issue a post is; a scene-style
-    name is read with spaces (_skynet_scene_spaces)."""
-    import re
-
-    title = re.sub(r"\\s*[\\[(]?\\bre-?post\\b[\\])]?\\s*$", "", title or "", flags=re.IGNORECASE)
-    return _skynet_scene_spaces(title)
 
 
 def _skynet_remember_alternates(download_id, res, chosen, series_name, issue_num):
@@ -274,13 +216,6 @@ FAILOVER_ON_FAILED = (
     '                _set_status(download_id, "failed", error="Download failed at client")\n'
     "                _skynet_try_next(download_id)\n",
 )
-FAILOVER_SCORING_TITLE = (
-    "failover",
-    "        score, is_range, series_match, issue_matched = score_getcomics_result(\n"
-    "            r.title, series_name, issue_num, issue_year,\n",
-    "        score, is_range, series_match, issue_matched = score_getcomics_result(\n"
-    "            _skynet_scoring_title(r.title), series_name, issue_num, issue_year,\n",
-)
 FAILOVER_SKIP_FAILED = (
     "failover",
     '        if decision == "ACCEPT" and not issue_matched:\n            decision = "REJECT"\n',
@@ -290,9 +225,9 @@ FAILOVER_SKIP_FAILED = (
     '            decision = "REJECT"\n',
 )
 
-# 7. A series' search aliases are searched on Usenet too, not only used to score: Metron's
-#    "TMNT: The Last Ronin" is posted as "Teenage Mutant Ninja Turtles - The Last Ronin", and CLU
-#    found nothing for #2-#5 under the short name.
+# A series' search aliases are searched on Usenet too, not only used to score: Metron's
+# "TMNT: The Last Ronin" is posted as "Teenage Mutant Ninja Turtles - The Last Ronin", and CLU
+# found nothing for #2-#5 under the short name.
 ALIASES_SEARCHED = (
     "aliases-searched",
     "    queries = _build_queries(series_name, issue_num)\n",
@@ -302,35 +237,11 @@ ALIASES_SEARCHED = (
     '        queries += [q for q in _build_queries(" ".join(_alias.split()), issue_num) if q not in queries]\n',
 )
 
-# 8. Filing waits while CLU is still converting a CBR in TARGET: it converts after the move into
-#    TARGET, and a file filed mid-conversion stayed a CBR while its CBZ was orphaned in TARGET.
-FILE_AFTER_CONVERSION = (
-    "file-after-conversion",
-    "    # Load rename pattern\n    enabled, pattern = load_custom_rename_config()\n",
-    "    # Skynet patch: wait (at most 10 minutes) while a CBR that just arrived in TARGET, or a\n"
-    "    # conversion's .temp_ folder, is still fresh, so a CBR is filed as its CBZ.\n"
-    "    for _ in range(120):\n"
-    "        _now = time.time()\n"
-    "        try:\n"
-    "            _busy = any(\n"
-    "                (e.name.startswith('.temp_') or e.name.lower().endswith(('.cbr', '.rar')))\n"
-    "                and _now - max(e.stat().st_mtime, e.stat().st_ctime) < 120\n"
-    "                for e in os.scandir(target_folder)\n"
-    "            )\n"
-    "        except OSError:\n"
-    "            _busy = False\n"
-    "        if not _busy:\n"
-    "            break\n"
-    "        time.sleep(5)\n"
-    "\n"
-    "    # Load rename pattern\n    enabled, pattern = load_custom_rename_config()\n",
-)
-
-# 9. A series' search aliases are filled from ComicVine (the local copy), on subscribing and before
-#    the scheduled search first searches it (a series mapped any other way): its volume's name when
-#    it differs from Metron's, and its aliases. Each name is offered once, so one deleted on the
-#    series page stays deleted. ComicVine lists "Teenage Mutant Ninja Turtles: The Last Ronin" for
-#    Metron's "TMNT: The Last Ronin", the name the releases are posted under.
+# A series' search aliases are filled from ComicVine (the local copy), on subscribing and before
+# the scheduled search first searches it (a series mapped any other way): its volume's name when
+# it differs from Metron's, and its aliases. Each name is offered once, so one deleted on the
+# series page stays deleted. ComicVine lists "Teenage Mutant Ninja Turtles: The Last Ronin" for
+# Metron's "TMNT: The Last Ronin", the name the releases are posted under.
 SEED_ALIASES = (
     "aliases-from-comicvine",
     "        save_series_mapping(series, path)\n"
@@ -408,9 +319,9 @@ SEED_ALIASES_BEFORE_SEARCH = (
     "            series_aliases = get_series_alias_list(series_name)\n",
 )
 
-# 10. An issue's search window searches and scores Usenet under the series' aliases too, as the
-#     scheduled search does: it searched "TMNT: The Last Ronin" alone and showed nothing posted as
-#     "Teenage Mutant Ninja Turtles - The Last Ronin".
+# An issue's search window searches and scores Usenet under the series' aliases too, as the
+# scheduled search does: it searched "TMNT: The Last Ronin" alone and showed nothing posted as
+# "Teenage Mutant Ninja Turtles - The Last Ronin".
 ALIASES_IN_SEARCH_WINDOW = (
     "aliases-in-search-window",
     "            res = search_usenet_for_issue(\n"
@@ -429,19 +340,9 @@ ALIASES_IN_SEARCH_WINDOW = (
     "            )\n",
 )
 
-# 11. A format keyword (TPB, one-shot, omnibus, ...) counts as a whole word in the collected-edition
-#     check, as CLU's title parser already reads it: the "os" of one-shot inside "Lost Years" took 30
-#     points off every post of The Last Ronin - The Lost Years, and the Usenet ones below acceptance.
-FORMAT_WORDS = (
-    "format-words-whole",
-    "    for kw in get_format_variants() + [r'\\bcompendium\\b',\n",
-    "    # Skynet patch: a format keyword as a whole word, as the title parser reads it.\n"
-    "    for kw in [rf'(?<![a-zA-Z]){_keyword_pattern(v)}\\b' for v in get_format_variants()] + [r'\\bcompendium\\b',\n",
-)
-
-# 12. The scheduled search dates an issue by its cover year, the year its posts carry: it used the
-#     on-sale year, and took 30 points off any other, so an issue on sale in October to December was
-#     rejected (Ultimate Spider-Man (2000) #15, on sale 2001-11, cover 2002-01, posted as "(2002)").
+# The scheduled search dates an issue by its cover year, the year its posts carry: it used the
+# on-sale year, and took 30 points off any other, so an issue on sale in October to December was
+# rejected (Ultimate Spider-Man (2000) #15, on sale 2001-11, cover 2002-01, posted as "(2002)").
 COVER_YEAR = (
     "cover-year",
     '                    "issue_year": int(store_date[:4]) if store_date else series_year,\n',
@@ -449,15 +350,17 @@ COVER_YEAR = (
     '                    "issue_year": int((issue.get("cover_date") or store_date)[:4]) if store_date else series_year,\n',
 )
 
-# 13. A scene-style post name ("Absolute.Batman.001.2024.Webrip.The.Last.Kryptonian-DCP") is read
-#     with spaces, as the scorer needs; a decimal issue ("001.5") keeps its dot. CLU matched none.
-SCENE_NAMES = (
-    "scene-names",
+# A post's name is read as its poster meant it. A scene-style one
+# ("Absolute.Batman.001.2024.Webrip.The.Last.Kryptonian-DCP") gets its spaces, a decimal issue
+# ("001.5") keeps its dot; CLU matched none. A trailing "REPOST" says nothing about the issue.
+POST_NAMES_HELPER = (
+    "post-names",
     "def _make_filename(series_name, issue_num, chosen_result, tier) -> str:\n",
-    '''def _skynet_scene_spaces(title):
-    """Skynet patch: a name with no spaces and dots between its words reads with spaces."""
+    '''def _skynet_post_name(title):
+    """Skynet patch: a post's name as the scorer needs it."""
     import re
 
+    title = re.sub(r"\\s*[\\[(]?\\bre-?post\\b[\\])]?\\s*$", "", title or "", flags=re.IGNORECASE)
     if " " in title or title.count(".") < 2:
         return title
     return re.sub(r"(?<!\\d)\\.|\\.(?!\\d{1,2}(?!\\d))", " ", title)
@@ -466,16 +369,29 @@ SCENE_NAMES = (
 def _make_filename(series_name, issue_num, chosen_result, tier) -> str:
 ''',
 )
+POST_NAMES = (
+    "post-names",
+    "        details = score_result(\n"
+    "            r.title, series_name, issue_num, issue_year,\n",
+    "        details = score_result(\n"
+    "            _skynet_post_name(r.title), series_name, issue_num, issue_year,\n",
+)
 
-# 14. A download that failed outright (every mirror dead or rate-limited, every post broken) leaves its
-#     issue to the next scheduled search: CLU held any queued issue off for its seven-day cooldown, so
-#     The Lost Years #3-#5, failed at GetComics on 11-02, would have waited until 11-09. The cooldown
-#     still holds an issue whose download completed but wasn't filed (the repeat-download guard).
+# A download that failed outright (every mirror dead or rate-limited, every post broken) leaves its
+# issue to the next scheduled search: CLU held any queued issue off for its seven-day cooldown, so
+# The Lost Years #3-#5, failed at GetComics on 11-02, would have waited until 11-09. The cooldown
+# still holds an issue whose download completed but wasn't filed (the repeat-download guard).
 RETRY_FAILED = (
     "retry-failed-downloads",
-    "            conn.commit()\n"
-    "    except Exception as e:\n"
-    '        app_logger.debug(f"Could not record outcome for download {download_id}: {e}")\n',
+    '                    "UPDATE download_run_items SET download_status = ?, updated_at = ? "\n'
+    '                    "WHERE download_id = ?",\n'
+    "                    (status, _now(), download_id),\n"
+    "                )\n"
+    "            conn.commit()\n",
+    '                    "UPDATE download_run_items SET download_status = ?, updated_at = ? "\n'
+    '                    "WHERE download_id = ?",\n'
+    "                    (status, _now(), download_id),\n"
+    "                )\n"
     "            conn.commit()\n"
     "            # Skynet patch: a failed download left nothing to re-fetch: search again next run.\n"
     '            if status == "failed":\n'
@@ -486,66 +402,30 @@ RETRY_FAILED = (
     "                if row and row[0] is not None:\n"
     "                    from core.database import clear_wanted_queue_stamp\n"
     "\n"
-    "                    clear_wanted_queue_stamp(row[0], row[1])\n"
-    "    except Exception as e:\n"
-    '        app_logger.debug(f"Could not record outcome for download {download_id}: {e}")\n',
+    "                    clear_wanted_queue_stamp(row[0], row[1])\n",
 )
 
-# 15. Another edition of an issue is not the issue, unless the series is that edition: a director's
-#     cut, a preview, a mobile or work-in-progress reformat, a noir or facsimile edition. With the
-#     regular post absent CLU took The Last Ronin #1's Director's Cut and a preview of Absolute
-#     Batman #1.
+# Another edition of an issue is not the issue, whatever it scores: a director's cut, a preview, a
+# mobile or work-in-progress reformat, a noir or facsimile edition. They join CLU's own list of what
+# never is (a fan edit, a bootleg), read after the series' name, so a series that is such an edition
+# keeps its posts. With the regular post absent CLU took The Last Ronin #1's Director's Cut and a
+# preview of Absolute Batman #1.
 OTHER_EDITIONS = (
     "other-editions",
-    "    pub_pattern = r'\\b(?:' + '|'.join(_keyword_pattern(p) for p in get_publication_types()) + r')\\b'\n",
-    "    # Skynet patch: another edition of the issue is not the issue, unless the series is it.\n"
-    "    for kw in (r\"\\bdirector'?s\\s+cut\\b\", r\"\\bpreview\\s+edition\\b\", r\"\\bdigital-mobile\\b\",\n"
-    "               r\"\\bw\\.\\s?i\\.\\s?p\\.\", r\"\\bnoir\\s+edition\\b\", r\"\\bfacsimile\\b\"):\n"
-    "        if re.search(kw, title_rem) and not re.search(kw, series_lower):\n"
-    "            return -30\n"
-    "    pub_pattern = r'\\b(?:' + '|'.join(_keyword_pattern(p) for p in get_publication_types()) + r')\\b'\n",
+    "|\\bbootleg\\b|\\bcustom\\s+omnibus\\b',\n"
+    "    re.IGNORECASE)\n",
+    "|\\bbootleg\\b|\\bcustom\\s+omnibus\\b'\n"
+    "    # Skynet patch: nor is another edition of the issue.\n"
+    "    r\"|\\bdirector'?s\\s+cut\\b|\\bpreview\\s+edition\\b|\\bdigital-mobile\\b|\\bw\\.\\s?i\\.\\s?p\\.\"\n"
+    "    r'|\\bnoir\\s+edition\\b|\\bfacsimile\\b',\n"
+    "    re.IGNORECASE)\n",
 )
 
-# 16. A number later in a post's name is not its issue when the name's issue slot (the number right
-#     after the series) holds another: "Mister Miracle 003 (2017) (2 covers)" read as #2 by its
-#     "2 covers", so CLU accepted #1 and #3 to #10 for Mister Miracle (2017) #2 and took #3, the
-#     biggest. The mismatch check then sees the slot's number, as it always did.
-ISSUE_SLOT = (
-    "issue-slot-wins",
-    "                standalone = re.search(rf'\\b0*{re.escape(issue_num)}\\b', title_lower)\n",
-    "                # Skynet patch: another issue in the issue slot wins over a number later on.\n"
-    "                slot = _skynet_slot_issue(remaining)\n"
-    "                standalone = None if slot not in (None, issue_num.lstrip('0') or '0') else \\\n"
-    "                    re.search(rf'\\b0*{re.escape(issue_num)}\\b', title_lower)\n",
-)
-ISSUE_SLOT_HELPER = (
-    "issue-slot-wins",
-    "def _score_issue(\n",
-    '''def _skynet_slot_issue(remaining):
-    """Skynet patch: the issue number leading the text after the series name, read as the mismatch
-    check reads it; None for a year, a dash, a colon, a bracket or no number."""
-    rem = (remaining or "").lstrip()
-    if rem[:1] in ('-', '–', '—', ':', '(', '['):
-        return None
-    bare = re.match(r'^0*(\\d+(?:\\.\\w+)?)\\b', rem)
-    if not bare:
-        return None
-    token = bare.group(1)
-    int_part = token.split('.')[0]
-    if len(int_part) == 4 and 1900 <= int(int_part) <= 2099:
-        return None
-    return token.lstrip('0') or '0'
-
-
-def _score_issue(
-''',
-)
-
-# 17. A half issue is one number however it's written: Metron's "½", a post's or a renamed
-#     download's "000.5", "1/2". The filing pass compared "½" with ".5" and never matched, so
-#     Ultimate Spider-Man (2000) #½ sat in processed/ as "Ultimate Spider-Man #000.5.cbz". A
-#     file already named with "½" still counts, and the filed name is "#000.5" (patch 4), which
-#     sorts before #1; CLU's padding wrote "00½".
+# A half issue is one number however it's written: Metron's "½", a post's or a renamed
+# download's "000.5", "1/2". The filing pass compared "½" with ".5" and never matched, so
+# Ultimate Spider-Man (2000) #½ sat in processed/ as "Ultimate Spider-Man #000.5.cbz". A
+# file already named with "½" still counts, and the filed name is "#000.5" (name-from-series), which
+# sorts before #1; CLU's padding wrote "00½".
 HALF_NUMBERS = (
     "half-issues",
     '    return sign + (text.lstrip("0") or "0")\n',
@@ -562,9 +442,9 @@ HALF_FILENAMES = (
     '        body = rf"(?:{body}|0*{re.escape(digits[:-2])}½)"\n',
 )
 
-# 18. Each filed issue's file with Metron's dates for it, the cover month and the day it went on sale,
-#     read-only: Komga's release date is the day it went on sale (comics-tools' comics/dates), and
-#     an issue's ComicInfo holds only the cover month. No route of CLU's gives the day.
+# Each filed issue's file with Metron's dates for it, the cover month and the day it went on sale,
+# read-only: Komga's release date is the day it went on sale (comics-tools' comics/dates), and
+# an issue's ComicInfo holds only the cover month. No route of CLU's gives the day.
 ISSUE_DATES = (
     "issue-dates",
     '@series_bp.route("/api/series/<int:series_id>/check-collection", methods=["GET"])\n'
@@ -594,26 +474,23 @@ def check_series_collection(series_id):
 
 FIXES = {
     USENET: [
-        FILE_AFTER_IMPORT,
-        FILE_AFTER_IMPORT_HELPER,
         BIGGER_WINS,
         FAILOVER_HELPERS,
         FAILOVER_REMEMBER,
         FAILOVER_ON_FAILED,
-        FAILOVER_SCORING_TITLE,
         FAILOVER_SKIP_FAILED,
         ALIASES_SEARCHED,
-        SCENE_NAMES,
+        POST_NAMES_HELPER,
+        POST_NAMES,
     ],
     APP: [
         UNDATED_SEARCHED,
         NAME_FROM_SERIES,
         NAME_FROM_SERIES_HELPER,
-        FILE_AFTER_CONVERSION,
         SEED_ALIASES_BEFORE_SEARCH,
         COVER_YEAR,
     ],
-    SCORER: [HYPHEN_IS_SPACE, FORMAT_WORDS, OTHER_EDITIONS, ISSUE_SLOT, ISSUE_SLOT_HELPER],
+    SCORER: [HYPHEN_IS_SPACE, OTHER_EDITIONS],
     SERIES_ROUTES: [SEED_ALIASES, SEED_ALIASES_HELPER, ISSUE_DATES],
     DOWNLOAD_ROUTES: [ALIASES_IN_SEARCH_WINDOW],
     DOWNLOAD_RUNS: [RETRY_FAILED],
@@ -647,8 +524,14 @@ def patch(path, fixes):
     return True
 
 
+if "--names" in sys.argv:
+    sys.exit(print(*dict.fromkeys(name for fixes in FIXES.values() for name, _, _ in fixes)))
+skipped = sys.argv[sys.argv.index("--without") + 1] if "--without" in sys.argv else None
+if skipped and not any(skipped == name for fixes in FIXES.values() for name, _, _ in fixes):
+    sys.exit(f"clu-patch: no fix named {skipped}")
 failed = False
 for path, fixes in FIXES.items():
+    fixes = [f for f in fixes if f[0] != skipped]
     try:
         failed |= not patch(path, fixes)
     except Exception as e:

@@ -27,7 +27,8 @@ at 360 an hour.
 - CLU searches every followed series' missing issues at 03:30 (Pakistan time), Usenet then
   GetComics, and replaces a failed grab of its own with the next post. Your grabs have no such
   fallback: watch them.
-- CLU files only issues it still wants: a copy of an owned issue waits in `processed/` for a swap.
+- CLU files only issues it still wants: a copy of an owned issue waits in `processed/` for a swap
+  (`comics/replace`).
 
 ## Reports
 
@@ -114,18 +115,21 @@ Times are Pakistan time, always (`date`); the apps' times ending in `Z` are UTC:
 Removing or replacing a file in the library waits for Ali's ✅; comics-tools asks him and reads his
 answer itself.
 
-1. `POST /comics/trash` with `{"series_id", "issues"}` (the issues go back on the wanted list) or
-   `{"paths"}`; `POST /manga/trash` with `{"series_id", "numbers"}` or `{"series_id", "whole": true}`.
-   comics-tools posts the proposal in the desk, with its code. Never post it yourself: say why in a
-   line, and that it's there.
+1. A better copy of an issue: `grab` it, wait until it's in `processed/` (`downloads`), then `POST
+   /comics/replace` with `{"series_id", "swaps": [{"issue", "path"}]}`, one proposal per series.
+   Otherwise `POST /comics/trash` with `{"series_id", "issues"}` (the issues go back on the wanted list)
+   or `{"paths"}`; `POST /manga/trash` with `{"series_id", "numbers"}` or `{"series_id", "whole":
+   true}`. comics-tools posts the proposal in the desk, with its code and, for a swap, both copies'
+   pages. Never post it yourself: say why in a line, and that it's there.
 2. Ali reacts ✅ to that post, or answers ✅ in the desk (with the code, "both" or "all" when several
    wait).
 3. On any ✅ from Ali, `POST /approvals` with `message_id`, `thread_id` and `channel_id` from its sender
    context: it carries out what he approved, and answers what still waits. Something still waits that
    he meant to approve: ask him which, once, by its code.
 4. Comics go to CLU's trash (recoverable); manga files are deleted.
-5. A swap: find the better copy before proposing; once it's carried out, `file` the copy waiting in
-   `processed/`, or `grab` it (manga: the better source, or `manga/fill`), then `/rescan` with `deep`.
+5. An approved `comics/replace` is the whole swap: the new copy in the old one's place, tagged, the issue
+   never missing. "Not swapped, nothing changed" says why. For manga, find the better source before
+   proposing, and after the ✅ `manga/fill` it. Then `/rescan` with `deep`.
 
 ## Fixing what went wrong
 
@@ -180,8 +184,8 @@ First `POST /approvals`: it carries out what Ali approved since; finish those sw
 1. `wanted`: `search` each (cover year) and grab a right post. Nothing right posted: note it, once a
    day.
 2. `sab/history?failed=1`: each failed issue still wanted gets the next right post.
-3. `downloads` → `processed/`: a wanted issue → `file`; a better copy of an owned issue → a swap
-   proposal; a stray → trash it.
+3. `downloads` → `processed/`: a wanted issue → `file`; a better copy of an owned issue →
+   `comics/replace`; a stray → trash it.
 4. `comics/unpacked`: each one untouched for a day goes back (Fixing what went wrong).
 5. `manga/jobs`: a failed or stuck download → `manga/fill`.
 6. `/rescan` (`deep` if step 4 put one back) and `comics/dates`, then `library/shelf?library=Manga`:
@@ -201,6 +205,5 @@ finished a series since (`library/reading`), one pick for what's next. Short, by
 ## Upgrades (weekly)
 
 For each followed series, `series`, then `inspect` each issue (a sample of a long run). Scan-sized
-pages: `search` what's posted now. A digital copy of the same issue and edition: propose the swap,
-one proposal per series, each issue with its old and new page size. Nothing better: say how many
-scans are left.
+pages: `search` what's posted now. A digital copy of the same issue and edition: `grab` it, then
+propose the swap (Approvals). Nothing better: say how many scans are left.

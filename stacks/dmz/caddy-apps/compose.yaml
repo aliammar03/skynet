@@ -27,7 +27,6 @@ services:
       # Apps with no login of their own, each on a network only it and this door share.
       door-calibre: {}
       door-clu: {}
-      door-jdownloader: {}
       door-mangarr: {}
       door-suwayomi: {}
       door-zilean: {}
@@ -53,8 +52,6 @@ networks:
   door-calibre:
     external: true
   door-clu:
-    external: true
-  door-jdownloader:
     external: true
   door-komga:
     external: true

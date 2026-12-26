@@ -20,14 +20,16 @@
     apps, and the only holder of their keys. A fixed list of verbs (below); anything else is refused,
     and it answers only the agent's container (by its name on `backend`), not the others on its
     networks. Grabs are capped at 360 an hour. A trash (comics to CLU's trash; manga chapters' files,
-    or a whole series, out of Uchiyomi) is a proposal first, which comics-tools posts in the desk
-    itself, so what Ali approves is what runs. It keeps it on disk for a week, across restarts, and
-    carries it out (`POST /approvals`) once it reads his ✅ back from Discord: a reaction on the post, or
-    a ✅ answer in the desk that replies to it, names its code, or says "both" or "all"; a bare ✅ will do
-    for the only one waiting, if CLU's trash can give it back. Stopping a download or a follow needs no
-    ✅: nothing is removed; nor does a stray in CLU's `processed/` (a duplicate, another series' issue),
-    which goes straight to CLU's trash. Its answers carry no link (an indexer's NZB link holds its API
-    key) and no key.
+    or a whole series, out of Uchiyomi) and a swap (`comics/replace`: CLU checks the better copy,
+    puts it in the old one's place and the old one in its trash) are proposals first, which
+    comics-tools posts in the desk itself, a swap with both copies' pages, so what Ali approves is
+    what runs. It keeps it on disk for a week, across restarts, and carries it out (`POST
+    /approvals`) once it reads his ✅ back from Discord: a reaction on the post, or a ✅ answer in the
+    desk that replies to it, names its code, or says "both" or "all"; a bare ✅ will do for the only
+    one waiting, if CLU's trash can give it back. Stopping a download or a follow needs no ✅: nothing
+    is removed; nor does a stray in CLU's `processed/` (a duplicate, another series' issue), which
+    goes straight to CLU's trash. Its answers carry no link (an indexer's NZB link holds its API key)
+    and no key.
 - **Discord:** only `#comics` and the threads in it, and only Ali (config.toml). The desk is Ali's
   standing thread there: once the bot has answered in it, no @mention is needed; an @mention in the
   channel opens a thread of its own. The scheduled prompts and the agent's own follow-ups post into
@@ -109,12 +111,12 @@ belongs in the arena's comics test, where it checks the rules, not in what the a
 
 | Over | Verbs |
 |---|---|
-| CLU (comics) | `comics/find`, `subscribe`, `aliases` (read, replace), `check` and `op`, `skip`, `follow`, `wanted`, `series`, `search`, `grab`, `downloads`, `file`, `inspect` (a file's pages, sizes, ComicInfo: a comic or a manga chapter), `trash`, `cover` (the series' cover, CLU's `folder.png` from its first issue), `unpacked` (an issue CLU's editor left unpacked: listed, and after a day put back as it was), `dates` (each issue's release date in Komga: the day it went on sale) |
+| CLU (comics) | `comics/find`, `subscribe`, `aliases` (read, replace), `check` and `op`, `skip`, `follow`, `wanted`, `series`, `search`, `grab`, `downloads`, `file`, `inspect` (a file's pages, sizes, ComicInfo: a comic or a manga chapter), `replace` (a better copy for an issue's), `trash`, `cover` (the series' cover, CLU's `folder.png` from its first issue), `unpacked` (an issue CLU's editor left unpacked: listed, and after a day put back as it was), `dates` (each issue's release date in Komga: the day it went on sale) |
 | SABnzbd | `sab/queue`, `sab/history` |
 | Uchiyomi (manga) | `manga/search`, `detail`, `compare`, `add`, `library`, `status`, `jobs`, `fill`, `fill-other`, `stop`, `follow`, `trash`; `wiki` (in Komga: the series' fan wiki and Wikipedia list, below) |
 | Komga (reading) | `library/find` (his links), `library/shelf` (everything on the NAS), `library/reading` (what he read last) |
 | both | `rescan` (Komga and Uchiyomi read their folders now; `deep` after a trash or swap) |
-| Discord (Ali's ✅) | `approvals` (GET: the removals waiting for him; POST: carry out what he approved) |
+| Discord (Ali's ✅) | `approvals` (GET: the removals and swaps waiting for him; POST: carry out what he approved) |
 
 `manga/compare`: a series' copy on every source side by side: the work (title, author, status), its
 chapters and who translates which (as an add would take them), and two interior pages of each
