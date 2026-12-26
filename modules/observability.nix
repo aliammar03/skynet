@@ -1,7 +1,12 @@
 # Every host: what docker-admin's VictoriaMetrics scrapes (node-exporter, comin's exporter) and the
 # journal, shipped to its vlagent (stacks/admin/metrics, stacks/admin/logs). On the host, not in a
 # stack: each exporter reads the host itself, and ops and the DNS VMs run no Docker.
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   dockerAdmin = "10.10.50.40";
   ports = lib.concatMapStringsSep "," toString config.skynet.metricsPorts;
@@ -54,6 +59,25 @@ in
       serviceConfig.Type = "oneshot";
       script = "echo log heartbeat";
       startAt = "*:0/5";
+    };
+
+    # comin refuses a main that doesn't follow what it last deployed (its clone damaged, or main
+    # rewritten), and only its status says so, not its log or its metrics (CominFailing,
+    # stacks/admin/metrics/rules/deploys.yml).
+    systemd.services.comin-main = {
+      description = "Write whether comin refuses main, for node-exporter";
+      path = [
+        config.services.comin.package
+        pkgs.jq
+      ];
+      serviceConfig.Type = "oneshot";
+      script = ''
+        f=/var/lib/node-exporter/comin-main.prom
+        comin status --json | jq -er '.fetcher.git_repository_status.remotes
+          | if length > 0 and all(.main.error_msg == "") then "comin_main_refused 0" else "comin_main_refused 1" end' >"$f.tmp"
+        mv "$f.tmp" "$f"
+      '';
+      startAt = "*:0/10";
     };
 
     networking.firewall.extraCommands = ''

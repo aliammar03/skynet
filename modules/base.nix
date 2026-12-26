@@ -154,6 +154,16 @@ in
     ];
     postDeploymentCommand = cominNotify;
   };
+  # A power cut can leave an empty file in comin's clone. comin then can't follow main back to what it
+  # last deployed, takes main for reset and refuses every merge. The clone is a cache: with an empty
+  # file in it, which a whole one never has, it goes, and comin clones again.
+  systemd.services.comin.preStart = ''
+    repo=/var/lib/comin/repository
+    if [ -n "$(find "$repo" -type f -empty -print -quit 2>/dev/null)" ]; then
+      echo "<4>comin's clone holds an empty file (a power cut?): cloning again"
+      rm -rf "$repo"
+    fi
+  '';
 
   # CI catches a secret the config uses but the host's sops file lacks; on the host that would fail
   # the switch.

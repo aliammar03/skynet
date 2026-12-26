@@ -109,7 +109,10 @@ Signs: its syslog's boot lines (`source:=unraid`), `rpc.mountd` re-attaching cli
     exists and resolves (Unraid restarted, above).
   - doco-cd retries every minute and posts each failure with a different message to `#alerts`.
 - comin: the host's journal (`_SYSTEMD_UNIT:=comin.service`) names the failed fetch, evaluation or
-  build.
+  build. With `comin_main_refused` at 1 it names nothing; `sudo comin status --json` does. "hard
+  reset" is most often its clone, damaged by a power cut: a cache, so the fix is `systemctl stop
+  comin`, `/var/lib/comin/repository` set aside, `systemctl start comin`. An empty file in it is
+  handled at each start (`modules/base.nix`).
 
 ### CrashLoop, OOMKill, MemoryLow
 - The container's own log just before each start (`CONTAINER_NAME`), its memory
