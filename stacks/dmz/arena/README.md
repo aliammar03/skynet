@@ -17,9 +17,10 @@
     names (its aliases on the lane's network: `comics-tools`); the runner loads it on `admin`.
   - `arena-codex`, `arena-claude` (`engine/harness.sh`): the CLIs, headless, in OpenAB's images of the
     comics agent's build with Python 3, jq and sqlite3 added (`lanes/`, built by doco-cd): Codex 0.166
-    on Ali's ChatGPT Plus (Terra, Sol, Luna; Astra left out for its usage) and Claude Code 2.1.317 on
-    his Claude Pro (Haiku, Sonnet, Opus). Each sees only its job (the prompt, the agent's files) and
-    its world. Full access inside its container, which is the boundary.
+    on Ali's ChatGPT Plus (Terra, Sol, Luna; Astra left out for its usage), with the comics agent's own
+    settings (`codex.toml` and `requirements.toml` in `stacks/dmz/comics-agent/agent`), and Claude Code
+    2.1.317 on his Claude Pro (Haiku, Sonnet, Opus). Each sees only its job (the prompt, the agent's
+    files) and its world. Full access inside its container, which is the boundary.
 - **URL:** none: no door, no DNS name, no Gatus row. The containers' health checks make
   doco-cd restart a dead one.
 - **Auth mode:** none.

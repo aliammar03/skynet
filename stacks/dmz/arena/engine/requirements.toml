@@ -1,6 +1,0 @@
-# What Codex can't have in the arena's codex lane, as in the comics agent
-# (stacks/dmz/comics-agent/agent/requirements.toml): the apps and plugins of Ali's ChatGPT account.
-[features]
-apps = false
-plugins = false
-remote_plugin = false
