@@ -66,6 +66,74 @@ let
     cd ${repo} && ${pkgs.git}/bin/git fetch -q origin
     exec claude --worktree "$name" $flags
   '';
+  # Google's Antigravity CLI. The Nix store is read-only, so its self-updater is off: a new version
+  # comes with the nixpkgs-unstable lock.
+  agy = pkgs.writeShellScriptBin "agy" ''
+    export AGY_CLI_DISABLE_AUTO_UPDATE=true
+    exec ${lib.getExe unstable.antigravity-cli} "$@"
+  '';
+  # What Claude Code may never do here (.claude/settings.json), as Antigravity's deny rules, which
+  # hold in each of its modes: `Bash(x:*)` is `command(x)`, `Read(//x/**)` is `read_file(/x)`.
+  agyDeny = pkgs.writeText "agy-deny.json" (
+    builtins.toJSON (
+      map (
+        rule:
+        let
+          bash = builtins.match "Bash\\((.*):\\*\\)" rule;
+          read = builtins.match "Read\\(/(/.*)/\\*\\*\\)" rule;
+        in
+        if bash != null then
+          "command(${lib.head bash})"
+        else if read != null then
+          "read_file(${lib.head read})"
+        else
+          throw "agent.nix: no Antigravity rule for ${rule}"
+      ) (lib.importJSON ../.claude/settings.json).permissions.deny
+    )
+  );
+  # One interactive Antigravity session (`skynet-agy <name>`), as claudeSession: its GitHub token,
+  # remote control, and worktree ~/agy/<name>, whose conversation it continues. It reads AGENTS.md
+  # itself. The deny rules join its settings file, which it also writes to.
+  agySession = pkgs.writeShellScript "skynet-agy-session" ''
+    name=$1
+    f=/run/secrets/rendered/agent.env
+    [ -r "$f" ] && { set -a; . "$f"; set +a; }
+    s=${home}/.gemini/antigravity-cli/settings.json
+    mkdir -p "$(dirname "$s")"
+    [ -s "$s" ] || echo '{}' > "$s"
+    if ! ${pkgs.jq}/bin/jq --slurpfile deny ${agyDeny} \
+      '.permissions.deny = ((.permissions.deny // []) + $deny[0] | unique)' "$s" > "$s.new"; then
+      read -rp "skynet-agy: $s isn't valid JSON, so the deny rules can't be set. Enter closes. "
+      exit 1
+    fi
+    mv "$s.new" "$s"
+    wt=${home}/agy/$name
+    if [ -d "$wt" ]; then
+      cd "$wt" && exec ${lib.getExe agy} --remote-control --continue
+    fi
+    cd ${repo} && ${pkgs.git}/bin/git fetch -q origin
+    ${pkgs.git}/bin/git worktree add -q --detach "$wt" origin/main && cd "$wt" || exit 1
+    exec ${lib.getExe agy} --remote-control
+  '';
+  # `<cmd> <name>`: the interactive session <name>. Attaches if it runs, else starts it in tmux server
+  # <server> (as skynet). The session is a script file: `sudo -i` hands its command to a login shell
+  # with `$` unescaped, so variables written inline would expand there.
+  launcher =
+    cmd: server: script:
+    pkgs.writeShellScriptBin cmd ''
+      name=''${1:-}
+      case "$name" in
+        "")
+          echo "usage: ${cmd} <name>   attach to session <name>, or start it (a-z, 0-9, -)"
+          exec sudo -iu skynet tmux -L ${server} ls
+          ;;
+        *[!a-z0-9-]*)
+          echo "${cmd}: a name is a-z, 0-9 and -" >&2
+          exit 2
+          ;;
+      esac
+      exec sudo -iu skynet tmux -L ${server} new-session -A -s "$name" ${script} "$name"
+    '';
   # A Claude session in its own tmux server (one server per unit, so restarting one session never
   # kills another). As skynet: `tmux -L <name> attach` to see or drive it.
   session = name: cmd: {
@@ -134,24 +202,10 @@ in
     (writeShellScriptBin "skynet-attach" ''
       exec sudo -iu skynet tmux -L "''${1:-skynet}" attach
     '')
-    # `skynet-claude <name>`: the agent's interactive session <name>. Attaches if it runs, else starts
-    # it in tmux server `claude` (as skynet). The session is a script file: `sudo -i` hands its
-    # command to a login shell with `$` unescaped, so variables written inline would expand there.
-    (writeShellScriptBin "skynet-claude" ''
-      name=''${1:-}
-      case "$name" in
-        "")
-          echo "usage: skynet-claude <name>   attach to session <name>, or start it (a-z, 0-9, -)"
-          exec sudo -iu skynet tmux -L claude ls
-          ;;
-        *[!a-z0-9-]*)
-          echo "skynet-claude: a name is a-z, 0-9 and -" >&2
-          exit 2
-          ;;
-      esac
-      exec sudo -iu skynet tmux -L claude new-session -A -s "$name" ${claudeSession} "$name"
-    '')
+    (launcher "skynet-claude" "claude" claudeSession)
+    (launcher "skynet-agy" "agy" agySession)
     claude-code
+    agy
     unstable.mcp-nixos
     bun
     nodejs

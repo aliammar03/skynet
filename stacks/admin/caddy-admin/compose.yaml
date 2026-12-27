@@ -28,10 +28,13 @@ services:
       # connections.
       cd.doco.deployment.recreate.ignore: "{bindMounts: [/etc/caddy]}"
     healthcheck:
-      test: [CMD, curl, -fsS, -o, /dev/null, http://127.0.0.1:2019/config/]
-      interval: 30s
-      timeout: 5s
+      # Also loads what --watch missed: one read of a half-written file stops that for good.
+      test: [CMD, caddy, reload, --config, /etc/caddy/Caddyfile, --adapter, caddyfile]
+      interval: 5m
+      timeout: 10s
       retries: 3
+      start_period: 30s
+      start_interval: 5s
 networks:
   adm60:
     external: true

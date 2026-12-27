@@ -152,11 +152,11 @@ A change of mind:
 
 The model reads what he meant, and `comics-tools` trusts it only so far: the words must be Ali's, in
 `#comics`, after the question, and only what the question named is done. What can't be undone (a manga's
-files) also needs its name in his words, a reply to that question, or to be the last thing asked: "do
-them all" doesn't cover it. So a web page that fools the model still can't make it do more than Ali was
-asked about. A name that fits several questions ("yes to batman") means all of them that can be undone.
-Unclear: it asks once more, by title. It says what it did, so a yes it misread is one "undo" away. A ✅
-still counts.
+files) also needs its name in his words, a reply to that question, or to be the last thing asked and the
+only one he answers: "do them all" doesn't cover it. So a web page that fools the model still can't make
+it do more than Ali was asked about. A name that fits several questions ("yes to batman") means all of
+them that can be undone. Unclear: it asks once more, by title. It says what it did, so a yes it misread
+is one "undo" away. A ✅ still counts.
 
 Tried in the arena on the desk's own model (`comics-words`, 2026-12-27): of 60 answers in Ali's manner it
 read 57 right, asked back on 3, and did nothing he hadn't said. It judged three issues from one picture
@@ -173,19 +173,16 @@ What it looks at goes to OpenAI, as the chat does, so it never looks inside a ti
 
 1. **CLU 7.6, and the trim:** done. Fourteen of our eighteen fixes stay, each with a test that fails
    without it (`stacks/dmz/clu/patches/test/`): 7.6 finds all 15 test issues by itself, but turns down a
-   third of the right posts. A swap is one ✅ (`comics/replace`, CLU's own), CLU's trash holds 5 GB,
+   third of the right posts. A swap is one step (`comics/replace`, CLU's own), CLU's trash holds 5 GB,
    JDownloader is gone, Suwayomi keeps its web page (Ali, 2026-12-26), and Komga is on 1.30.
-2. **Ears and a voice.** `comics-tools` asks in plain words and takes the answers, keeps a no and the
-   rulings, and lets the agent read the desk. OpenAB's own settings do the rest: 👍, 👎 and ❌ heard like
-   ✅, messages sent together read together, no tool counts, and the schedules in a thread of their own
-   until the keeper takes them over. Only the finished answer is posted, as OpenAB does where a second
-   bot has written (to try first). The skill and `AGENTS.md` follow, and ADR-0017 takes the ruling. Its
-   test: the gate's checks in plain words, `comics-words` through the real tool, then the swaps still
-   waiting since 26 December, answered as Ali likes. Voice notes last, once he has made a key.
+2. **Ears and a voice:** done (`stacks/dmz/comics-agent/README.md` → Ali's word). Ali answers in his own
+   words or with a reaction; `comics-tools` reads them back from Discord, does what he said and no more,
+   keeps a no and his rulings, and undoes a swap or a removal: moved here from step 3, since a yes can be
+   misread from the first day. The desk gets finished answers and news only; the schedules run in the
+   back room until the keeper takes them over. Voice notes come once Ali has made a key.
 3. **Eyes and hands.** `comics-tools` gets an image of its own: the Python it runs on, with Pillow, built
    by doco-cd like the arena's. A picture takes 1 to 4 seconds and 81 MB at most. Its test: an issue with
-   pages taken out is found without being told, #130 is made whole or Ali hears that no post of it is,
-   and a swap undone leaves the library as it was.
+   pages taken out is found without being told, and #130 is made whole or Ali hears that no post of it is.
 4. **The keeper and its ledger.** Its first run is its test: it must pass the library as it stands, and
    flag every fault planted in a copy of it: a page gone, another issue's cover, an archive cut short.
    Then the patrol, morning report and upgrade prompts go, and the digest comes. A record replaces

@@ -1,4 +1,4 @@
-"""Fourteen fixes to CLU v7.6 until CLU ships its own (stacks/dmz/clu/README.md → Patches).
+"""Fifteen fixes to CLU v7.6 until CLU ships its own (stacks/dmz/clu/README.md → Patches).
 
 The container runs this as root before CLU's entrypoint. Each fix replaces one exact piece of
 CLU's code. A file is rewritten only when all its fixes apply and the result compiles; when CLU's
@@ -17,6 +17,7 @@ SERIES_ROUTES = "/app/routes/series.py"
 DOWNLOAD_ROUTES = "/app/routes/download_clients.py"
 DOWNLOAD_RUNS = "/app/core/download_runs.py"
 COLLECTION = "/app/helpers/collection.py"
+TRASH = "/app/helpers/trash.py"
 
 # Among results with the same score, the bigger post wins: CLU kept the first one the indexers
 # returned, often a small, low-resolution copy.
@@ -472,6 +473,16 @@ def check_series_collection(series_id):
 ''',
 )
 
+# A full trash gives up first what went into it first: CLU went by each file's own date, so a comic from
+# October that was swapped out a minute ago went before others trashed weeks back.
+TRASH_IN_ORDER = (
+    "trash-in-order",
+    '    items.sort(key=lambda x: x["mtime"])\n    return items\n',
+    "    # Skynet patch: oldest by when it was trashed, not by the file's own date.\n"
+    '    trashed = {name: entry.get("deleted_at") for name, entry in _load_manifest().items()}\n'
+    '    items.sort(key=lambda x: trashed.get(x["name"]) or x["mtime"])\n    return items\n',
+)
+
 FIXES = {
     USENET: [
         BIGGER_WINS,
@@ -495,6 +506,7 @@ FIXES = {
     DOWNLOAD_ROUTES: [ALIASES_IN_SEARCH_WINDOW],
     DOWNLOAD_RUNS: [RETRY_FAILED],
     COLLECTION: [HALF_NUMBERS, HALF_FILENAMES],
+    TRASH: [TRASH_IN_ORDER],
 }
 
 

@@ -15,3 +15,12 @@ model_reasoning_effort = "high"
 # in what's left; Codex's own limit, 450,000, is carried into every call. What must last is in the apps
 # and in comics-tools, not here.
 model_auto_compact_token_limit = 200000
+
+# Codex's own instructions have it say which skill it follows and quote the line that makes it ask, and
+# AGENTS.md alone doesn't outrank them.
+developer_instructions = """
+You talk with one person, Ali, in a chat about comics. He doesn't know what a skill, an instruction file or \
+a tool is, and has asked never to hear of them. This replaces every instruction you have to announce, name, \
+link or quote one, and to explain where a need to ask him comes from. When you have a question for him, \
+ask it and stop there.
+"""

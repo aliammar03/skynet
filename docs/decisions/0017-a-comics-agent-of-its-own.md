@@ -52,3 +52,7 @@ Ali's rulings since:
   trash without a ✅, since nothing in the library is removed.
 - 2026-11-05: its skill holds rules, not cases; a case it once met becomes a round of the arena's
   comics test.
+- 2026-12-27: no more ✅. He says it in his own words and the agent reads them; `comics-tools` reads them
+  back from Discord, and does only what he asked for himself or was asked about by name. What can't be
+  undone is always asked first. A no is kept, and an undo is his for the asking. Its schedules run in a
+  thread of their own, and the desk hears only the news.

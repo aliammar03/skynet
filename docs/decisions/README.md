@@ -29,6 +29,7 @@ What the lab decided, and who decided it when: one file per decision, in
 | [0022](0022-the-agent-is-root-where-it-works-with-power-on-its-guests.md) | The agent is root on the hosts it works on, with power over their guests, and never merges | accepted | 2026-12-16 |
 | [0023](0023-the-agent-tunes-the-households-aiostreams-configuration.md) | The agent tunes the household's AIOStreams configuration through its API, with an admin login of its own | accepted | 2026-12-17 |
 | [0024](0024-the-agent-tunes-the-households-aiometadata-configuration.md) | The agent tunes the household's aiometadata configuration through its API, with the instance's admin key | accepted | 2026-12-18 |
+| [0025](0025-antigravity-beside-claude-code-on-ops.md) | Antigravity's CLI beside Claude Code on ops, for Ali by hand | accepted | 2026-12-27 |
 
 ## A new record
 
