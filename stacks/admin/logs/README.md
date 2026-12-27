@@ -71,7 +71,7 @@ _time:1h | stats by (_HOSTNAME, hostname, source, remote_ip) count()
 
 | Machine | Ships by | Its lines | Not here |
 |---|---|---|---|
-| ops, docker-admin, docker-dmz, technitium-core, technitium-network | journal upload (`modules/observability.nix`) | `_HOSTNAME:=<name>` | |
+| ops, docker-admin, docker-dmz, technitium-core, technitium-network | journal upload (`modules/observability.nix`) | `_HOSTNAME:=<name>` | two lines that hold a key, dropped by `modules/docker-host.nix`: AIOStreams' `Received error result for key`, and Gatus's `Failed to send an alert` (its `discord webhook` row still shows the outage) |
 | PBS (VM 2040) | journal upload (`hosts/pbs/etc/`) | `_HOSTNAME:=pbs` | |
 | The Proxmox nodes | journal upload (`hosts/pve/etc/`) | `_HOSTNAME:=server-proxmox-core`, `server-proxmox-network` | |
 | OPNsense (VM 5001) | syslog, TCP 5514 | `source:=opnsense` | |
