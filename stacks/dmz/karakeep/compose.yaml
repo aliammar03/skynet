@@ -5,7 +5,7 @@ services:
   karakeep:
     container_name: karakeep
     # It migrates its database on upgrade, one way (README).
-    image: ghcr.io/karakeep-app/karakeep:0.34.1@sha256:69ae5315c618b7c14c1af3e34c6e211acdb231793af424ecd1cab0b70691d987
+    image: ghcr.io/karakeep-app/karakeep:0.36.0@sha256:b6edd18580d4db13093fcddc6cd1fafc9787524a265c4060352f34c91ca8c9d2
     restart: unless-stopped
     env_file: secret.sops.env # NEXTAUTH_SECRET, MEILI_MASTER_KEY, PROMETHEUS_AUTH_TOKEN, OPENAI_API_KEY
     environment:
@@ -92,7 +92,7 @@ services:
     container_name: karakeep-chrome
     # Karakeep's own image (Google Chrome stable). Its entrypoint adds --no-sandbox and serves
     # DevTools on 9222 (socat to Chrome's localhost port), so the command leaves both out.
-    image: ghcr.io/karakeep-app/karakeep-chrome:156.0.8078.47-r1@sha256:4ad61127638dd27bfe685222787c5780dd1d083d23a7658c39af657775814c44
+    image: ghcr.io/karakeep-app/karakeep-chrome:156.0.8078.47-r2@sha256:49b5eaf63cac3b6ad6a28b2ce0cd421486f440a49db41221af6c1b3229d139bd
     restart: unless-stopped
     init: true
     command:
