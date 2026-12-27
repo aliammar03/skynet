@@ -49,8 +49,8 @@
     data). Owner 1000, the image's user (`hosts/docker-dmz`).
   - From git, read-only: `config.toml` (OpenAB), `agent/AGENTS.md` (the agent's standing
     instructions, in its working directory), `agent/skills/comics` (its skill, at
-    `~/.agents/skills/comics`), `agent/codex.toml` (Codex's settings, as its system config at
-    `/etc/codex/config.toml`) and `agent/requirements.toml` (what it can't turn on, beside it).
+    `~/.agents/skills/comics`) and `agent/codex.toml` (Codex's settings, as its system config at
+    `/etc/codex/config.toml`).
   - `/opt/appdata/comics-agent/tools` → comics-tools' `/state`: the removals waiting for Ali's ✅
     (`proposals.json`; backup class: data). Owner 99:100 (`hosts/docker-dmz`), out of the agent's
     reach. Its search results and grab count are in memory, gone at a restart.
