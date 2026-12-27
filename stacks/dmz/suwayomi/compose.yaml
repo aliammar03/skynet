@@ -5,7 +5,7 @@
 services:
   suwayomi:
     container_name: suwayomi
-    image: ghcr.io/suwayomi/suwayomi-server:v2.4.2366@sha256:1fac27c387dc2ea9949e1a01ad7f6d6de9d72d3988338a95476748e5c45c4582
+    image: ghcr.io/suwayomi/suwayomi-server:v2.4.2539@sha256:cdd2876a0c04ec42f9edccc7d6532109cbae4189c08d6de2b7bbc2ce55981e0d
     restart: unless-stopped
     environment:
       TZ: Asia/Karachi
