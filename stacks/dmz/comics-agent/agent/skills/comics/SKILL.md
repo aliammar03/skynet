@@ -163,7 +163,9 @@ your turn runs his next message waits:
   looks. Everything in by then: the card.
 - **Still running:** report what has landed and the pace, and schedule a follow-up for when all you're
   watching should be done at that pace, at most 30 minutes away; say when. One covers it all: when one
-  is waiting, add the new work to its message and move its time.
+  is waiting, add the new work to its message and move its time. The message only names what you're
+  watching, in 300 characters at most: the rest is in the apps, and one over Discord's 2,000 never
+  fires.
 - **To schedule one,** append a job to `~/.openab/cronjob.toml` (reloaded within a minute): one
   minute, Pakistan time, in the thread you're answering (`thread_id` in your sender context; the desk
   is `$COMICS_DESK`, the channel `$COMICS_CHANNEL`):
