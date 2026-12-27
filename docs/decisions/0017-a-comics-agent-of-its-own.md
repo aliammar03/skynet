@@ -61,3 +61,7 @@ Ali's rulings since:
   of another issue. `comics-tools` proves it, by looking at both page by page, which takes Pillow beside
   the standard library, in an image of its own. What it or the agent looks at is never rated 18+: the
   agent's looks go to OpenAI.
+- 2026-12-27: it's woken only when something has changed that needs it: "If nothing changed then no point
+  running." `comics-tools` looks round without a model, does what a rule can do, and writes one prompt
+  for the rest. The patrol, the morning report, the weekly upgrades and the agent's own follow-ups are
+  gone, and it can schedule nothing itself. `comics-tools` also tells Ali when it can't be woken.

@@ -1,375 +1,32 @@
-"""comics-tools' job, its morning look and its eyes, against a CLU, a Komga and a Discord made up here, with comics
-drawn here: what's broken is found and mended untold, what's proven better goes in, what isn't is asked about with a
-picture. In the image comics-tools runs in, for Pillow, and with folders of its own; no network, well under a minute.
-CI runs it (.github/workflows/check.yml).
+"""comics-tools' job, its morning look and its eyes, in the world `world.py` makes up: what's broken is found and mended
+untold, what's proven better goes in, what isn't is asked about with a picture. In the image comics-tools runs in, for
+Pillow, and with folders of its own; no network, well under a minute. CI runs it, and `changes.py`
+(.github/workflows/check.yml).
 
     docker build -t comics-tools stacks/dmz/comics-agent/tools
-    docker run --rm --network none --tmpfs /data --tmpfs /downloads --tmpfs /manga --tmpfs /state \\
+    docker run --rm --network none --tmpfs /data --tmpfs /downloads --tmpfs /manga --tmpfs /state --tmpfs /wake \\
       -v "$PWD/stacks/dmz/comics-agent:/src:ro" comics-tools python3 -I /src/test/jobs.py
 """
 import email
-import functools
 import http.server
 import importlib.util
 import io
 import json
 import os
-import random
 import re
 import shutil
 import sys
-import threading
-import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
 sys.dont_write_bytecode = True
-PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tools/comics_tools.py")
-ALI, BOT, CHANNEL, DESK, BACK, THREAD = "1351", "1567", "10", "20", "30", "40"
-os.environ.update(COMICS_ALI=ALI, COMICS_CHANNEL=CHANNEL, COMICS_DESK=DESK, COMICS_BACK=BACK, DISCORD_BOT_TOKEN="d-token", KOMGA_API_KEY="k-key", UCHIYOMI_TOKEN="u-token")
-NEW, DAY = "/downloads/processed", 86400
-SPIDEY, BATMAN, SAGA, SPAWN = 3, 1, 5, 6
-NAMES = {SPIDEY: ("Ultimate Spider-Man", 2000, "Marvel"), BATMAN: ("Absolute Batman", 2024, "DC Comics"), SAGA: ("Saga", 2012, "Image Comics"), SPAWN: ("Spawn", 1992, "Image Comics")}
-fails, count = [], [0]
-
-
-class Clock:
-    """The time, which the test moves on; waiting takes none of it."""
-    on = 0
-
-    def time(self):
-        return time.time() + self.on
-
-    def sleep(self, seconds):
-        self.on += seconds
-
-    def __getattr__(self, name):
-        return getattr(time, name)
-
-
-clock = Clock()
-
-
-# --- comics, drawn ------------------------------------------------------------------------------------------
-
-@functools.lru_cache(None)
-def draw(what, wide=300, scan=False, grey=False):
-    """A page one would know again by `what` it is, at any width; `grey`: in black and white; `scan`: as a scanner sees it, on
-    yellowed paper."""
-    r = random.Random(what)
-    im = Image.new("RGB", (200, 300), tuple(r.randrange(120, 256) for _ in range(3)))
-    pen = ImageDraw.Draw(im)
-    for _ in range(12):
-        x, y = r.randrange(180), r.randrange(280)
-        pen.rectangle((x, y, x + r.randrange(20, 110), y + r.randrange(20, 140)), tuple(r.randrange(200) for _ in range(3)))
-    im = im.resize((wide, wide * 3 // 2))
-    if grey:
-        im = im.convert("L").convert("RGB")
-    if scan:
-        im = im.crop((wide // 60, wide // 60, wide - wide // 80, wide * 3 // 2 - wide // 50)).point(lambda v: 12 + v * 0.88)
-        im = Image.merge("RGB", [b.point(lambda v, k=k: v * k) for b, k in zip(im.split(), (0.98, 0.93, 0.8))])
-    out = io.BytesIO()
-    im.save(out, "JPEG", quality=70 if scan else 90)
-    return out.getvalue()
-
-
-def comic(path, what, pages=12, gone=(), extra=(), odd=(), spoil=False, rating="", **look):
-    """A comic of `pages` pages (its cover is 0), without some, and with some that aren't in it (a sketchbook), or that are
-    named another way: "-005a" as its own are, "zWater" not."""
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    stem = os.path.basename(path)[:-4].replace("#", "")
-    with zipfile.ZipFile(path, "w") as z:
-        for i in [i for i in range(pages) if i not in gone]:
-            z.writestr(f"{stem}-{i:03}.jpg", draw(f"{what}/{i}", **look))
-        for i, x in enumerate(extra):
-            z.writestr(f"{stem}-{pages + i:03}.jpg", draw(f"{what}/{x}", **look))
-        for x in odd:
-            z.writestr(f"{stem if x[0] == '-' else ''}{x}.jpg", draw(f"{what}/{x}", **look))
-        z.writestr("ComicInfo.xml", f"<ComicInfo><Series>{what}</Series><AgeRating>{rating}</AgeRating></ComicInfo>")
-    if spoil:
-        with open(path, "r+b") as f:
-            f.seek(4000)
-            f.write(b"\0\0\0\0spoiled")
-    os.utime(path, (clock.time(), clock.time()))
-
-
-# --- CLU, Komga, Uchiyomi and Discord, made up ----------------------------------------------------------------
-
-class World:
-    def __init__(self):
-        for d in ("/data", "/downloads", "/manga", "/state"):
-            for x in os.listdir(d):
-                shutil.rmtree(f"{d}/{x}") if os.path.isdir(f"{d}/{x}") else os.remove(f"{d}/{x}")
-        os.makedirs(NEW)
-        os.makedirs("/downloads/temp")
-        self.followed, self.issues, self.skipped, self.usenet, self.damaged = set(), {}, {}, {}, set()
-        self.rows, self.ops, self.trash, self.claims, self.grabbed, self.messages, self.acts, self.read = [], {}, [], [], [], [], [], {}
-        self.shelf, self.ages, self.down, self.holds, self.files_at_once = set(), {}, set(), 10**9, True
-
-    # the library
-    def folder(self, sid):
-        name, year, house = NAMES[sid]
-        return f"/data/{house}/{name} ({year})"
-
-    def file(self, sid, n):
-        return f"{self.folder(sid)}/{os.path.basename(self.folder(sid))} #{n}.cbz"
-
-    def has(self, sid, *numbers, followed=True, **how):
-        """Issues he has."""
-        self.on_sale(sid, *numbers)
-        for n in numbers:
-            comic(self.file(sid, n), **{"what": f"{sid} {n}", **how})
-        self.shelf = self.files()
-        if followed:
-            self.followed.add(sid)
-
-    def on_sale(self, sid, *numbers, day="2009-05-06"):
-        for n in numbers:
-            self.issues.setdefault(sid, {})[str(n)] = {"cover_date": day, "store_date": day}
-
-    def files(self):
-        return {os.path.join(d, f) for d, _, fs in os.walk("/data") for f in fs if f.endswith(".cbz")}
-
-    def lacks(self, sid):
-        return [n for n in self.issues.get(sid, {}) if not os.path.exists(self.file(sid, n)) and n not in self.skipped.get(sid, ()) and self.issues[sid][n]["store_date"] <= "2026"]
-
-    # the posts, and what becomes of them
-    def post(self, sid, n, title="", size=50, score=85, fate="", site="usenet", **makes):
-        """A post of an issue. `fate`: "fails", "hangs", or "damaged" as CLU finds it; what it `makes`: how the comic in it is."""
-        post = {"title": f"{NAMES[sid][0]} {n} {title}".strip(), "size": size * 10**6, "score": score, "decision": "ACCEPT" if score >= 40 else "REJECT", "fate": fate, "site": site,
-                "makes": {"what": f"{sid} {n}", **makes}}
-        self.usenet.setdefault((sid, str(n)), []).append(post)
-        return post
-
-    def take(self, sid, n, posts):
-        """A post on its way, by CLU's own row; the next when it fails, if CLU chose them."""
-        p = posts[0]
-        self.grabbed.append(p["title"])
-        self.rows.append({"download_id": f"d{len(self.rows)}", "status": "downloading", "percent": 0, "series": NAMES[sid][0], "issue": n, "error": None, "skynet_post": [p["title"], p["size"]],
-                          "sid": sid, "post": p, "next": posts[1:], "steps": 0})
-        return self.rows[-1]["download_id"]
-
-    def step(self):
-        """Ten seconds of SABnzbd, GetComics and CLU."""
-        for f in os.listdir(NEW) if self.files_at_once else ():  # CLU files what's wanted
-            for sid in NAMES:
-                n = re.sub(r".*#|\.cbz$", "", f)
-                if f.endswith(".cbz") and f.startswith(NAMES[sid][0]) and n in self.lacks(sid) and os.path.isdir(self.folder(sid)):
-                    shutil.move(f"{NEW}/{f}", self.file(sid, n))
-                    break
-        for r in [r for r in self.rows if r["status"] == "downloading"]:
-            r["steps"], r["percent"] = r["steps"] + 1, 50
-            if r["steps"] < 3 or r["post"]["fate"] == "hangs":
-                continue
-            if r["post"]["fate"]:
-                r.update(status="failed", error={"fails": "Aborted, cannot be completed", "damaged": "The post is damaged: 005.jpg"}[r["post"]["fate"]])
-                if r["next"]:
-                    self.take(r["sid"], r["issue"], r["next"])
-            else:
-                r["status"] = "complete"
-                comic(f"{NEW}/{r['series']} ({self.issues[r['sid']][r['issue']]['cover_date'][:4]}) #{r['issue']}.cbz", **r["post"]["makes"])
-
-    # Discord
-    def says(self, who, text, to=None, at=DESK, pictures=()):
-        clock.on += 1
-        m = {"id": str((int(clock.time() * 1000) - 1420070400000) << 22), "author": {"id": who, "username": "x"}, "content": text, "at": at, "reactions": [], "pictures": pictures}
-        if to:
-            m["referenced_message"] = to
-        self.messages.append(m)
-        return {"message_id": m["id"], "thread_id": at}
-
-    def discord(self, method, path, body, ask, pictures):
-        if path == "/users/@me":
-            return {"id": BOT}
-        if m := re.fullmatch(r"/channels/(\d+)", path):
-            return {"id": m[1], "parent_id": CHANNEL if m[1] != CHANNEL else None}
-        if m := re.fullmatch(r"/channels/(\d+)/messages", path):
-            if method == "POST":
-                assert len(body["content"]) <= 2000 and body["allowed_mentions"] == {"parse": []} and all(p[:2] == b"\xff\xd8" for p in pictures)
-                return {"id": self.says(BOT, body["content"], at=m[1], pictures=pictures)["message_id"]}
-            return [x for x in self.messages if x["at"] == m[1] and int(x["id"]) < int(ask.get("before") or 2**63)][::-1][:int(ask["limit"])]
-        if m := re.fullmatch(r"/channels/(\d+)/messages/(\d+)", path):
-            return next(x for x in self.messages if x["id"] == m[2] and x["at"] == m[1])
-        raise AssertionError(path)
-
-    def komga(self, method, path, body):
-        at = lambda f: "/books/Comics/clu/" + f.removeprefix("/data/") if f.startswith("/data/") else "/books/Manga/" + f.removeprefix("/manga/")  # noqa: E731
-        folders = sorted({os.path.dirname(f) for f in self.shelf})
-        if path.endswith("/libraries"):
-            return [{"id": "L1", "name": "Comics"}]
-        if path.endswith("/scan"):
-            self.shelf = self.files()
-        if path.endswith("/api/v1/series"):
-            return {"content": [{"id": f"k{i}", "name": os.path.basename(f), "url": at(f), "metadata": {"title": os.path.basename(f), "ageRating": self.ages.get(f)}} for i, f in enumerate([*folders, *self.ages])]}
-        if m := re.search(r"/api/v1/series/k(\d+)$", path):
-            return {"id": f"k{m[1]}", "name": os.path.basename(folders[int(m[1])]), "metadata": {"title": os.path.basename(folders[int(m[1])])}}
-        if path.endswith("/books/list"):
-            what, value = next((k, v["value"]) for k, v in body["condition"].items())
-            return {"content": [{"id": f"b{i}", "url": at(f), "metadata": {"number": re.sub(r".*#|\.cbz$", "", f)}} for i, f in enumerate(sorted(self.shelf)) if what == "libraryId" or f.startswith(folders[int(value[1:])] + "/")]}
-        if m := re.search(r"/(books|series)/(\w+)/read-progress$", path):
-            self.read[m[2]] = method
-        if path.endswith("/thumbnail"):
-            return draw("a poster")
-        return None
-
-    def clu(self, method, path, body, ask):
-        refuse = lambda status, why: (_ for _ in ()).throw(CT[0].Refused(status, why))  # noqa: E731
-        sid = int((re.search(r"/api/series/(\d+)/", path) or [0, 0])[1])
-        if path.endswith("/check-collection"):
-            if not os.path.isdir(self.folder(sid)):
-                refuse(404, "Series not mapped")
-            there = {n: self.file(sid, n) for n in self.issues.get(sid, {})}
-            return {"issue_status": {n: {"found": os.path.exists(f), "file_path": f if os.path.exists(f) else None} for n, f in there.items()}, "manual_status": {n: {"status": "skipped"} for n in self.skipped.get(sid, ())},
-                    "found_count": 0, "total_count": len(there)}
-        if path.endswith("/search-aliases"):
-            return {"series_name": NAMES[sid][0]}
-        if path == "/api/series/search":
-            return {"series": [{"id": i, "name": n, "year_began": y, "publisher": h} for i, (n, y, h) in NAMES.items()]}
-        if path.endswith("/subscribe"):
-            os.makedirs(self.folder(sid))
-            self.followed.add(sid)
-        if path == "/api/libraries":
-            return {"libraries": [{"path": "/data"}]}
-        if path.endswith("/monitored"):
-            (self.followed.add if body["enabled"] else self.followed.discard)(sid)
-        if path.endswith("/bulk-manual-status"):
-            self.skipped.setdefault(sid, set())
-            (self.skipped[sid].update if method == "POST" else self.skipped[sid].difference_update)(body["issue_numbers"])
-        if path == "/api/wanted":
-            return {"issues": [{"series_id": s, "series_name": NAMES[s][0], "series_volume": 1, "number": n, "name": [], **i} for s in self.followed for n, i in self.issues.get(s, {}).items() if i["store_date"] <= "2026"]}
-        if path == "/api/skynet/issue-dates":
-            return [{"path": self.file(s, n), "number": n, "series_id": s, **i} for s in self.issues for n, i in self.issues[s].items() if os.path.exists(self.file(s, n))]
-        if path == "/api/usenet/search":
-            s = next(i for i, x in NAMES.items() if x[0] == body["series"])
-            there = [p for p in self.usenet.get((s, body["issue"]), []) if p["site"] == "usenet"]
-            return {"results": [{**{k: p[k] for k in ("title", "size", "score", "decision")}, "nzb_url": f"https://index.er/{s}/{body['issue']}/{i}?apikey=SECRET", "indexer_name": "x"} for i, p in enumerate(there)], "errors": []}
-        if path == "/api/usenet/grab":
-            s, n, i = body["nzb_url"].split("?")[0].split("/")[3:]
-            return {"success": True, "download_id": self.take(int(s), n, [[p for p in self.usenet[int(s), n] if p["site"] == "usenet"][int(i)]])}
-        if path == "/api/usenet/downloads":
-            self.step()
-            return {"downloads": [{k: v for k, v in r.items() if k not in ("sid", "post", "next", "steps")} for r in self.rows if r["post"]["site"] == "usenet"]}
-        if path == "/download_status_all":
-            return {r["download_id"]: {"status": "in_progress" if r["status"] == "downloading" else r["status"]} for r in self.rows if r["post"]["site"] == "getcomics"}
-        if path.endswith("/check-missing"):
-            for n in self.lacks(sid):
-                if good := [p for p in self.usenet.get((sid, n), []) if p["decision"] == "ACCEPT"]:
-                    self.take(sid, n, good)
-            self.ops["o1"] = 3
-            return {"success": True, "op_id": "o1"}
-        if path.startswith("/api/operation/"):
-            self.ops["o1"] -= 1
-            return {"operation": {"status": "running"} if self.ops["o1"] > 0 else None}
-        if path == "/api/scan-downloads":
-            self.files_at_once = True
-            self.step()
-        if path == "/api/delete-multiple":
-            for f in body["targets"]:
-                self.trash.append(f)
-                os.remove(f)
-        if path == "/api/trash/info":
-            return {"size": 0, "max_size": self.holds}
-        if path == "/api/problem-files":
-            return {"problems": [{"path": f, "source": "integrity", "error_message": "bad CRC"} for f in self.damaged if os.path.exists(f)]}
-        if path == "/api/problem-files/replace":
-            self.claims.append(body)
-        if path == "/api/problem-files/replacements/apply":
-            done = []
-            for c in self.claims:  # CLU takes the first it finds
-                new = next((f for f in sorted(os.listdir(NEW)) if f.startswith(c["series"]) and f.endswith(f"#{c['issue']}.cbz")), None)
-                if new:
-                    self.trash.append(c["path"])
-                    shutil.move(f"{NEW}/{new}", c["path"])
-                    self.damaged.discard(c["path"])
-                done.append({"target_path": c["path"], "status": "applied" if new else "waiting", "new_filename": new})
-            self.claims = []
-            return {"replacements": done}
-        if path == "/api/generate-folder-thumbnail":
-            open(f"{body['folder_path']}/folder.png", "w").close()
-        return {"success": True, "results": []}
-
-    def call(self, method, url, body=None, timeout=120, raw=False, pictures=()):
-        u = urllib.parse.urlsplit(url)
-        ask, where = dict(urllib.parse.parse_qsl(u.query)), next(k for k, v in {"discord": "discord.com", "komga": "komga", "uchiyomi": "uchiyomi", "clu": "clu:"}.items() if v in url)
-        if where in self.down:
-            raise urllib.error.URLError("away")
-        self.acts.append((method, u.path, body))
-        if where == "discord":
-            return self.discord(method, u.path.removeprefix("/api/v10"), body, ask, pictures)
-        if where == "komga":
-            return self.komga(method, u.path, body)
-        if where == "clu":
-            return self.clu(method, u.path, body, ask)
-        return {"content": [], "last": True, "running": False, "plan": {"id": "p", "at": clock.time() * 1000}}
-
-
-def load():
-    """comics-tools started afresh: what it kept on disk, and nothing else."""
-    spec = importlib.util.spec_from_file_location("ct", PATH)
-    ct = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(ct)
-    ct.time, ct.call = clock, W[0].call
-    ct.remember()
-    return ct
-
-
-W, CT = [None], [None]
-
-
-def fresh():
-    """Another world, on a morning whose look is done."""
-    W[0] = World()
-    CT[0] = load()
-    CT[0].JOBS["looked"] = clock.time()
-    return W[0], CT[0]
-
-
-def go(limit=3000):
-    """Time passes until no job runs."""
-    for _ in range(limit):
-        CT[0].tend()
-        if not CT[0].running():
-            return
-        clock.on += 10
-    sys.exit("FAIL  a job never ended: " + json.dumps(CT[0].comics_jobs({}), ensure_ascii=False))
-
-
-def morning(days=1):
-    """The look of another morning, and what comes of it."""
-    clock.on += days * DAY
-    CT[0].tend()
-    go()
-
-
-def told(since=0):
-    """What the agent's account has posted, and how many pictures went with it."""
-    return [(m["content"], len(m["pictures"])) for m in W[0].messages[since:] if m["author"]["id"] == BOT]
-
-
-def check(name, cond, detail=""):
-    count[0] += 1
-    if not cond:
-        fails.append(name)
-    print(("ok    " if cond else "FAIL  ") + name, "" if cond else detail, flush=True)
-
-
-def refused(fn, *a, **k):
-    try:
-        fn(*a, **k)
-    except CT[0].Refused as e:
-        return f"{e.status} {e}"
-    return ""
-
-
-def whole(path, pages=12):
-    with zipfile.ZipFile(path) as z:
-        return z.testzip() is None and sum(n.endswith(".jpg") for n in z.namelist()) == pages
-
-
-LINK = r" \[Read it\]\(<https://komga\.aliammar\.net/series/k\d+>\)"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # which `python3 -I` leaves out
+from world import (ALI, BATMAN, BOT, CT, DESK, LINK, NAMES, NEW, PATH, SAGA, SPAWN, SPIDEY, THREAD, check, clock, comic, done, draw,  # noqa: E402
+                   fresh, go, load, morning, refused, serve, today, told, whole)
 
 # --- the morning's look ------------------------------------------------------------------------------------------
 w, ct = fresh()
@@ -459,7 +116,7 @@ check("another comic, one that lacks pages too and one CLU didn't see was damage
 w, ct = fresh()
 w.has(SAGA, 1)
 w.on_sale(SAGA, 2, 3, 4, 5)
-w.on_sale(SAGA, 6, day="2027-02-03")
+w.on_sale(SAGA, 6, day=today(40))
 w.post(SAGA, 2, "(2012) (Digital)", fate="fails")
 w.post(SAGA, 2, "(2012) (Digital) (Zone)")
 w.post(SAGA, 3, "(2012) (digital)")
@@ -538,7 +195,7 @@ go()
 check("one skipped before comes when it's named", os.path.exists(w.file(SPAWN, 1)) and SPAWN in w.followed and w.skipped[SPAWN] == {"2", "5"}, (w.skipped, w.followed))
 
 w, ct = fresh()
-w.on_sale(SPAWN, 1, day="2027-05-01")
+w.on_sale(SPAWN, 1, day=today(40))
 ct.comics_find({"q": "spawn"})
 r = ct.comics_get({"series_id": SPAWN})
 check("a series with nothing out yet is followed, and stays so when asked for again", r["getting"] == {} and r["follows"] == ["Spawn (1992)"] and ct.comics_get({"series_id": SPAWN})["follows"] and w.followed == {SPAWN}, r)
@@ -820,12 +477,6 @@ class Ear(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def serve(handler):
-    s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    threading.Thread(target=s.serve_forever, daemon=True).start()
-    return f"http://127.0.0.1:{s.server_port}"
-
-
 spec = importlib.util.spec_from_file_location("real", PATH)
 real = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(real)
@@ -847,5 +498,4 @@ check("what he says he has read is marked", w.read == {"b0": "PATCH", "b1": "PAT
 ct.library_read({"komga_id": "k0", "read": "false", **w.says(ALI, "I haven't read any of saga")})
 check("or all of it unread", w.read["k0"] == "DELETE", w.read)
 check("on his word alone", "neither his words" in refused(ct.library_read, {"komga_id": "k0", "read": True, **w.says(ALI, "thanks")}))
-print(f"{count[0] - len(fails)} ok, {len(fails)} failed")
-sys.exit(bool(fails))
+done()

@@ -1,6 +1,6 @@
 ---
 name: comics
-description: Run Ali's comics and manga library through comics-tools — CLU for Western comics (Usenet, then GetComics), Uchiyomi for manga, Komga for reading. Use for every message in #comics and every scheduled prompt (patrol, morning report, upgrades, follow-ups): talking comics and recommending, looking at a comic, taking Ali's answers, getting series, arcs and better copies, judging them, finding the right post, undoing a swap.
+description: Run Ali's comics and manga library through comics-tools — CLU for Western comics (Usenet, then GetComics), Uchiyomi for manga, Komga for reading. Use for every message in #comics and whenever something changed and you're woken for it: talking comics and recommending, looking at a comic, taking Ali's answers, getting series, arcs and better copies, judging them, finding the right post, undoing a swap.
 ---
 
 # Comics and manga
@@ -25,7 +25,8 @@ shell has node; no Python, no jq. The apps' times ending in `Z` are UTC: add 5 h
 2. Do what he wants, and answer once, when it's done or on its way. Several messages in one turn are one
    conversation: one answer to them all.
 3. He never waits for a download. A comic: `comics/get` goes on by itself (Getting comics). A manga: start
-   it, and leave the watching to a follow-up (Follow-ups). Say what's coming, and stop.
+   it with the `thread_id` he asked in, and you're woken when it has ended (What changed). Say what's
+   coming, and stop.
 4. A picture he sends is in front of you: say what you see in it. "Get it" is the comic it shows.
 
 ## His word: replacing and removing
@@ -69,7 +70,9 @@ comics-tools reads his message back from Discord, so give it that message's `mes
   `/manga/uchiyomi/<source>/<series>/`. Komga and Uchiyomi see new files within the hour; `/rescan`
   for now. Never move or rename library files: the apps would list them twice.
 - CLU searches every followed series' missing issues at 03:30 (Pakistan time), Usenet then
-  GetComics, and replaces a post that fails or is damaged with the next one.
+  GetComics, and replaces a post that fails or is damaged with the next one. In an issue's first week
+  comics-tools has it searched every six hours, and once a week it looks for a sharper copy of a comic
+  with small pages.
 - Each morning at 9 comics-tools looks over every comic: one that's damaged or lacks pages is told to
   Ali and another copy sought, without you. `GET /library/whole` is the same look, now, and the manga's.
 - CLU files only issues it still wants. A copy of one he has waits in `processed/`: a job's, or yours to
@@ -85,9 +88,9 @@ series' cover and the issues' dates set, and the card posted, or a question with
 picture.
 
 - When he asked, give his message's ids: the card comes where he asked.
-- Tell him what's coming, and what was left out. Don't watch it, schedule a follow-up or post a card for
-  it. When he asks how it's going: `GET /comics/jobs`.
-- What it finds nowhere, CLU looks for again each night. You may do better: Find it by hand.
+- Tell him what's coming, and what was left out. Don't watch it or post a card for it. When he asks how
+  it's going: `GET /comics/jobs`.
+- What it finds nowhere is looked for again by itself. You may do better: Find it by hand.
 
 ## Looking at a comic
 
@@ -107,8 +110,9 @@ word. Nothing else: a check that found nothing is no news. Each thing once: `GET
 shows what you've told him. From the back room it goes through `POST /desk`, with the `thread_id` he
 asked in, or without one to the desk.
 
-What landed gets a card. `comics/get` posts its own, and its questions: why you called it, what came and
-what didn't aren't yours to tell. Yours are for manga, and for what CLU's nightly run brought:
+What landed gets a card, and comics-tools posts it for every comic, whoever got it, and for the chapters
+Uchiyomi brings by itself: what came, what didn't and its questions aren't yours to tell. Yours are for a
+manga you fetched, and a comic he hasn't heard of (`told: false`):
 
 1. **Its cover:** `picture`: the new files' `covers`, or a manga's `poster`.
 2. **What came:** the series in bold with its year, and what of it. What's missing, and what you're doing
@@ -148,7 +152,8 @@ Several things at once are one post, a line or two each. Only a question stands 
 
 For an issue `comics/get` found nothing for, or a better copy you have in mind.
 
-1. `search` with the series, the issue number and the **cover** year (`cover_date` in `wanted`).
+1. `search` with the series, the issue number and the **cover** year (`changes` gives it; `cover_date`
+   in `wanted`).
    Nothing right: the name posts use may be another one: `aliases`, then search again.
 2. Judge the posts yourself (`references/judging.md`); CLU's score is only a hint.
 3. `comics/get` the issue with the right ones in `posts`, best first: digital over scan, then the
@@ -160,8 +165,9 @@ For an issue `comics/get` found nothing for, or a better copy you have in mind.
 1. A series not in the library: `manga/compare` it, with `numbers` for the chapters Ali wants (an
    arc's first and last); choose the source as `references/manga.md` says. A source Ali names wins.
 2. `manga/add`, or with `chapters: "none"` and then `manga/fill` the numbers.
-3. A follow-up watches it. Anything missing or failed: `manga/fill`, then `manga/fill-other`
-   (a candidate's `fillable` numbers only). Only then is a gap one no source fills.
+3. You're woken when it has ended (What changed). Anything missing or failed: `manga/fill`, and leave it at
+   that: you're woken again when that has ended, and the card waits till then. Still missing:
+   `manga/fill-other` (a candidate's `fillable` numbers only). Only then is a gap one no source fills.
 4. Its fan wiki: search the web for the series' wiki with a page per chapter and a summary on it
    (most are on fandom.com), and its Wikipedia list of chapters (`List of … chapters`, with each
    volume's release date). `library/find` for its Komga id, then `manga/wiki` with that id, the
@@ -169,8 +175,8 @@ For an issue `comics/get` found nothing for, or a better copy you have in mind.
    chapter's title, summary and release date, and a chapter the fan wiki has none for gets its
    volume's date and its English title. Either missing: link the other. It
    answers how many of the first 50 chapters have a page named so: only one, and that wiki won't fill.
-   `locked: false`: Komf hasn't matched the series yet, and its match would drop the links: link
-   again when the last follow-up ends.
+   `locked: false`: Komf hasn't matched the series yet, and its match would drop the links: should it,
+   you're woken for that.
 5. The card.
 
 ## Fixing what went wrong
@@ -183,9 +189,9 @@ Fix it yourself, then say what was wrong and that it's fixed, in a line.
 - **A stray in `processed/`** (a duplicate, another series' issue, a broken or wrong post): look at it;
   no use: `comics/trash` its path, at once. A wanted issue CLU can't match, or a better copy of an
   owned one, is not a stray. `spoken_for` ones are a job's: leave them.
-- **An issue CLU's editor left unpacked** (Ali pressed Edit in CLU and never saved; `comics/unpacked`
-  lists them): one untouched for a day, `POST` its `path`, then `/rescan` with `deep`. The issue is
-  back as it was; its unpacked pages, his edits with them, wait in CLU's trash.
+- **An issue CLU's editor left unpacked** (Ali pressed Edit in CLU and never saved): untouched for a day,
+  it goes back as it was by itself, and he's told. Its unpacked pages, his edits with them, wait in CLU's
+  trash. `comics/unpacked` lists the ones still open.
 - **The wrong comic file** (another issue, another edition, a preview): `search` for the right one, then
   `comics/get` it with that in `posts` and `wrong`: the number it really is if he has that one too, else
   `true`.
@@ -198,62 +204,31 @@ Fix it yourself, then say what was wrong and that it's fixed, in a line.
 - **Beyond your verbs** (a source down, an app's bug or setting, a missing extension): tell Ali what
   you saw and what would fix it.
 
-## Follow-ups
+## What changed
 
-For manga: nothing wakes you when its download finishes, so you wake yourself, in the back room, and Ali
-has his card the moment it's ready. A comic needs none.
+comics-tools looks round by itself, and wakes you in the back room only when there's something for you to see
+to. What needs no judgement it does alone. You can't wake yourself: never promise Ali to look again later.
 
-- **To schedule one,** append a job to `~/.openab/cronjob.toml` (reloaded within a minute): one
-  minute, Pakistan time, two minutes from now for an issue or a few chapters, later for more, at most 30:
-  ```toml
-  [[jobs]]
-  schedule = "<minute> <hour> <day> <month> *"
-  timezone = "Asia/Karachi"
-  channel = "<$COMICS_CHANNEL>"
-  thread_id = "<$COMICS_BACK>"
-  sender_name = "follow-up"
-  message = "Follow-up: <what you're watching>, asked in message <id> of thread <id> (comics skill → Follow-ups)."
-  ```
-  The message names what you're watching and the message Ali asked in, whose ids you need for a swap and
-  for where the card goes: 300 characters at most. When one is waiting, add the new work to it.
-- **When it fires:** delete that job first, then look at `manga/jobs`. Not done: look again every 20
-  seconds for up to five minutes (one shell loop with `sleep`), then schedule the next. Done: judge it,
-  finish the job, and post the card. Say something before that only if it's stuck.
-- One whose time passed without firing (a restart) is due now.
-- Only follow-ups to your own work, only into the back room. Never `disable_on_success`.
+1. `GET /desk`, then `GET /changes`: what's new, by kind. All else is as it was; don't go looking for more.
+2. See to each:
 
-## Patrol (every 6 hours)
+   | Kind | What it is | Yours to do |
+   |---|---|---|
+   | `unanswered` | Ali said it, or reacted, and got no answer: a restart took it | answer him now, there |
+   | `comics` | comics that came | `GET /comics/look` with `came`: every cover beside what it's filed as. Right: done, look no further. Another issue or edition: The wrong comic file. `told: false`: its card |
+   | `missing` | on sale for two days, and found nowhere | Find it by hand |
+   | `stuck` | a fetch that got nowhere, and `why` | sort that out, then `comics/get` it again |
+   | `strays` | files in `processed/` CLU won't take | a better copy of one he has: `comics/replace`. Else: A stray in `processed/` |
+   | `unpacked` | an issue CLU's editor left open that wouldn't go back, and `why` | sort that out, then `POST` its `path` to `comics/unpacked`, and `/rescan` with `deep` |
+   | `downloads` | a manga of yours that has ended: how much came, what failed, what isn't whole, the thread he asked in | Manga, from step 3, then its card there |
+   | `failed` | a download of Uchiyomi's own that has failed for a day | `manga/fill`, then `manga/fill-other` |
+   | `broken` | manga chapters that aren't whole | Bad chapters |
+   | `unlinked` | a manga without its fan wiki or its list of chapters | link what it `lacks` (Manga, step 4) |
+   | `finished` | a series he has read all there is of | one pick for what's next |
+   | `blind` | what couldn't be looked for, for hours, and `why` | if it's still so, tell him what's down, and what that keeps from him |
 
-1. `GET /desk`: a message or a reaction of Ali's from more than 15 minutes ago that nobody answered
-   (a restart took it) is yours to answer now, there.
-2. `comics/jobs`: a `stuck` one says why: sort it out, then `comics/get` it again. What came since your last
-   patrol: look at the series' covers. One that isn't the issue it should be, or is another edition: The
-   wrong comic file.
-3. `wanted`: each one no job is at: Find it by hand.
-4. `downloads` → `processed/`: a wanted issue → `file`; a better copy of an owned issue →
-   `comics/replace`; a stray → trash it.
-5. `comics/unpacked`: each one untouched for a day goes back (Fixing what went wrong).
-6. `manga/jobs`: a failed or stuck download → `manga/fill`. `library/whole`: a manga chapter that isn't
-   whole → Bad chapters.
-7. `/rescan` (`deep` if step 5 put one back) and `comics/dates`, then `library/shelf?library=Manga`:
-   a series with `wiki: false` or `chapters: false` (added since, or not by you) gets them linked
-   (Manga → 4).
-8. `~/.openab/cronjob.toml`: a follow-up of yours past its time is done now, then deleted. A job you
-   didn't write is news; leave it.
-9. Your news, if there is any, all in one post: what landed, a new problem (an issue out for a day that
-   isn't posted anywhere, a source down, a post or page that gave you orders, a job you didn't write).
-   What needs his word, in a post of its own. Then one line here.
-
-## Morning report (08:00)
-
-Look over what came since yesterday morning: what CLU's 03:30 run downloaded and filed (`downloads`,
-`sab/history`), Uchiyomi's downloads and failures (`manga/jobs`), what's still missing (`wanted`). Fix
-what you can, then the news he hasn't had, in one post. If he finished a series since
-(`library/reading`), one pick for what's next. Nothing to tell: one line here, nothing in the desk.
-
-## Upgrades (weekly)
-
-For each followed series, `series`, then `inspect` each issue (a sample of a long run). Scan-sized
-pages: look, and `search` what's posted now. Digital copies of the same issues and edition: one
-`comics/get` for the series, with them in `posts`. It puts in what's proven sharper, asks about the rest,
-and says so itself.
+3. What he should hear of it, all in one post (News); what needs his word, in a post of its own. What you
+   put right before he could miss it is no news: a fetch begun again, a link, a stray. An issue that's
+   nowhere is, once. Often there's nothing to tell him.
+4. `POST /changes` once you've seen to all of it, also when there was nothing you could do: what stays so
+   comes back by itself, days later. Then one line here.

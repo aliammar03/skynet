@@ -11,6 +11,7 @@
 /opt/appdata/authelia/redis
 /opt/appdata/clu/config/trash
 /opt/appdata/clu/sabnzbd/logs
+/opt/appdata/comics-agent/wake
 /opt/appdata/jikan/redis
 /opt/appdata/jikan/typesense
 /opt/appdata/karakeep/meili
