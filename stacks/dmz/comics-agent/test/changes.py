@@ -1,0 +1,427 @@
+"""When the agent is woken, and for what: comics-tools' look at what changed (`NEWS`), over days that pass in seconds, in the
+world `world.py` makes up. Run as `jobs.py` is: its first lines say how.
+"""
+import io
+import os
+import re
+import shutil
+import sys
+import tomllib
+import urllib.error
+import urllib.request
+
+from PIL import Image
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # which `python3 -I` leaves out
+from world import (ALI, BACK, BATMAN, BOT, CHANNEL, CT, DESK, LINK, NEW, SAGA, THREAD, check, clock, comic, done, fresh, load,  # noqa: E402
+                   refused, serve, today, told, whole)
+
+BELL = "/wake/cronjob.toml"
+NOTHING = {"nothing": "all is as it was"}
+VAGABOND = "/manga/uchiyomi/WC (EN)/Vagabond"
+
+
+def bell():
+    """The prompt OpenAB is to wake the agent with, or None."""
+    if not os.path.exists(BELL):
+        return None
+    with open(BELL, "rb") as f:
+        return next(iter(tomllib.load(f).get("jobs", [])), None)
+
+
+def hour():
+    """Of the day, in Pakistan."""
+    return (clock.time() / 3600 + 5) % 24
+
+
+def hours(n, step=60, comes=True):
+    """Time passes, whatever runs, and the agent comes when it's rung (unless it can't), sees to its news and says so. When it was
+    rung, and what it was given."""
+    end, was, rung = clock.on + n * 3600, bell(), []
+    while clock.on < end:
+        CT[0].tend()
+        if (now := bell()) != was and now:
+            rung.append((hour(), CT[0].changes({}) if comes else now))
+            if comes:
+                CT[0].seen_to({})
+                now = None
+        was = now
+        clock.on += step
+    return rung
+
+
+def till(h, step=60, **how):
+    """On to an hour of the day."""
+    return hours((h - hour()) % 24, step, **how)
+
+
+# --- the library as it stands, and what comes to it ---------------------------------------------------------------------
+w, ct = fresh()
+w.has(SAGA, 1, 2)
+w.manga("Vagabond", 1, 2)
+w.manga("Vagabond", 3, gone=(2,))
+w.links["Vagabond"], w.finished["Saga (2012)"] = (), 2
+w.downloads("Vagabond", 3, status="error", done=1)
+comic(f"{NEW}/a stray 1.cbz", "x")
+w.shelf = w.files()
+clock.on += 1200
+rung = hours(20)
+check("what stands at the first look is no news", rung == [] and ct.changes({}) == NOTHING and not told(), (rung, ct.CHANGES["due"], told()))
+
+w, ct = fresh()
+w.has(SAGA, 1, 2, 3)
+w.manga("Vagabond", 1, 2)
+w.shelf = w.files()
+rung = hours(200, 600)
+check("a week in which nothing changes never wakes it, and says nothing", rung == [] and not told() and not w.grabbed and not os.path.exists(BELL), (rung, told(), w.grabbed))
+till(3)
+w.on_sale(SAGA, 4)
+w.rows.append({"download_id": "n1", "status": "complete", "series": "Saga", "issue": "4", "skynet_post": ["Saga 4 (digital)", 5], "post": {"site": "usenet"}})
+comic(w.file(SAGA, 4), f"{SAGA} 4")
+night, by_night = till(8, comes=False), told()
+rung = hours(0.05, 10, comes=False)
+check("what CLU brings at night he hears of at eight, with its cover", not by_night and not rung and len(told()) == 1 and told()[0][1] == 1 and re.fullmatch(r"\*\*Saga \(2012\)\*\* 4 is in, digital\." + LINK, told()[0][0]), (by_night, told()))
+(at, b), = hours(1.1, 10, comes=False)
+check("and the agent is rung after that: a minute or two ahead, in the back room, by a prompt that names nothing", night == [] and b["thread_id"] == BACK and b["channel"] == CHANNEL and b["timezone"] == "Asia/Karachi"
+      and 1.5 <= (int(b["schedule"].split()[0]) + 60 * int(b["schedule"].split()[1]) - at * 60) <= 2.5 and "Saga" not in str(b), (night, at, b))
+r = ct.changes({})
+im = Image.open(io.BytesIO(ct.comics_look({"came": 1})))
+check("with its cover, large, and no other", im.width < 560 and im.height > 760 and refused(ct.comics_look, {"came": 2})[:3] == "404", im.size)
+check("it's given what came, once", r == {"comics": [{"series": "Saga (2012)", "folder": w.folder(SAGA), "told": True, "issues": "4"}]} and bell() is None and ct.seen_to({}) == {"done": 1} and hours(30, 300) == [] and ct.changes({}) == NOTHING, r)
+
+till(9)
+n, w.takes = len(told()), {str(i): (i - 4) * 25 for i in range(5, 12)}
+for i in range(5, 12):
+    w.on_sale(SAGA, i)
+    w.post(SAGA, i, "(digital)")
+ct.comics_get({"series_id": SAGA, **w.says(ALI, "get me the rest of saga")})
+w.says(BOT, "They're on their way.")
+rung = hours(0.5)
+rung += hours((ct.CHANGES["at"]["comics"] - clock.time()) / 3600 + 0.02)
+some = len(w.files())
+rung += hours(9)
+check("a series that comes in bit by bit is news once, after its card", 4 < some < 11 and len(told()) == n + 2 and "5 to 11 are in" in told()[-1][0]
+      and [r for _, r in rung] == [{"comics": [{"series": "Saga (2012)", "folder": w.folder(SAGA), "told": True, "issues": "5 to 11"}]}], (some, rung, told()))
+
+w, ct = fresh()
+w.has(SAGA, 1, 2)
+hours(1)
+w.on_sale(SAGA, 3)
+odd = "/data/Dynamite/Another Comic (2019)/Another Comic (2019) #7.cbz"
+w.unlisted.add(w.file(SAGA, 3))
+comic(w.file(SAGA, 3), f"{SAGA} 3")
+comic(odd, "x")
+rung = hours(1.4)
+early = told()
+w.unlisted.clear()
+rung += hours(5)
+check("one CLU has yet to list isn't the agent's to tell of, one it never lists is", not early and [t.split(" [")[0] for t, _ in told()] == ["**Saga (2012)** 3 is in."]
+      and sorted((x["issues"], x["told"]) for _, r in rung for x in r["comics"]) == [("3", True), ("7", False)], (early, told(), rung))
+
+w, ct = fresh()
+w.has(SAGA, 1)
+hours(1)
+w.on_sale(SAGA, 2)
+comic(w.file(SAGA, 2), f"{SAGA} 2", gone=(3,))
+w.post(SAGA, 2, "(digital)")
+hours(3)
+check("one that came with pages missing is made whole before he hears of it", whole(w.file(SAGA, 2)) and len(told()) == 1 and "2 is in" in told()[0][0], told())
+
+w, ct = fresh()
+w.has(SAGA, 1)
+hours(1)
+w.on_sale(SAGA, 2, 3)
+sought = lambda: sum(p == f"/api/series/{SAGA}/check-missing" for _, p, _ in w.acts)  # noqa: E731
+rung = hours(22, 120)
+check("a new issue nobody has posted is sought every six hours, night and day, without a word", rung == [] and not told() and sought() == 4, (rung, told(), sought()))
+w.post(SAGA, 2)
+hours(6, 120)
+check("and is in within six hours of being posted", len(told()) == 1 and "2 is in." in told()[0][0], told())
+rung = hours(48, 300)
+lacks = {"missing": [{"series": "Saga", "series_id": SAGA, "cover year": "2009", "issues": "3"}]}
+check("one that's nowhere in two days is the agent's to find, by day", [r for _, r in rung if "missing" in r] == [lacks] and 8 <= rung[-1][0] < 23, rung)
+rung = hours(8 * 24, 600)
+check("again a week later", [r for _, r in rung] == [lacks], rung)
+was, rung = sought(), (hours(26 * 24, 1200), hours(5 * 24, 1200))
+check("then once a month, and it's left to CLU's own search", [[r for _, r in x] for x in rung] == [[], [lacks]] and sought() == was, (rung, was, sought()))
+w.on_sale(SAGA, 3, day=today(400))
+hours(1)
+check("and never once it's no longer so", ct.CHANGES["due"]["missing"] == {} and hours(40 * 24, 3600) == [], ct.CHANGES["due"])
+
+w, ct = fresh()
+w.has(SAGA, 1)
+w.on_sale(SAGA, 2)
+hours(8 * 24, 1200)
+w.files_at_once = False
+w.acts.clear()
+comic(f"{NEW}/Another Comic 7.cbz", "x")
+comic(f"{NEW}/Saga (2012) #2.cbz", f"{SAGA} 2")
+hours(0.1)
+young = any(p == "/api/scan-downloads" for _, p, _ in w.acts)
+rung = hours(5)
+check("what waits in processed/ is filed if CLU wants it; the rest is the agent's, an hour later", not young and os.path.exists(w.file(SAGA, 2)) and [r["strays"] for _, r in rung if "strays" in r] == [[{"path": f"{NEW}/Another Comic 7.cbz"}]], (os.listdir(NEW), rung))
+
+w, ct = fresh()
+w.has(SAGA, 7)
+hours(1)
+at, folder = w.file(SAGA, 7), w.file(SAGA, 7)[:-4] + "_folder"
+os.rename(at, at[:-4] + ".zip")
+os.mkdir(folder)
+os.utime(folder, (clock.time(), clock.time()))
+rung, still = hours(20, 300), os.path.isdir(folder)
+rung += hours(8, 300)
+check("an issue left open in CLU's editor is put back after a day; he hears of it, and nothing else does", still and whole(at) and w.trash == [folder] and rung == [] and [t for t, _ in told()] == [
+    "**Saga (2012)** 7 was left open in CLU's editor, so I've put it back as it was. What you had changed in it is in CLU's trash."], (still, told(), w.trash, rung))
+
+w, ct = fresh()
+w.has(BATMAN, 1, scan=True)
+w.has(BATMAN, 2)
+w.post(BATMAN, 1, "(digital)", wide=400)
+w.post(BATMAN, 2, "(digital)")
+w.post(BATMAN, 2, "c2c", wide=400)
+hours(2)
+check("a comic with small pages gets a sharper digital copy by itself, and he hears only of one that's better", [t.split(" [")[0] for t, _ in told()] == ["**Absolute Batman (2024)** 1: a sharper copy is in, digital."] and len(w.grabbed) == 2, (told(), w.grabbed))
+rung = hours(24 * 15, 1200)
+check("and each post is tried once", len(w.grabbed) == 2 and len(told()) == 1 and rung == [], (w.grabbed, rung))
+
+w, ct = fresh()
+w.has(SAGA, 1)
+till(1)
+w.on_sale(SAGA, 2, 3)
+for n in (2, 3):
+    w.post(SAGA, n)
+ct.comics_get({"series_id": SAGA, "issues": [2]})
+hours(2)
+by_night = told()
+check("what he didn't ask for waits for the day", not by_night and os.path.exists(w.file(SAGA, 2)), by_night)
+refused(ct.comics_get, {"series_id": SAGA, "issues": [2], **w.says(ALI, "get me saga 2", at=THREAD)})
+hours(0.2, 10)
+check("unless he asks for it meanwhile: then he hears it at once, where he asked", len(told()) == 1 and "2 is in." in told()[0][0] and w.messages[-1]["at"] == THREAD, told())
+
+w, ct = fresh()
+w.has(SAGA, 1)
+hours(1)
+w.on_sale(SAGA, 2)
+w.post(SAGA, 2, fate="hangs")
+rung = hours(12, 120)
+check("one that hangs is the agent's: it isn't started over and over", [list(r) for _, r in rung] == [["stuck"]] and len(w.grabbed) == 1 and not told(), (rung, w.grabbed, told()))
+
+# --- manga ------------------------------------------------------------------------------------------------------------------
+w, ct = fresh()
+w.manga("Vagabond", 1)
+w.shelf = w.files()
+hours(1)
+ct.manga_fill({"series_id": "u-Vagabond", "numbers": [2, 3], "thread_id": THREAD})
+till(2.4, 120)
+w.manga("Vagabond", 2)
+w.manga("Vagabond", 3, gone=(1,))
+w.jobs[0].update(status="done", done=2)
+rung = hours(0.1)
+check("a manga it fetches wakes it as it ends, at night too, with where he asked and what isn't whole, and Komga has it by then", f"{VAGABOND}/Chapter 2.cbz" in w.shelf and len(rung) == 1 and rung[0][0] < 2.45 and rung[0][1] == {"downloads": [
+    {"series": "Vagabond", "series_id": "u-Vagabond", "folder": VAGABOND, "got": "2 of 2", "not whole": {"Chapter 3.cbz": "has one page missing: 1"}, "asked in": THREAD}]}, rung)
+rung = till(10)
+check("its card is the agent's to write, and it isn't rung again", not told() and rung == [], (told(), rung))
+ct.manga_fill({"series_id": "u-Vagabond", "numbers": [4, 5], "thread_id": THREAD})
+w.jobs[0].update(status="done", done=1)
+rung = hours(0.1, comes=False)
+ct.changes({})
+r = ct.manga_fill({"series_id": "u-Vagabond", "numbers": [5]})
+ct.seen_to({})
+hours(1)
+w.jobs[0].update(status="done", done=1)
+again = hours(0.1)
+check("the rest of one it's at wakes it again when it's in, for the same thread", len(rung) == 1 and "woken when it has ended" in r["next"] and "next" not in ct.begun({}, {"folder": "Monster", "started": False}) and [r["downloads"][0].get("asked in") for _, r in again] == [THREAD], (rung, r, again))
+ct.manga_fill({"series_id": "u-Vagabond", "numbers": [4]})
+till(1, 120)
+w.jobs[0].update(status="error", reason="the site refused", done=0)
+night, rung = till(8, 120), hours(40, 300)
+check("one that failed waits for the day and is told once, and an older thread isn't taken for its own", night == [] and [r for _, r in rung] == [{"downloads": [{"series": "Vagabond", "series_id": "u-Vagabond", "folder": VAGABOND, "got": "0 of 1", "failed": "the site refused",
+      "not whole": {"Chapter 3.cbz": "has one page missing: 1"}}]}], (night, rung))
+ct.manga_fill({"series_id": "u-Vagabond", "numbers": [5]})
+hours(1)
+w.jobs[0].update(status="done", cancelled=True)
+stopped = hours(5)
+ct.manga_fill({"series_id": "u-Vagabond", "numbers": [5]})
+hours(1)
+w.jobs.clear()
+rung = hours(4)
+check("one it stopped is no news, one Uchiyomi lost is", stopped == [] and len(rung) == 1 and "forgotten" in rung[0][1]["downloads"][0]["failed"], (stopped, rung))
+
+w, ct = fresh()
+w.manga("Vagabond", 1, 2)
+w.shelf = w.files()
+hours(1)
+w.slow = 1200
+j = w.downloads("Vagabond", 2)
+w.manga("Vagabond", 3)
+hours(3)
+early = told()
+w.manga("Vagabond", 4)
+j.update(status="done", done=2)
+for _ in range(200):
+    if not told():
+        hours(0.02)
+read = f"{VAGABOND}/Chapter 4.cbz" in w.shelf
+rung = hours(3)
+check("the chapters Uchiyomi brings are one card, once they're all in and Komga has them, and wake nobody", not early and read and rung == [] and len(told()) == 1 and told()[0][1] == 1
+      and re.fullmatch(r"\*\*Vagabond\*\* chapters 3 and 4 are in\." + LINK, told()[0][0]), (early, read, rung, told()))
+till(4)
+w.manga("Vagabond", 5)
+till(7.9)
+night = len(told())
+hours(1)
+check("one that comes at night is told at eight", night == 1 and len(told()) == 2 and "chapter 5 is in." in told()[1][0], (night, told()))
+os.makedirs("/manga/uchiyomi/Another Site (EN)")
+os.rename(VAGABOND, VAGABOND.replace("WC", "Another Site"))
+os.rename(VAGABOND.replace("WC", "Another Site") + "/Chapter 4.cbz", VAGABOND.replace("WC", "Another Site") + "/Chapter 4.5.cbz")
+hours(3)
+os.remove(VAGABOND.replace("WC", "Another Site") + "/Chapter 2.cbz")
+rung = hours(2)
+comic(VAGABOND.replace("WC", "Another Site") + "/A better group - Chapter 2.cbz", "fetched again", pages=6)
+rung += hours(2)
+check("chapters that only moved, have another number now or were fetched again are no news", len(told()) == 2 and rung == [], (told(), rung))
+clock.on += ct.CHANGES["at"]["comics"] - clock.time() - 60
+w.manga("Vagabond", 6, spoil=True)
+rung = hours(0.05, 20)
+w.manga("Vagabond", 6)
+rung += hours(3)
+check("one that's still being written isn't broken, but waits for the next look", len(told()) == 3 and "chapter 6 is in." in told()[2][0] and rung == [], (told()[2:], rung))
+w.manga("Vagabond", 7, gone=(2,))
+rung = hours(3)
+check("one that isn't whole is the agent's, not a card", len(told()) == 3 and [r for _, r in rung] == [{"broken": [{"folder": VAGABOND, "wrong": "has one page missing: 2", "chapters": "7"}]}], (told(), rung))
+j.update(status="error", reason="the site is away")
+short = hours(20, 300)
+j.update(status="done")
+hours(2)
+j.update(status="error")
+rung = hours(20, 300), hours(24, 300)
+check("a download of Uchiyomi's own is news once it has failed for a day", short == [] and rung[0] == [] and [r["failed"][0]["failed"] for _, r in rung[1]] == ["the site is away"], (short, rung))
+
+w, ct = fresh()
+w.manga("Vagabond", 1)
+w.shelf = w.files()
+hours(1)
+w.manga("One Piece", 1)
+w.links["One Piece"] = ("Wiki",)
+w.shelf = w.files()
+rung = hours(23, 300), hours(30, 300)
+check("a manga nobody linked to its chapters' titles is the agent's after a day", [[list(r) for _, r in x] for x in rung] == [[], [["unlinked"]]] and rung[1][0][1]["unlinked"][0]["lacks"] == ["chapters"], rung)
+
+# --- what Ali said ------------------------------------------------------------------------------------------------------------
+w, ct = fresh()
+w.has(SAGA, 1)
+hours(1)
+w.says(ALI, "is saga any good?")
+clock.on += 300
+w.says(BOT, "It's the best thing Image has.")
+rung = till(1)
+check("what he said and was answered is no news", rung == [], rung)
+mine = w.says(ALI, "and what comes after it?")
+ct.post(DESK, "**Saga (2012)** 2 is in.")
+w.says(BOT, "⚠️ usage limit reached")
+rung = hours(1)
+check("what nobody answered in half an hour rings, at night too: a card or a failed turn is no answer", len(rung) == 1 and 1.5 <= rung[0][0] < 1.8 and [(x["message_id"], x["says"]) for x in rung[0][1]["unanswered"]] == [(mine["message_id"], "and what comes after it?")], rung)
+w.says(BOT, "⚠️ _Session expired, starting fresh..._\n\nTry Paper Girls.")
+rung = hours(12, 300)
+check("an answer is one, whatever OpenAB puts before it", rung == [] and not ct.CHANGES["due"]["unanswered"], (rung, ct.CHANGES["due"]))
+w.says(ALI, "and then?")
+rung = hours(0.8, comes=False)
+w.says(BOT, "Then all of Descender.")
+hours(0.3, comes=False)
+check("what's over before it comes doesn't wake it", rung and bell() is None, (rung, bell()))
+
+w, ct = fresh()
+w.has(BATMAN, 1, wide=300, extra=("sketch 1", "sketch 2"))
+w.post(BATMAN, 1, "(digital)", wide=400)
+rung = hours(8)
+check("a copy he's been asked about is no stray, and waiting for him is no news", len(told()) == 1 and len(os.listdir(NEW)) == 1 and rung == [], (told(), os.listdir(NEW), rung))
+w.messages[-1]["reactions"] = [{"emoji": {"name": "👍🏽"}, "count": 1, "me": False}]
+rung = hours(1)
+check("nor does a 👍 to a question get lost", len(told()) == 1 and len(rung) == 1 and rung[0][1]["unanswered"][0]["his reaction"] == "👍", (rung, told()))
+
+# --- the agent's side of it ----------------------------------------------------------------------------------------------------
+w, ct = fresh()
+w.has(SAGA, 1)
+hours(1)
+w.says(ALI, "hello?")
+rung = hours(4, comes=False)
+short = told()
+rung += hours(20, comes=False)
+gaps = [round((b - a) % 24 * 4) / 4 for (a, _), (b, _) in zip(rung, rung[1:])]
+check("while it doesn't come it's rung again, later each time", gaps == [0.25, 1, 4, 6, 6, 6], gaps)
+check("and he's told once that it can't be woken", not short and [t[:49] for t, _ in told()] == ["Something in the library needs me, and for half a"], (short, told()))
+hours(12)
+check("and once that it's back", [t for t, _ in told()[1:]] == ["I'm back, and seeing to what waited."], told())
+w, ct = fresh()
+w.has(SAGA, 1)
+hours(1)
+ct.WAKES = 3
+w.says(ALI, "hello?")
+check("but only so often a day, whatever happens", len(hours(24, comes=False)) == 3)
+
+w, ct = fresh()
+w.has(SAGA, 1, 2)
+hours(1)
+w.finished["Saga (2012)"] = 1
+rung = hours(3)
+check("a series he's in the middle of isn't finished", rung == [], rung)
+w.finished["Saga (2012)"] = 2
+rung = hours(2, comes=False)
+r = ct.changes({})
+CT[0] = ct = load()  # its turn dies, and so does comics-tools
+again = hours(3.1, comes=False)
+note = ct.changes({}).get("note", "")
+CT[0] = ct = load()
+rest = hours(40, 300)
+check("a turn that died is made up for: what it was given and never finished, it's given once more, and no more", rung and r == {"finished": [{"series": "Saga (2012)", "books": 2}]} and len(again) == 1 and "had some of this before" in note and rest == [], (rung, r, again, note, rest))
+till(10)
+w.has(SAGA, 3)
+w.finished["Saga (2012)"] = 3
+rung = hours(6)
+check("a series he has read to its end is news once", [list(r) for _, r in rung] == [["comics"]], rung)
+
+w, ct = fresh()
+w.has(SAGA, 1)
+w.manga("Vagabond", 1)
+w.shelf = w.files()
+hours(4)
+w.down = {"uchiyomi"}
+comic(w.file(SAGA, 2), f"{SAGA} 2")
+w.on_sale(SAGA, 2)
+rung, later = hours(3.1), hours(7, 120)
+check("an app that's away keeps nothing else back", [list(r) for _, r in rung] == [["comics"]], rung)
+check("and is told once it has been for six hours", len(later) == 1 and {x["can't look for"] for x in later[0][1]["blind"]} == {"downloads", "failed"}, (later, ct.CHANGES["blind"]))
+w.down = set()
+hours(1)
+check("until it's back", ct.CHANGES["blind"] == {} and [r for _, r in hours(30, 600) if "blind" in r] == [], ct.CHANGES["blind"])
+till(12)
+n = len(told())
+shutil.move("/data/Image Comics", "/state/away")
+hours(3)
+shutil.move("/state/away", "/data/Image Comics")
+w.on_sale(SAGA, 3)
+comic(w.file(SAGA, 3), f"{SAGA} 3")
+till(12)
+rung = [r["comics"] for _, r in till(11, 300) if "comics" in r]
+check("with Unraid gone and back, only what came since is new", len(told()) == n + 1 and "3 is in." in told()[-1][0], (told(), rung))
+
+at = serve(ct.Handler)
+
+
+def health():
+    try:
+        with urllib.request.urlopen(at + "/healthz") as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
+ct.BEAT[0] = clock.time()
+ok = health()
+clock.on += 7200
+hung = health()
+ct.BEAT[0] = clock.time()
+well, ct.BELL = health(), "/nowhere/cronjob.toml"
+check("it's unhealthy when the jobs hang, or when it can't wake the agent", (ok, hung, well, health()) == (200, 503, 200, 503), (ok, hung, well))
+done()

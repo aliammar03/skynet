@@ -33,12 +33,14 @@ jobs:
       # What Ali's words let the comics agent do to his library, and what they don't: comics-tools
       # against a Discord and a CLU made up in the test.
       - run: python3 -I stacks/dmz/comics-agent/test/desk.py
-      # Its job and its eyes, in the image it runs in: comics drawn in the test, some of them broken,
-      # against a CLU, a Komga and a Discord made up there.
+      # Its job and its eyes, and when it wakes the agent, in the image it runs in: comics drawn in the
+      # test, some of them broken, against a CLU, a Komga, an Uchiyomi and a Discord made up there.
       - run: |
           docker build -q -t comics-tools stacks/dmz/comics-agent/tools
-          docker run --rm --network none --tmpfs /data --tmpfs /downloads --tmpfs /manga --tmpfs /state \
-            -v "$PWD/stacks/dmz/comics-agent:/src:ro" comics-tools python3 -I /src/test/jobs.py
+          for t in jobs changes; do
+            docker run --rm --network none --tmpfs /data --tmpfs /downloads --tmpfs /manga --tmpfs /state --tmpfs /wake \
+              -v "$PWD/stacks/dmz/comics-agent:/src:ro" comics-tools python3 -I "/src/test/$t.py"
+          done
       # Every long-running service shows its health, the image's own read from its registry
       # (.github/check-health.sh).
       - run: nix shell --inputs-from . nixpkgs#skopeo -c .github/check-health.sh

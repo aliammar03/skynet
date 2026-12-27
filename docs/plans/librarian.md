@@ -45,8 +45,8 @@ can't. **Rules do the routine, the model judges and talks, and a ledger remember
 2. **Is each new file the right one, and whole?** The cover against Metron's cover hash (CLU 7.6 has
    it), no gap in the page numbers, as many pages as its series usually has, the page width, its
    ComicInfo. Once per file, kept in the ledger.
-3. **The routine:** what the patrol does today, by rule: a wanted issue searched every 6 hours, the next
-   post after a failed one, filing, rescans, release dates, an issue left unpacked put back.
+3. **The routine:** what the patrol did, by rule: a wanted issue searched every 6 hours, the next post
+   after a failed one, filing, rescans, release dates, an issue left unpacked put back. Done (step 4).
 4. **A better copy:** for scans, small pages and damaged issues, a few a night, the series Ali is reading
    first. The swap goes through CLU's own replacement, which checks the new file, moves the old one to
    its trash and never leaves the issue missing.
@@ -71,7 +71,7 @@ that holds it, what the web says of its release. Its verdict is one of three:
 | | Now | Then |
 |---|---|---|
 | Grab a wanted issue, file it, retry | alone | alone |
-| Look by hand for a release the rules can't find | the patrol, every 6 hours | alone, as a case; a collected edition in its place asks |
+| Look by hand for a release the rules can't find | the agent, two days after it went on sale | alone, as a case; a collected edition in its place asks |
 | Swap in a better copy of the same issue and edition | asks | **alone, once proven:** it passes the checks in 2 above, its pages are sharper or the missing ones are back, and nothing is lost with the old one but a scanner's credits; told in the digest, undone on request |
 | Swap in a sharper copy of a manga chapter | not done | the same |
 | A matter of taste: a clean digital copy, or the print scan with its sketchbook pages | asks | asks, with a picture of both |
@@ -185,13 +185,17 @@ What it looks at goes to OpenAI, as the chat does, so it never looks inside a ti
    next post when one is no good, lays a copy beside his, swaps in what's proven better, asks about the
    rest with a picture, and posts the card. Each morning it looks over every comic, tells Ali of one that
    isn't whole and gets another copy. The agent looks at pages, and at what Ali sends.
-4. **The keeper and its ledger.** Its first run is its test: it must pass the library as it stands, and
-   flag every fault planted in a copy of it: a page gone, another issue's cover, an archive cut short.
-   Then the patrol, morning report and upgrade prompts go, and the digest comes. A record replaces
-   ADR-0017.
-5. **Cases,** a release the rules can't find first among them: until they come, the patrol's search for
-   missing issues stays, once a day. First a test that a webhook's @mention opens a fresh session
-   (OpenAB's `trusted_bot_ids`).
+4. **The keeper and its ledger,** in two halves.
+   - **It wakes the agent only when something changed:** done (`stacks/dmz/comics-agent/README.md` → What
+     wakes it). `comics-tools` looks round each hour with no model and does the routine; the patrol, the
+     morning report, the upgrades and the agent's own follow-ups are gone.
+   - **To come:** each new cover against Metron's, freshness (a sync that's off, a source gone quiet), the
+     ledger, and the Sunday digest. Its first run is its test: it must pass the library as it stands, and
+     flag every fault planted in a copy of it: a page gone, another issue's cover, an archive cut short. A
+     record replaces ADR-0017.
+5. **Cases,** a release the rules can't find first among them: until they come, the agent is woken to look
+   for an issue that has been on sale for two days. First a test that a webhook's @mention opens a fresh
+   session (OpenAB's `trusted_bot_ids`).
    The arena's comics rounds become cases, which also shows whether a smaller model is enough.
 6. **Manga: #209's verdict.** [mangarr](https://github.com/Asion001/mangarr) runs beside Uchiyomi for
    two weeks (`stacks/dmz/mangarr`; Ali asked for the trial on 2026-12-26), in a folder of its own, on

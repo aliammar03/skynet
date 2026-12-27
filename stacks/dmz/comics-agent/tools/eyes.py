@@ -239,6 +239,8 @@ def strip(tiles, high, wide=AREA):
     for y, r in enumerate(rows):
         x, top = 4, y * (high + head + 8)
         for im, name, framed, across in r:
+            while len(name) > 1 and font.getlength(name) > across:
+                name = name[:-1]
             draw.text((x + 2, top + 1), name, fill=MARK if framed else INK, font=font)
             if isinstance(im, str):
                 draw.text((x + across // 2, top + head + high // 2), im, fill=MARK, font=font, anchor="mm")
@@ -353,6 +355,6 @@ def covers(paths, high=480):
 
 
 def shelf(comics):
-    """The covers of a series on one picture, each with its number: [(file, number)]."""
-    high = fit(len(comics), AREA)
+    """The covers of a series on one picture, each with its number, and a few of them large: [(file, number)]."""
+    high = next((h for h in (760, 520) if len(comics) * (h * 2 // 3 + 8) <= 2048), 0) or fit(len(comics), AREA)
     return strip([(cover(p, high) or "won't open", n, False) for p, n in comics], high)

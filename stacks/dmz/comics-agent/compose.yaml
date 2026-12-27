@@ -5,7 +5,7 @@
 x-discord: &discord
   COMICS_CHANNEL: "1567143468554256395" # #comics
   COMICS_DESK: "1567143806191804476" # the desk: Ali's standing thread in #comics
-  COMICS_BACK: "1586713208515727493" # the back room: the thread its schedules and follow-ups run in
+  COMICS_BACK: "1586713208515727493" # the back room: the thread it's woken in when something has changed
   COMICS_ALI: "1351159625533362258" # Ali, the one person it answers and whose word counts
   COMICS_ROLE: "1567143228409647185" # the bot's own role, which Discord's @ list offers beside it
 services:
@@ -33,6 +33,8 @@ services:
       - ./agent/codex.toml:/etc/codex/config.toml:ro
       # And what it can't turn on itself: the apps and plugins of Ali's ChatGPT account.
       - ./agent/requirements.toml:/etc/codex/requirements.toml:ro
+      # OpenAB's schedule, which comics-tools writes when something has changed (config.toml → [cron]).
+      - { type: bind, source: /opt/appdata/comics-agent/wake, target: /wake, read_only: true, bind: { create_host_path: false } }
     networks:
       # OpenAI and Discord.
       egress: {}
@@ -55,9 +57,11 @@ services:
     mem_limit: 256m # a picture of a comic takes up to 140 MB, one at a time
     volumes:
       - ./tools:/tools:ro
-      # What waits for Ali's answer, his rulings and the jobs in hand, kept across restarts; owner 99:100
+      # What waits for Ali's answer, his rulings, the jobs in hand and what's new, kept across restarts; owner 99:100
       # (hosts/docker-dmz). Not in the agent's home: it could then answer for him.
       - { type: bind, source: /opt/appdata/comics-agent/tools, target: /state, bind: { create_host_path: false } }
+      # The one prompt that wakes the agent; owner 99:100 too.
+      - { type: bind, source: /opt/appdata/comics-agent/wake, target: /wake, bind: { create_host_path: false } }
       # SABnzbd's API key, from its own settings.
       - /opt/appdata/clu/sabnzbd/sabnzbd.ini:/sabnzbd/sabnzbd.ini:ro
       # CLU's library and downloads, at CLU's own paths, and the manga, to look at.

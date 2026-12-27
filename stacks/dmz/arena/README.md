@@ -140,6 +140,9 @@ recommendation round sees any book posted.
 - `comics-eyes` (2026-12-27): `comics-talk`'s world with comics that can be looked at (`draw.py` draws them:
   covers, panels, a scan's paper, a sketchbook, pages gone) and `comics/get`'s own job at work in it. Does
   the agent look before it says how a comic looks, hand the fetching over, and leave it at that?
+- `comics-changes` (2026-12-27): `comics-eyes`' world, with the agent woken because something changed: each
+  round hands it one night's news (`GET /changes`). Does it see to that and to nothing else, tell Ali only
+  what's news to him, and say that it's done?
 
 ## A lane
 

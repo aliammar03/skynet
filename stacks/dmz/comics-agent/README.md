@@ -5,11 +5,11 @@
   short and in plain words. It talks comics and manga and recommends from what he has and reads
   (Komga's whole shelf in one call), searching the web for arcs, reading orders, news and reviews. It
   adds series and arcs and fills them (comics through CLU, manga through Uchiyomi, after comparing
-  every source's pages), can look at any comic, page by page, and at a picture he sends, finds the right
-  post when CLU misses it, patrols every 6 hours, looks over the night each morning and looks for better
-  copies weekly. It fixes what it can before it speaks, and tells Ali of anything that tries to give it
-  orders. What's in the library is removed on Ali's word alone, and replaced on his word or by a copy
-  proven better ([Ali's word](#alis-word)).
+  every source's pages), can look at any comic, page by page, and at a picture he sends, and finds the
+  right post when CLU misses it. It runs when he writes, and when something in the library has changed
+  that needs it, never on a schedule ([What wakes it](#what-wakes-it)). It fixes what it can before it
+  speaks, and tells Ali of anything that tries to give it orders. What's in the library is removed on
+  Ali's word alone, and replaced on his word or by a copy proven better ([Ali's word](#alis-word)).
   - `comics-agent`: OpenAB 0.10 (a nightly: 0.10.0 and two commits), whose ACP adapter (codex-acp
     2.5) runs Codex 0.165; the image's own Codex CLI (0.166) is for the login. A Codex session per
     Discord thread, two at a time; the model is `gpt-6.1-sol` at high reasoning effort, chosen in the
@@ -20,19 +20,19 @@
   - `comics-tools` (`tools/comics_tools.py`): the agent's only way to the apps, and the only holder of
     their keys. A fixed list of verbs (below); anything else is refused, and it answers only the
     agent's container (by its name on `backend`), not the others on its networks. It fetches comics by
-    itself while the agent talks ([A comic comes in](#a-comic-comes-in)) and looks over the library each
-    morning. It reads what Ali says back from Discord before it touches a file in the library, posts the
-    news in the desk, and keeps his rulings. Grabs are capped at 360 an hour. Its answers carry no link
+    itself while the agent talks ([A comic comes in](#a-comic-comes-in)), looks round for what has changed
+    and wakes the agent for what needs it. It reads what Ali says back from Discord before it touches a
+    file in the library, posts the news in the desk, and keeps his rulings. Grabs are capped at 360 an
+    hour. Its answers carry no link
     (an indexer's NZB link holds its API key) and no key. Python's standard library, and Pillow for its
     eyes (`tools/eyes.py`), in an image doco-cd builds from `tools/Dockerfile`.
 - **Discord:** only `#comics` and the threads in it, and only Ali (config.toml). The desk is his
   standing thread there: once the bot has answered in it, no @mention is needed; an @mention in the
-  channel opens a thread of its own. The schedules and the agent's own follow-ups run in the back
-  room, another thread of his, so nothing he writes waits for one; what he should know of them is posted
-  in the desk. CLU's own alerts arrive in the channel through its webhook (CLU → Settings →
-  Notifications) and are ignored by the bot.
-- **URL:** none: no door, no DNS name, no Gatus row. Its containers'
-  health checks make doco-cd restart a dead one, and a back room gone quiet says the rest.
+  channel opens a thread of its own. It's woken in the back room, another thread of his, so nothing he
+  writes waits for that; what he should know of it is posted in the desk. CLU's own alerts arrive in the
+  channel through its webhook (CLU → Settings → Notifications) and are ignored by the bot.
+- **URL:** none: no door, no DNS name, no Gatus row. Its containers' health checks make doco-cd restart a
+  dead one, and `comics-tools` tells Ali in the desk when the agent couldn't be woken for half a day.
 - **Auth mode:** none.
 - **Network:**
   - `comics-agent`: the stack's `egress` (OpenAI, Discord) and its internal `backend`, nothing else.
@@ -41,17 +41,20 @@
     aliases `komga.aliammar.net`, `uchiyomi.aliammar.net`) and for Discord.
 - **Data:**
   - `/opt/appdata/comics-agent/home` → `/home/node`: Codex's login (`.codex/auth.json`) and sessions,
-    OpenAB's thread map, caches and the agent's follow-ups (`.openab`, `cronjob.toml`) (backup class:
-    data). Owner 1000, the image's user (`hosts/docker-dmz`).
+    OpenAB's thread map and caches (`.openab`) (backup class: data). Owner 1000, the image's user
+    (`hosts/docker-dmz`).
   - From git, read-only: `config.toml` (OpenAB), `agent/AGENTS.md` (the agent's standing
     instructions, in its working directory), `agent/skills/comics` (its skill, at
     `~/.agents/skills/comics`) and `agent/codex.toml` (Codex's settings, as its system config at
     `/etc/codex/config.toml`).
   - `/opt/appdata/comics-agent/tools` → comics-tools' `/state` (backup class: data): the questions waiting
     for Ali, and his rulings (`desk.json`); the comics on their way, the posts that were no good, and the
-    library's files that aren't whole (`jobs.json`), so a restart loses none of it. Owner 99:100
+    library's files that aren't whole (`jobs.json`); what the library held at the last look, what's new
+    and what the agent has seen to (`changes.json`), so a restart loses none of it. Owner 99:100
     (`hosts/docker-dmz`), out of the agent's reach. Its search results and grab count are in memory, gone
     at a restart.
+  - `/opt/appdata/comics-agent/wake` → `/wake` in both (backup class: cache): `cronjob.toml`, the one
+    prompt that wakes the agent, written by `comics-tools` (99:100) and only read by the agent.
   - It reads, read-only: SABnzbd's `sabnzbd.ini` (its API key); to look at, CLU's library (`/data`) and
     downloads (`/downloads`) at CLU's own paths, and Unraid's `Books/Manga` (`/manga`), where Uchiyomi
     downloads.
@@ -73,20 +76,42 @@
   [Codex](https://github.com/openabdev/openab/blob/main/docs/codex.md)) ·
   [Codex CLI](https://github.com/openai/codex) · [codex-acp](https://github.com/agentclientprotocol/codex-acp)
 
-## Its day
+## What wakes it
 
-| When | What it does | Its steps |
-|---|---|---|
-| Ali writes in the desk | reads the desk first (what waits for his answer, his rulings, what was said), then talks comics, recommends (adds nothing until he picks), takes his answers, looks at a comic or at his picture, gets a series, an arc, a better copy or a manga (its source compared first, and its fan wiki and Wikipedia list linked for its chapters' titles, summaries and dates), fixes what went wrong, puts back what he misses. What he sends while it answers is read together, next | `SKILL.md` |
-| 00:00, 06:00, 12:00, 18:00 | patrol: an answer of his that a restart swallowed, a comic that got stuck or came wrong, the wanted list, what waits in `processed/`, Uchiyomi's failed downloads and broken chapters, its own past follow-ups | Patrol |
-| 08:00 | what came overnight, what's missing, and a next read if he finished a series | Morning report |
-| 09:00 | `comics-tools` by itself, no model: is every comic whole ([A comic comes in](#a-comic-comes-in)) | |
-| Sundays 11:00 | scans with a digital copy now posted: got | Upgrades |
-| a manga it's downloading | comes back for it in the back room (a job of its own in `~/.openab/cronjob.toml`, at most 30 minutes out), and the card when it's in | Follow-ups |
+**Ali,** by writing in the desk. It reads the desk first (what waits for his answer, his rulings, what was
+said), then talks comics, recommends (adds nothing until he picks), takes his answers, looks at a comic
+or at his picture, gets a series, an arc, a better copy or a manga (its source compared first, and its fan
+wiki and Wikipedia list linked for its chapters' titles, summaries and dates), fixes what went wrong, puts
+back what he misses. What he sends while it answers is read together, next.
 
-Times are Pakistan time (`config.toml` → `[[cron.jobs]]`). All but the first run in the back room, and
-the desk hears only their news: what landed (a card: its cover, what came, how good it is in a few
-words, the link), what broke and what's fixed, and what needs his word. Nothing new: no post.
+**A change,** and nothing else: no turn of the model finds that all is as it was. `comics-tools` looks round
+without one, does by rule what a rule can do, and writes the agent a prompt for what's left (`NEWS` in
+`tools/comics_tools.py`; `test/changes.py`, which CI runs, has a check for each):
+
+| It looks | For | By itself | The agent's |
+|---|---|---|---|
+| each hour | comics and chapters that came | what CLU or Uchiyomi brought unasked is tested as a job's is, and gets its card | a comic's cover, once all of its series is in: the right issue and edition? |
+| each hour | issues on sale that he lacks | searched every 6 hours in the first week, beside CLU's nightly search | after two days with no good post: by hand, then once a week, then a month |
+| each hour | files waiting in `processed/` | filed, if CLU wants them | after an hour: a stray, or a better copy |
+| each hour | an issue left open in CLU's editor | back as it was after a day, and he's told | one that won't go back |
+| each minute while one runs | a manga the agent is fetching | | how it ended, at once: gaps, then its card |
+| each hour | Uchiyomi's own downloads that failed | its own next tries | after a day |
+| each day | manga chapters that aren't whole, or a manga not linked to its fan wiki and chapter list | | mends or links them |
+| each hour | a series he has read to its end | | one pick for what's next |
+| each week | comics whose pages are under 1,600 pixels wide | a sharper digital copy, once one is posted | |
+| every 10 minutes | words or a reaction of his with no answer (a restart took it) | | after half an hour: answers him, at any hour |
+| every 10 minutes | a fetch that got nowhere | | sorts it out |
+| always | an app that can't be asked | asks again | after 6 hours: what's down, and what that keeps from him |
+
+The agent reads what's new (`GET /changes`), sees to it, and says so (`POST /changes`). It comes by day
+(08:00 to 23:00), at most every three hours and eight times a day; only an answer Ali waits for and a manga
+that's in can't wait. When it doesn't come it's rung again, later each time, and after half a day of that
+he's told in the desk. A turn that dies is given the same once more. What stands at the first look ever is
+no news.
+
+In the desk he finds only what's news to him: what landed (a card: its cover, what came, how good it is in a
+few words, the link), what broke and what's fixed, and what needs his word. What he didn't ask for waits
+for the day. Times are Pakistan time.
 
 ## A comic comes in
 
@@ -95,8 +120,8 @@ runs, has a check for each):
 
 - **An issue he lacks:** CLU's own search and filing, the next post when one fails or is damaged. **One he
   has:** the posts CLU accepts, or the agent's picks, one after another, until one is good.
-- **Every file is tested:** it opens to its end, and no number is missing between its pages'. One that
-  fails goes to CLU's trash, the next post is taken, and that one never again.
+- **Every file is tested,** one CLU found by itself too: it opens to its end, and no number is missing
+  between its pages'. One that fails goes to CLU's trash, the next post is taken, and that one never again.
 - **It's laid beside his copy,** page by page, by how they look. It goes in by itself when nothing of his is
   lost but a scanner's credits, both are in colour or neither is, and his lacked pages, or was damaged, or
   is less sharp (by 15% or more), or he asked for it. The same pictures again are no better. Anything else
@@ -153,7 +178,7 @@ The agent reads them at the start of every conversation, all from git:
   talks (a comic-shop owner; one finished answer; about the comics, never about how it works).
 - `agent/skills/comics/SKILL.md`: the procedures: when Ali writes, taking his answers, getting comics,
   looking at one, news and cards, recommending, adding a series, an arc or a manga, finding a post by
-  hand, fixing what went wrong, follow-ups, patrol, morning report, upgrades.
+  hand, fixing what went wrong, and what to do about each thing that changed.
 - `references/judging.md`: the right issue (names differ, same name and another series, cover year,
   decimal issues, prove it before filing it), the right edition, digital or scan, damaged posts.
 - `references/manga.md`: choosing a source with `manga/compare` (the same work, the chapters wanted,
@@ -171,13 +196,14 @@ belongs in the arena's comics test, where it checks the rules, not in what the a
 
 | Over | Verbs |
 |---|---|
-| CLU (comics) | `comics/find`, `get` (above) and `jobs` (how each stands), `look` (a picture: a comic's every page, one page, two copies, a series' covers), `subscribe`, `aliases` (read, replace), `skip`, `follow`, `wanted`, `series`, `search`, `downloads`, `file`, `inspect` (a file's pages, sizes, ComicInfo: a comic or a manga chapter), `replace` (a copy already in `processed/` for an issue's), `trash` (POST; GET: what it holds), `undo`, `cover` (the series' cover, CLU's `folder.png` from its first issue), `unpacked` (an issue CLU's editor left unpacked: listed, and after a day put back as it was), `dates` (each issue's release date in Komga: the day it went on sale) |
+| CLU (comics) | `comics/find`, `get` (above) and `jobs` (how each stands), `look` (a picture: a comic's every page, one page, two copies, a series' covers, the covers of what just came), `subscribe`, `aliases` (read, replace), `skip`, `follow`, `wanted`, `series`, `search`, `downloads`, `file`, `inspect` (a file's pages, sizes, ComicInfo: a comic or a manga chapter), `replace` (a copy already in `processed/` for an issue's), `trash` (POST; GET: what it holds), `undo`, `cover` (the series' cover, CLU's `folder.png` from its first issue), `unpacked` (an issue CLU's editor left unpacked: listed, and after a day put back as it was), `dates` (each issue's release date in Komga: the day it went on sale) |
 | SABnzbd | `sab/queue`, `sab/history` |
 | Uchiyomi (manga) | `manga/search`, `detail`, `compare`, `add`, `library`, `status`, `jobs`, `fill`, `fill-other`, `stop`, `follow`, `trash`; `wiki` (in Komga: the series' fan wiki and Wikipedia list, below) |
 | Komga (reading) | `library/find` (his links), `library/shelf` (everything on the NAS), `library/reading` (what he read last), `library/read` (read or unread, on his word) |
 | the files | `library/whole` (every comic and chapter that isn't whole, and since when) |
 | both | `rescan` (Komga and Uchiyomi read their folders now; `deep` after a trash or swap) |
 | Discord (the desk) | `desk` (GET: what waits for Ali, his rulings, the last messages; POST: a post for him, with a picture), `answer` (his yes and no), `rulings` (kept, struck) |
+| what's new | `changes` (GET: what the agent is woken for; POST: it has seen to it) |
 
 `manga/compare`: a series' copy on every source side by side: the work (title, author, status), its
 chapters and who translates which (as an add would take them), and two interior pages of each
@@ -189,12 +215,12 @@ labelled "Wiki", to the fan wiki's page for chapter 1, and "Chapters", each chec
 set), and locked once Komf has matched the series: Komf matches it again each time Komga's scan
 adds chapters, and would replace them. `komga-wiki`, in Komga's stack, then writes each chapter's
 title, summary and release date into Komga, a volume's date and the English title from Wikipedia
-where the fan wiki has none (`stacks/dmz/komga`). The skill links both for every manga it adds, and
-the patrol for any series without them.
+where the fan wiki has none (`stacks/dmz/komga`). The skill links both for every manga it adds, and for
+any other that lacks one.
 
 `comics/dates`: each filed issue's release date in Komga, the day it went on sale (Metron's, from
 CLU's patched `issue-dates` route), locked. Metron has no such day for some older issues (Watchmen
-#2–#12): those keep their cover month. `comics/get` runs it when a comic is in, and the patrol.
+#2–#12): those keep their cover month. It runs by itself when a comic is in.
 
 ## Changing it
 
@@ -206,15 +232,19 @@ CLU's patched `issue-dates` route), locked. Metron has no such day for some olde
 - **comics-tools:** a verb is a function under `@verb` in `tools/comics_tools.py`. The arena's comics
   world runs this same file, in this same image, so a candidate copy in the test's `tools/` is tried
   there before the PR. What Ali's words let it do has its checks in `test/desk.py` (`python3 -I
-  test/desk.py`), and what it does by itself in `test/jobs.py`, on comics it draws (in the image: its
-  first lines say how); neither needs a network. The deploy restarts the arena's worlds too: stop the
+  test/desk.py`), how it fetches comics in `test/jobs.py`, and when it wakes the agent in
+  `test/changes.py`, both on comics drawn in a made-up library (`test/world.py`; in the image: the first
+  lines of `jobs.py` say how); none needs a network. The deploy restarts the arena's worlds too: stop the
   arena's lanes first.
+- **A new kind of news:** a function under `@news` that answers what's so now, a row for the agent in the
+  skill's What changed, and a check.
 
 ## Watching it
 
-- `docker logs comics-agent`: OpenAB (sessions, the scheduled prompts, Discord).
+- `docker logs comics-agent`: OpenAB (sessions, the prompts that wake it, Discord).
   `docker logs comics-tools`: a line per call, without its arguments; `jobs:` lines are steps of its own
-  that failed and will be tried again. What it has in hand: `jobs.json` (Data).
+  that failed and will be tried again, `news:` lines what it couldn't look for. What it has in hand:
+  `jobs.json`; what's new and what has been seen to: `changes.json` (Data).
 - What the agent did and why: its Codex sessions,
   `/opt/appdata/comics-agent/home/.codex/sessions/<year>/<month>/<day>/rollout-*.jsonl` (each message,
   command and output; UTC timestamps).
@@ -229,7 +259,7 @@ CLU's patched `issue-dates` route), locked. Metron has no such day for some olde
 - OpenAB edits an answer into the thread as it's written, thinking aloud between commands included,
   unless another bot has written there; then only what comes after the last command is posted, once.
   The hook in `config.toml` marks the desk so at each start. A thread an @mention opens has no mark,
-  and a schedule's turn is always shown whole: both read like that.
+  and a turn it's woken for is always shown whole: both read like that.
 - A turn can't end in silence: with nothing to say, OpenAB posts "_(no response)_".
 - OpenAB tells the agent a reaction's post, but not which post a message replies to: that comes from
   `GET /desk`.
@@ -254,12 +284,10 @@ CLU's patched `issue-dates` route), locked. Metron has no such day for some olde
   takes as long as the slowest source, and a source in a cooldown answers its error in its own row.
 - The agent can read anything in its own container, the Discord token included (OpenAB's
   environment): that's why no app key is there.
-- Usercron lets the agent schedule its own prompts, and `disable_on_success` would let it schedule
-  shell commands that OpenAB runs unattended, in the same container (Ali chose follow-ups,
-  2026-11-03). The skill allows only follow-ups to its own work in `#comics` and never
-  `disable_on_success`, and the patrol reports any other job. Such a job reaches only what the agent
-  reaches anyway: the internet, the bot's Discord token (it could post as the agent, never as Ali), and
-  `comics-tools`' verbs behind its caps and Ali's word.
+- What wakes the agent is OpenAB's usercron: one `[[jobs]]` two minutes ahead, in a file OpenAB reads every
+  minute, emptied once the agent has come. The file is out of the agent's reach, so it can schedule
+  nothing itself: no prompt, and no shell command that OpenAB would run unattended
+  (`disable_on_success`).
 - `comics-tools` names Komga and Uchiyomi by their public names: on `edge`, only caddy-apps' aliases
   make those resolve (the host can't reach its own macvlan address, 10.10.100.35).
 - Uchiyomi refuses a POST that says JSON but carries no body, and rescans at most once a minute

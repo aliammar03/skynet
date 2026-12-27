@@ -73,34 +73,9 @@ remove_after_reply = true
 "👎🏿" = "(I reacted 👎 to the message with this message_id.)"
 "❌" = "(I reacted ❌ to the message with this message_id.)"
 
-# The agent's own follow-ups ("Vagabond is ready"): it writes ~/.openab/cronjob.toml, which OpenAB
-# reloads every minute (comics skill → Follow-ups). The jobs below are fixed.
+# No schedule of its own. comics-tools looks round without a model, and when something has changed that
+# the agent should see to, writes one prompt for the back room into this file, which OpenAB reads every
+# minute (README → What wakes it). Read-only here: the agent can schedule nothing itself.
 [cron]
 usercron_enabled = true
-usercron_path = "cronjob.toml"
-
-# Into the back room, Pakistan time, so Ali never waits for one; how to do each is in the comics skill.
-# CLU's own search runs at 03:30.
-[[cron.jobs]]
-schedule = "0 0,6,12,18 * * *"
-timezone = "Asia/Karachi"
-channel = "${COMICS_CHANNEL}"
-thread_id = "${COMICS_BACK}"
-sender_name = "patrol"
-message = "Patrol (comics skill → Patrol)."
-
-[[cron.jobs]]
-schedule = "0 8 * * *"
-timezone = "Asia/Karachi"
-channel = "${COMICS_CHANNEL}"
-thread_id = "${COMICS_BACK}"
-sender_name = "morning report"
-message = "Morning report (comics skill → Morning report)."
-
-[[cron.jobs]]
-schedule = "0 11 * * 0"
-timezone = "Asia/Karachi"
-channel = "${COMICS_CHANNEL}"
-thread_id = "${COMICS_BACK}"
-sender_name = "upgrades"
-message = "Weekly upgrades (comics skill → Upgrades)."
+usercron_path = "/wake/cronjob.toml"
