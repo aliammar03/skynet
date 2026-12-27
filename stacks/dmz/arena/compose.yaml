@@ -86,6 +86,7 @@ services:
     volumes:
       - ./engine/harness.sh:/arena/harness.sh:ro
       - ./engine/codex.toml:/etc/codex/config.toml:ro
+      - ./engine/requirements.toml:/etc/codex/requirements.toml:ro
       # Codex's login (Ali's, by device code: README) and its sessions; owner 1000 (hosts/docker-dmz).
       - /opt/appdata/arena/codex:/codex
       - /opt/appdata/arena/jobs/codex:/jobs

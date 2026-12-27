@@ -49,8 +49,8 @@
     data). Owner 1000, the image's user (`hosts/docker-dmz`).
   - From git, read-only: `config.toml` (OpenAB), `agent/AGENTS.md` (the agent's standing
     instructions, in its working directory), `agent/skills/comics` (its skill, at
-    `~/.agents/skills/comics`) and `agent/codex.toml` (Codex's settings, as its system config at
-    `/etc/codex/config.toml`).
+    `~/.agents/skills/comics`), `agent/codex.toml` (Codex's settings, as its system config at
+    `/etc/codex/config.toml`) and `agent/requirements.toml` (what it can't turn on, beside it).
   - `/opt/appdata/comics-agent/tools` → comics-tools' `/state`: the removals waiting for Ali's ✅
     (`proposals.json`; backup class: data). Owner 99:100 (`hosts/docker-dmz`), out of the agent's
     reach. Its search results and grab count are in memory, gone at a restart.
@@ -63,7 +63,8 @@
   - `tools.sops.env`, comics-tools only: `KOMGA_API_KEY` (Ali's Komga account → API keys,
     `comics-tools`) and `UCHIYOMI_TOKEN` (Ali's Uchiyomi → Profile → Connections → API tokens,
     `comics-tools`: read + write + admin; admin for Rescan everything).
-  - Codex's login is in its home, made once by `codex login --device-auth` (below).
+  - Codex's login is in its home, made once by `codex login --device-auth` (below). It's for the model
+    alone: `agent/requirements.toml` turns off the apps and plugins of its ChatGPT account.
 - **Setup (once, after the deploy):**
   - Codex's login, by Ali (device-code login allowed in ChatGPT → Settings → Security):
     `ssh -t aliammar@10.10.100.10 sudo docker exec -it comics-agent codex login --device-auth`, the
@@ -169,6 +170,11 @@ CLU's patched `issue-dates` route), locked. Metron has no such day for some olde
   `sandbox_policy`. After a change of model, `/reset` in a thread also starts it afresh.
 - Renovate can't follow a nightly tag: back to a stable `-codex` tag by hand once one carries codex-acp
   2.5 or later.
+- A Codex session is given every app and plugin of the ChatGPT account it's logged in to, unless
+  `agent/requirements.toml` says no, which no setting or command line in the container overrules. After
+  an update of the image, check that it still does: `codex features list` in the container says `false`
+  for `apps`, `plugins` and `remote_plugin`. The login itself is still the whole account's: an app Ali
+  doesn't use in ChatGPT is best disconnected there.
 - Discord's @ list offers the bot's role beside the bot; `allowed_role_ids` makes either one count.
 - Uchiyomi hides the manga sites whose extensions call themselves 18+ (most of the good ones) unless
   asked: `comics-tools` searches sources and the library with `adult=1` (`stacks/dmz/uchiyomi`).

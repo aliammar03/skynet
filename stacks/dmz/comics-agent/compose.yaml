@@ -30,6 +30,8 @@ services:
       # Codex's own settings (web search), as its system config: outside its home, so nothing there
       # is created or shadowed.
       - ./agent/codex.toml:/etc/codex/config.toml:ro
+      # And what it can't turn on itself: the apps and plugins of Ali's ChatGPT account.
+      - ./agent/requirements.toml:/etc/codex/requirements.toml:ro
     networks:
       # OpenAI and Discord.
       egress: {}

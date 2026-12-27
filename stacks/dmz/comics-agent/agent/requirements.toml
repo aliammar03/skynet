@@ -1,0 +1,7 @@
+# What Codex can't have here, whatever its own settings or its command line say: this file outranks them.
+# A session is otherwise given the apps and plugins of the ChatGPT account it's logged in to; this agent
+# reads strangers' web pages and file names, and its hands are comics-tools and the web alone.
+[features]
+apps = false
+plugins = false
+remote_plugin = false
