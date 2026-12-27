@@ -10,6 +10,8 @@ web_search = "live"
 model = "gpt-6.1-sol"
 model_reasoning_effort = "high"
 
-# The desk is one conversation for weeks: summarised past this many tokens (Codex's own limit let it
-# grow to 450,000, carried into every call). What must last is in the apps and in comics-tools, not here.
-model_auto_compact_token_limit = 80000
+# The desk is one conversation for weeks: summarised past this many tokens. A summary takes about a
+# minute, leaves some 50,000, and the agent reads its skill again after it, so a longer task must fit
+# in what's left; Codex's own limit, 450,000, is carried into every call. What must last is in the apps
+# and in comics-tools, not here.
+model_auto_compact_token_limit = 200000
