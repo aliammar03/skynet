@@ -16,7 +16,8 @@
   request, and the apps' one (`authelia_apps_session`) from every name but `login`, after saving it
   (`vars`) for the `authelia` snippet's check. No app sees a session it could replay.
 - **Files:** `conf/` is mounted at `/etc/caddy` (no secrets in it): `Caddyfile` and
-  `sites/<name>.conf` (one per name). A route edit reloads in place (`recreate.ignore` + `--watch`).
+  `sites/<name>.conf` (one per name). A route edit reloads in place (`recreate.ignore` + `--watch`),
+  within 5 minutes at the latest: the healthcheck loads what's on disk, and fails on a broken file.
 - **Access log** (the `access_log` snippet, as on caddy-admin): one JSON line per request on stdout,
   so in the host's journal and VictoriaLogs (`CONTAINER_NAME:=caddy-apps`): host, method, status,
   duration, size, and the URI's first path segment only. No headers, query or client address: the
