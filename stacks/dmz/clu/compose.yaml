@@ -9,7 +9,7 @@ services:
     container_name: clu
     image: docker.io/allaboutduncan/comic-utils-web:v7.6@sha256:d9804f71aa5b4ab477bb050715b0dc72fe826d62b74533358cb7d8a148cd93fe
     restart: unless-stopped
-    # Fourteen fixes to CLU v7.6 (patches/apply.py; README → Patches), applied before its own
+    # Fifteen fixes to CLU v7.6 (patches/apply.py; README → Patches), applied before its own
     # entrypoint. The image's command is restated: a new entrypoint drops it.
     entrypoint: [/usr/bin/tini, --, /bin/sh, -c, 'python3 -I /patches/apply.py; exec /usr/local/bin/entrypoint.sh "$$@"', clu-entrypoint]
     command: [gunicorn, -w, "1", --threads, "8", -b, "0.0.0.0:5577", --timeout, "120", "app:app"]

@@ -85,7 +85,7 @@
     `verify_xff_header` 0, the Easynews server above with 20 connections and 5 articles per request;
     in `sabnzbd.ini` while it's stopped (its API refuses these two), `local_ranges =
     10.10.100.35/32,` and `inet_exposure = 3`.
-- **Patches:** `patches/apply.py` fixes fourteen things in CLU v7.6 at each start, before CLU's
+- **Patches:** `patches/apply.py` fixes fifteen things in CLU v7.6 at each start, before CLU's
   entrypoint (its `clu-patch:` lines in the log). By name:
   - `bigger-post-wins-ties`: among results with the same score the bigger post wins (CLU takes the
     first: All Star Superman #1 came as a scan);
@@ -127,7 +127,10 @@
   - `issue-dates`: a read-only route, `GET /api/skynet/issue-dates`, lists each filed issue's file with
     Metron's cover date and the day it went on sale: an issue's ComicInfo holds only the cover month,
     and no route of CLU's gives the day for a series it doesn't follow. comics-tools' `comics/dates`
-    sets Komga's release dates from it.
+    sets Komga's release dates from it;
+  - `trash-in-order`: a full trash gives up first what went into it first. CLU goes by each file's own
+    date, so a comic from October, swapped out a minute ago, would go before others trashed weeks back,
+    and `comics/undo` couldn't bring it back.
 
   A fix whose text CLU's code no longer has (after an update) is left out with a `clu-patch:` line,
   and that whole file runs as shipped, so one moved line in `usenet.py` drops its four fixes. The test
@@ -137,7 +140,8 @@
     has to find all 15, always the best copy, recognise 44 of the 49 right posts and take no wrong one;
   - its filing match on file names like ones that stuck;
   - CLU whole, on a made-up library: its nightly search, a post that fails, its filing, its search
-    window, and the swap of a library file, which `comics/replace` leans on;
+    window, and the swap of a library file and its undoing, which `comics/replace` and `comics/undo`
+    lean on;
   - then all of it again with each fix left out in turn. One that no test misses is CLU's own now: drop
     it.
 - **Upstream:** [CLU](https://github.com/allaboutduncan/clu-comics) · [docs](https://clucomics.org) ·

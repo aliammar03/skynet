@@ -132,7 +132,8 @@ in
     "d /opt/appdata/uchiyomi/engine 0750 1000 1000 -"
     # The comics agent's home (Codex's login and sessions), the same: its image runs as user 1000.
     "d /opt/appdata/comics-agent/home 0750 1000 1000 -"
-    # comics-tools beside it (99:100): the removals waiting for Ali's ✅, out of the agent's reach.
+    # comics-tools beside it (99:100): what waits for Ali's answer, and his rulings, out of the agent's
+    # reach.
     "d /opt/appdata/comics-agent/tools 0750 99 100 -"
     # The arena's lanes (OpenAB's images, user 1000): Codex's login and sessions, and each lane's jobs.
     "d /opt/appdata/arena/codex 0750 1000 1000 -"

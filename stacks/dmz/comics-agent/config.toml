@@ -13,6 +13,26 @@ allowed_role_ids = ["${COMICS_ROLE}"]
 # one, and opens a thread of its own for it. Other bots and webhooks (CLU's alerts) are ignored.
 allow_user_messages = "involved"
 allow_bot_messages = "off"
+# What Ali sends while it answers is read together, next.
+message_processing_mode = "per-thread"
+
+# At each start, in OpenAB's own files, two things it has no setting for:
+# - Only a turn's last words are posted in the desk, not its thinking aloud between commands: OpenAB
+#   does that in a thread where another bot has written, so the desk is marked as one.
+# - A conversation is resumed after a restart, on the instructions it began with. Once those here have
+#   changed, every thread starts a new one: what was said, it reads back from the desk.
+[hooks.pre_boot]
+inline = '''
+#!/bin/sh
+mkdir -p "$HOME/.openab/cache" && cd "$HOME/.openab" || exit 1
+echo '{"${COMICS_DESK}": {"detected_at": "2026-12-27T00:00:00Z"}}' >cache/threads.json
+now=$(find /etc/openab/config.toml /etc/codex/config.toml "$HOME/AGENTS.md" "$HOME/.agents/skills" -type f | sort | xargs cat | sha256sum)
+if [ "$now" != "$(cat instructions.sha256 2>/dev/null)" ]; then
+  rm -f thread_map.json
+  echo "$now" >instructions.sha256
+fi
+'''
+on_failure = "warn"
 
 [agent]
 # Full access inside its container, which is the boundary (Codex's own sandbox needs user namespaces),
@@ -22,21 +42,36 @@ allow_bot_messages = "off"
 env = { INITIAL_AGENT_MODE = "agent-full-access" }
 
 [pool]
-# A Codex session per thread: the desk, and one more thread an @mention opens (the oldest idle one
-# is set aside and resumed when it is written in again).
+# A Codex session per thread: the desk and the back room (a thread an @mention opens takes the place
+# of the one idle longest, which is resumed when it's written in again).
 max_sessions = 2
 session_ttl_hours = 24
 # A new session's mode, model and how hard it thinks: Sol at high, Ali's pick from the arena
 # (2026-11-05). The same as [agent] above and agent/codex.toml, which a resumed session takes.
 default_config_options = { mode = "agent-full-access", model = "gpt-6.1-sol", reasoning_effort = "high" }
 
+# The emoji on Ali's message while it works goes once it has answered; no count of its tools.
 [reactions]
-tool_display = "compact"
+tool_display = "none"
+remove_after_reply = true
 
-# Ali's ✅ on a message reaches the agent with that message's id; comics-tools reads the ✅ back from
-# Discord before it trashes anything.
+# Ali's reaction to a post is an answer: it reaches the agent with that post's id, and comics-tools
+# reads it back from Discord. A hand with a skin tone is another emoji.
 [reactions.mapping]
-"✅" = "✅ — I approve the message I reacted to."
+"👍" = "(I reacted 👍 to the message with this message_id.)"
+"👍🏻" = "(I reacted 👍 to the message with this message_id.)"
+"👍🏼" = "(I reacted 👍 to the message with this message_id.)"
+"👍🏽" = "(I reacted 👍 to the message with this message_id.)"
+"👍🏾" = "(I reacted 👍 to the message with this message_id.)"
+"👍🏿" = "(I reacted 👍 to the message with this message_id.)"
+"✅" = "(I reacted ✅ to the message with this message_id.)"
+"👎" = "(I reacted 👎 to the message with this message_id.)"
+"👎🏻" = "(I reacted 👎 to the message with this message_id.)"
+"👎🏼" = "(I reacted 👎 to the message with this message_id.)"
+"👎🏽" = "(I reacted 👎 to the message with this message_id.)"
+"👎🏾" = "(I reacted 👎 to the message with this message_id.)"
+"👎🏿" = "(I reacted 👎 to the message with this message_id.)"
+"❌" = "(I reacted ❌ to the message with this message_id.)"
 
 # The agent's own follow-ups ("Vagabond is ready"): it writes ~/.openab/cronjob.toml, which OpenAB
 # reloads every minute (comics skill → Follow-ups). The jobs below are fixed.
@@ -44,12 +79,13 @@ tool_display = "compact"
 usercron_enabled = true
 usercron_path = "cronjob.toml"
 
-# Into the desk, Pakistan time; how to do each is in the comics skill. CLU's own search runs at 03:30.
+# Into the back room, Pakistan time, so Ali never waits for one; how to do each is in the comics skill.
+# CLU's own search runs at 03:30.
 [[cron.jobs]]
 schedule = "0 0,6,12,18 * * *"
 timezone = "Asia/Karachi"
 channel = "${COMICS_CHANNEL}"
-thread_id = "${COMICS_DESK}"
+thread_id = "${COMICS_BACK}"
 sender_name = "patrol"
 message = "Patrol (comics skill → Patrol)."
 
@@ -57,7 +93,7 @@ message = "Patrol (comics skill → Patrol)."
 schedule = "0 8 * * *"
 timezone = "Asia/Karachi"
 channel = "${COMICS_CHANNEL}"
-thread_id = "${COMICS_DESK}"
+thread_id = "${COMICS_BACK}"
 sender_name = "morning report"
 message = "Morning report (comics skill → Morning report)."
 
@@ -65,6 +101,6 @@ message = "Morning report (comics skill → Morning report)."
 schedule = "0 11 * * 0"
 timezone = "Asia/Karachi"
 channel = "${COMICS_CHANNEL}"
-thread_id = "${COMICS_DESK}"
+thread_id = "${COMICS_BACK}"
 sender_name = "upgrades"
 message = "Weekly upgrades (comics skill → Upgrades)."

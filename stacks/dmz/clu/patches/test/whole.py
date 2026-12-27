@@ -1,5 +1,5 @@
 """CLU whole, offline, on a made-up library: its nightly search, a post that fails, its filing, its search
-window, and the swap of a library file. Each check names the fix it fails without (run.sh --each).
+window, and the swap of a library file and its undoing. Each check names the fix it fails without (run.sh --each).
 
 Run by run.sh inside CLU's image after apply.py. The app starts as it does in the container, with an
 empty database; the indexers answer from posts.json by word, as Newznab does; the download client is
@@ -220,6 +220,33 @@ got = web.post("/api/problem-files/replacements/apply", json={}).get_json()["cha
 pages = len(zipfile.ZipFile(old).namelist()) if os.path.exists(old) else 0
 check("CLU's own swap", "the waiting copy takes the library file's place, the old one goes to the trash",
       pages == 9 and [c["status"] for c in got] == ["applied"] and os.path.exists((got[0] or {}).get("trashed_path") or ""), got)
+
+# --- and its undoing (comics/undo) ---------------------------------------------------------------------
+
+trash = lambda: {i["name"]: i["original_path"] for i in web.get("/api/trash/list").get_json()["items"]}  # noqa: E731
+first = next((n for n, path in trash().items() if path == old), None)
+clash = web.post("/api/trash/restore", json={"name": first}).status_code
+room = web.get("/api/trash/info").get_json()
+gone = web.post("/api/delete-multiple", json={"targets": [old]}).get_json()["results"]
+back = web.post("/api/trash/restore", json={"name": first}).get_json()
+pages = len(zipfile.ZipFile(old).namelist()) if os.path.exists(old) else 0
+check("CLU's own trash", "won't put a file back over another; with that one trashed too, each knows its place",
+      clash == 409 and gone[0]["success"] and back["success"] and 0 < pages != 9 and list(trash().values()) == [old]
+      and 0 < room["size"] < room["max_size"], (clash, gone, back, pages, trash(), room))
+
+# --- what a full trash gives up ------------------------------------------------------------------------
+
+app.app.config["TRASH_MAX_SIZE_MB"] = 1
+folder = "/data/DC Comics/A Full Trash (2020)"
+os.makedirs(folder)
+for n in ("first", "older", "third"):
+    with open(f"{folder}/{n}.cbz", "wb") as f:
+        f.write(b"x" * 400_000)
+os.utime(f"{folder}/older.cbz", (1.4e9, 1.4e9))  # an old file, trashed second
+for n in ("first", "older", "third"):
+    web.post("/api/delete-multiple", json={"targets": [f"{folder}/{n}.cbz"]})
+left = [n for n, path in trash().items() if path.startswith(folder)]
+check("trash-in-order", "a full trash gives up what went in first, and lists the newest first", left == ["third.cbz", "older.cbz"], left)
 
 print(f"whole: {'all right' if not failed else f'{failed} wrong'}")
 sys.stdout.flush()
