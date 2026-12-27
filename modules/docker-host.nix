@@ -98,6 +98,14 @@ in
       enable = true;
       daemon.settings.log-driver = "journald";
     };
+    # Every container's line reaches journald from dockerd. Two kinds hold a key in an address, and
+    # their programs can't be told to leave it out, so journald drops the line: AIOStreams' on a
+    # built-in add-on that failed (the household's service keys, in base64) and Gatus's on a Discord
+    # post that failed (the webhook).
+    systemd.services.docker.serviceConfig.LogFilterPatterns = [
+      "~/builtins/[^/ ]+/[^/ ]{40,}"
+      "~/api/webhooks/[0-9]+/"
+    ];
     # Weekly: images no container uses, pulled over a week ago. Not autoPrune (`docker system
     # prune`): it deletes stopped containers, and a doco-cd job's container (heartbeat) is stopped
     # between runs; doco-cd finds its jobs by those containers.
