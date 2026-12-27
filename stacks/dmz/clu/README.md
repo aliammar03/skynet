@@ -10,7 +10,7 @@
     from a local copy of its database.
   - **SABnzbd** downloads CLU's NZBs from Easynews.
 
-  Manga stays in Uchiyomi: CLU tags manga but has no manga sources, and its scorer rejects
+  Manga is mangarr's: CLU tags manga but has no manga sources, and its scorer rejects
   volume-numbered releases (2026-10-30).
 - **URL:** through caddy-apps, inside and over Tailscale, not public: https://clu.aliammar.net (→
   `clu:5577` on `door-clu`), https://sabnzbd.aliammar.net (→ `sabnzbd:8080` on the `dmz` macvlan).

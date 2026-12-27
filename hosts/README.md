@@ -31,8 +31,7 @@ folder also holds the agent's public key (`agent.pub`) and the LAN cache's (`cac
 
 - A host's own are `hosts/<name>/secret.sops.yaml`, sops-nix's default file for it. A value the
   agent generates goes in a file of its own beside it, because the agent can't add a key to a file
-  it can't decrypt: `oidc.sops.yaml` on the DNS servers, `komga.sops.yaml` and `uchiyomi.sops.yaml`
-  on ops.
+  it can't decrypt: `oidc.sops.yaml` on the DNS servers, `komga.sops.yaml` on ops.
 - `.sops.yaml` encrypts `hosts/<name>/*.sops.*` for Ali and that host; `hosts/pbs/`'s for Ali
   alone, since PBS reads no sops file.
 

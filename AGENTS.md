@@ -18,7 +18,7 @@ each kind of thing lives; work in flight is in `docs/plans/`.
    job tools, and an Alertmanager silence for your own planned work, ending within 4 hours, its
    comment naming the work; power over the guests in Proxmox pool `skynet` for the window's
    reboots, ADR-0022; reading Unraid's copies on PBS and docker-dmz to put back what was lost,
-   ADR-0015; admin of Komga and Uchiyomi through their APIs, ADR-0016; admin of Omada through its
+   ADR-0015; admin of Komga and mangarr through their APIs, ADR-0026; admin of Omada through its
    API, each change on Ali's go in chat, ADR-0020; the household's AIOStreams configuration
    through its API, toward the goals Ali sets in chat, and its dashboard to read, ADR-0023; the
    household's aiometadata configuration through its API, the same way, ADR-0024) ·

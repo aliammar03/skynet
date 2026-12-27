@@ -262,8 +262,9 @@ ssh skynet@10.10.100.10 sudo cp -r --preserve=timestamps --update=none '/mnt/und
 - `--update=none` adds what's missing and replaces nothing. An older version of a file that's still
   there means moving the current one aside first: whose file it is decides that.
 - Unraid writes what comes back as `nobody:users`, like everything on the share.
-- **Under `Books/`** the apps index by path, so once the files are back Komga, CLU and Uchiyomi each
-  re-sync: the comics agent's work, which Ali asks for in `#comics` (ADR-0017).
+- **Under `Books/`** the apps index by path, so once the files are back Komga and CLU each re-sync: the comics
+  agent's work, which Ali asks for in `#comics` (ADR-0017). mangarr sees only files it still lists: one it
+  had already missed goes through its recycle bin (`stacks/dmz/mangarr/README.md` → Gotchas).
 
 ## Last done
 

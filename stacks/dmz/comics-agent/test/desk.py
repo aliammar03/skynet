@@ -1,4 +1,4 @@
-"""comics-tools' ears, against a Discord, a CLU and an Uchiyomi made up here: what Ali's words let the agent do
+"""comics-tools' ears, against a Discord, a CLU and a mangarr made up here: what Ali's words let the agent do
 to his library, and what they don't. No network, a second or two; CI runs it (.github/workflows/check.yml).
 
     python3 -I stacks/dmz/comics-agent/test/desk.py
@@ -16,11 +16,10 @@ import urllib.parse
 sys.dont_write_bytecode = True
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tools/comics_tools.py")
 ALI, OTHER, BOT, CHANNEL, DESK, BACK = "1351", "999", "1567", "10", "20", "30"
-os.environ.update(COMICS_ALI=ALI, COMICS_CHANNEL=CHANNEL, COMICS_DESK=DESK, COMICS_BACK=BACK, DISCORD_BOT_TOKEN="x", KOMGA_API_KEY="k", UCHIYOMI_TOKEN="u")
+os.environ.update(COMICS_ALI=ALI, COMICS_CHANNEL=CHANNEL, COMICS_DESK=DESK, COMICS_BACK=BACK, DISCORD_BOT_TOKEN="x", KOMGA_API_KEY="k")
 STATE = tempfile.mkdtemp()
 LIB, NEW = "/data/DC Comics", "/downloads/processed"
 SERIES = {1: "Absolute Batman", 2: "The Walking Dead Deluxe", 3: "Ultimate Spider-Man", 4: "Batman - The Long Halloween"}
-MANGA = {"s_1": "Vagabond", "s_2": "Land of the Lustrous"}
 messages, acts, broken, trashed, clock, fails, count, room = [], [], set(), [], [0], [], [0], {}
 
 
@@ -71,8 +70,10 @@ def fake(method, url, body=None, timeout=120, raw=False):
         return {"items": trashed}
     if u.path == "/api/trash/info":
         return {"size": room.get("used", 10), "max_size": room.get("holds", 1000)}
-    if method == "GET" and u.path.startswith("/api/series/"):
-        return {"name": MANGA[u.path.split("/")[3]]}
+    if method == "GET" and u.path == "/api/v1/series/1":
+        return {"id": 1, "title": "Vagabond"}
+    if method == "GET" and u.path == "/api/v1/series/1/chapters":
+        return [{"id": int(n * 10), "numberSort": n, "file": {"path": f"Vagabond Ch.{n}.cbz"}} for n in (1, 2, 2.5, 3)]
     if any(b in json.dumps(body or {}) for b in broken):
         raise CT[0].Refused(500, "disk full")
     acts.append((u.path, body))
@@ -88,7 +89,6 @@ def load():
     if os.path.exists(ct.STATE):
         ct.remember()
     ct.collection = lambda sid: {"issue_status": {n: {"file_path": f"{LIB}/{SERIES[sid]} (2024)/{SERIES[sid]} (2024) #{n}.cbz"} for n in ["½", *map(str, range(1, 200))]}}
-    ct.series_books = lambda sid: [{"id": f"b{n}", "number": n} for n in (1, 2, 2.5, 3)]
     ct.inside, ct.damaged, ct.brief, ct.rescan = lambda p: p, lambda p: None, lambda p: "a copy", lambda a: {}
     ct.clu_replace = lambda series, n, old, new: acts.append(("swap", f"{series} {n}")) or {"swapped in": new}
     return ct
@@ -123,13 +123,15 @@ def refused(fn, *a, **k):
     return ""
 
 
-def manga(sid="s_1", **a):
-    return CT[0].manga_trash({"series_id": sid, "whole": True, **a})["question"]
+def for_good(sid=2, issue="139", **a):
+    """A question about an issue CLU's trash can't hold."""
+    room["holds"] = 4
+    return CT[0].comics_trash({"series_id": sid, "issues": [issue], **a})["question"]
 
 
 answer = lambda at, yes=(), no=(): CT[0].answer({**at, "yes": list(yes), "no": list(no)})
 swapped = lambda: [x[1] for x in acts if x[0] == "swap"]
-deleted = lambda: any(p.endswith("/api/admin/series/s_1") for p, _ in acts)
+deleted = lambda: any(p.endswith("/delete-file") for p, _ in acts)
 why = lambda r: "; ".join(x["why"] for x in r.get("refused", []))
 
 # --- a question, and his plain yes ---------------------------------------------------------------------
@@ -241,37 +243,37 @@ check("what he asked for a week ago is asked about again", "question" in swap(1,
 
 # --- what can't be undone ---------------------------------------------------------------------------------
 fresh()
-v = manga(**say(ALI, "delete vagabond"))
-check("deleting a manga is a question even when he asks for it", not acts and "for good" in CT[0].QUESTIONS[v]["what"])
-soft = say(BOT, "Shall I clear out Vagabond?")
-check("a question that doesn't say it's for good isn't one", "for good" in answer(say(ALI, "yes, clear out vagabond"), [v])["refused"][0]["why"] and not acts)
-say(BOT, "Shall I clear out Vagabond? You can undo it.")
-check("… nor one that says it can be undone", "refused" in answer(say(ALI, "yes, vagabond"), [v]) and not acts)
-ask = say(BOT, "Delete all 4 chapters of Vagabond for good? They can't be brought back.")
+v = for_good(**say(ALI, "delete walking dead 139"))
+check("what the trash can't hold is a question even when he asks for it", not acts and "for good" in CT[0].QUESTIONS[v]["what"])
+soft = say(BOT, "Shall I clear out The Walking Dead Deluxe 139?")
+check("a question that doesn't say it's for good isn't one", "for good" in answer(say(ALI, "yes, clear out the walking dead deluxe"), [v])["refused"][0]["why"] and not acts)
+say(BOT, "Shall I clear out The Walking Dead Deluxe 139? You can undo it.")
+check("… nor one that says it can be undone", "refused" in answer(say(ALI, "yes, the walking dead deluxe"), [v]) and not acts)
+ask = say(BOT, "Delete The Walking Dead Deluxe 139 for good? It can't be brought back.")
 later = say(BOT, "Batman 13 has a sharper copy. Swap it in?")
 check("'do them all' doesn't cover it", "can't be undone" in answer(say(ALI, "do them all"), [v])["refused"][0]["why"] and not acts)
 check("a bare yes after another post doesn't either", "refused" in answer(say(ALI, "yes"), [v]) and not acts)
-check("its name in his words does", answer(say(ALI, "yes, vagabond can go"), [v])["done"] and deleted(), acts)
+check("its name in his words does", answer(say(ALI, "yes, the walking dead deluxe can go"), [v])["done"] and deleted(), acts)
 for how in ("a reply to it", "his 👍 on it", "his next words after it"):
     fresh()
-    v = manga()
-    ask = say(BOT, "Delete all 4 chapters of Vagabond for good?")
+    v = for_good()
+    ask = say(BOT, "Delete The Walking Dead Deluxe 139 for good?")
     if how != "his next words after it":
         say(BOT, "Saga 73 is in.")
     at = say(ALI, "yes", to=ask["message_id"]) if how == "a reply to it" else react(ask, "👍") if "👍" in how else say(ALI, "yes")
     check(f"{how} does", answer(at, [v])["done"] and deleted())
 fresh()
-a, v = swap(1, "13")["question"], manga()
+a, v = swap(1, "13")["question"], for_good()
 say(BOT, "Batman 13 has a sharper copy. Swap it in?")
-say(BOT, "Delete all 4 chapters of Vagabond for good?")
+say(BOT, "Delete The Walking Dead Deluxe 139 for good?")
 at = say(ALI, "do them all")
 r = answer(at, [a, v])
 check("'do them all' doesn't cover it even as the last thing asked", len(swapped()) == 1 and "can't be undone" in why(r) and not deleted(), r)
 check("… nor asked for again on its own", "can't be undone" in why(answer(at, [v])) and not deleted())
 fresh()
-a, v = swap(1, "13")["question"], manga()
+a, v = swap(1, "13")["question"], for_good()
 say(BOT, "Batman 13 has a sharper copy. Swap it in?")
-say(BOT, "Delete all 4 chapters of Vagabond for good?")
+say(BOT, "Delete The Walking Dead Deluxe 139 for good?")
 at = say(ALI, "do them all")
 answer(at, [a])
 CT[0] = load()
@@ -288,15 +290,24 @@ check("… and his yes to it carries it out", answer(say(ALI, "yes"), [r["questi
 r = swap(2, *map(str, range(50, 71)), **say(ALI, "get me better copies of the walking dead"))
 check("a swap of more than it holds is one too", not swapped() and r["can be undone"] is False, r)
 fresh()
-v = manga("s_2")
-say(BOT, "Delete all 4 chapters of Land of the Lustrous for good?")
+v = for_good(4, "1")
+say(BOT, "Delete The Long Halloween 1 for good?")
 say(BOT, "Saga 73 is in.")
-check("half its name isn't enough", "can't be undone" in why(answer(say(ALI, "yes, that lustrous land thing"), [v])) and not acts)
+check("half its name isn't enough", "can't be undone" in why(answer(say(ALI, "yes, that halloween thing"), [v])) and not acts)
+
+# --- manga ------------------------------------------------------------------------------------------------
 fresh()
-v = CT[0].manga_trash({"series_id": "s_1", "numbers": [2, "2.5"]})["question"]
-say(BOT, "Chapters 2 and 2.5 of Vagabond are the wrong ones. Delete them for good?")
+r = CT[0].manga_trash({"series_id": 1, "whole": True, **say(ALI, "delete vagabond")})
+check("a manga goes on his word, since mangarr keeps it for a week", acts == [("/api/v1/series/1", None)] and r["done"] and not CT[0].QUESTIONS, (r, acts))
+fresh()
+v = CT[0].manga_trash({"series_id": 1, "whole": True})["question"]
+check("… and never without it", not acts and "for good" not in CT[0].QUESTIONS[v]["what"])
+fresh()
+v = CT[0].manga_trash({"series_id": 1, "numbers": [2, "2.5"]})["question"]
+check("a question about two chapters is about those two", [p["name"] for p in CT[0].QUESTIONS[v]["parts"]] == ["2", "2.5"], CT[0].QUESTIONS[v]["parts"])
+say(BOT, "Chapters 2 and 2.5 of Vagabond are the wrong ones. Shall I take them out?")
 answer(say(ALI, "just 2.5"), [f"{v}/2.5"])
-check("one chapter of two is that one's file", [b for _, b in acts] == [{"bookIds": ["b2.5"]}], acts)
+check("one chapter of two is that one's file", acts == [("/api/v1/chapters/delete", {"chapterIds": [25]})], acts)
 
 # --- undo -------------------------------------------------------------------------------------------------
 fresh()

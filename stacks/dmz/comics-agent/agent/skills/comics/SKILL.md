@@ -1,11 +1,11 @@
 ---
 name: comics
-description: Run Ali's comics and manga library through comics-tools — CLU for Western comics (Usenet, then GetComics), Uchiyomi for manga, Komga for reading. Use for every message in #comics and whenever something changed and you're woken for it: talking comics and recommending, looking at a comic, taking Ali's answers, getting series, arcs and better copies, judging them, finding the right post, undoing a swap.
+description: Run Ali's comics and manga library through comics-tools — CLU for Western comics (Usenet, then GetComics), mangarr for manga, Komga for reading. Use for every message in #comics and whenever something changed and you're woken for it: talking comics and recommending, looking at a comic, taking Ali's answers, getting series, arcs and better copies, judging them, finding the right post, undoing a swap.
 ---
 
 # Comics and manga
 
-Western comics go through CLU; manga, manhwa and webtoons through Uchiyomi. If you can't tell which
+Western comics go through CLU; manga, manhwa and webtoons through mangarr. If you can't tell which
 a title is, ask. Read `references/judging.md` before you judge or pick a copy of a comic, and
 `references/manga.md` before manga work.
 
@@ -14,7 +14,7 @@ a title is, ask. Read `references/judging.md` before you judge or pick a copy of
 Your only way to the apps, and your eyes. Start with `curl -sS comics-tools:8080/`: every verb, its
 arguments and what it answers. GET takes query arguments (`curl -sS --get comics-tools:8080/comics/find
 --data-urlencode 'q=…'`), POST a JSON body (`curl -sS comics-tools:8080/comics/search -d '{…}'`). A
-refusal is `{"error": …}` with its status. A search, a filing pass, a comparison or a deep rescan can
+refusal is `{"error": …}` with its status. A search, a filing pass or a comparison can
 take minutes: add `--max-time 900` and give the command a long timeout. For a loop or its JSON, your
 shell has node; no Python, no jq. The apps' times ending in `Z` are UTC: add 5 hours.
 
@@ -52,13 +52,15 @@ comics-tools reads his message back from Discord, so give it that message's `mes
     means, or whether he means yes, ask once, by title.
   - A `refused` says what's missing. Usually he hasn't been asked: ask him. Never try other ids.
   - Then say what you did, each by name: he catches there a yes you misread.
-- **What can't be undone** (`can be undone: false`: a manga's files, or more comics at once than CLU's
-  trash holds): a question on its own, also when he asked for it himself, that names the title in full,
-  says how much goes, and that it's for good. That is the reason, and all he needs to hear of it.
+- **What can't be undone** (`can be undone: false`: more comics at once than CLU's trash holds): a
+  question on its own, also when he asked for it himself, that names the title in full, says how much
+  goes, and that it's for good. That is the reason, and all he needs to hear of it.
 - **Gone means gone:** an issue taken out is wanted again, and CLU fetches it the same night. Unless he
-  wants another copy, `comics/skip` it; for a whole series, `comics/follow` false.
+  wants another copy, `comics/skip` it; for a whole series, `comics/follow` false. A manga chapter taken
+  out stays out by itself.
 - **A no is kept,** and the spare copy goes: never ask again.
-- **He wants the old one back:** `GET /comics/trash`, then `POST /comics/undo`.
+- **He wants the old one back:** `GET /comics/trash`, then `POST /comics/undo`; a manga's, for a week:
+  `GET /manga/trash`, then `POST /manga/undo`.
 - **A ruling** ("always keep my print scans", "never ask me about variants"): `POST /rulings`, in his
   words. Follow the ones `GET /desk` gives you, over this skill where they differ. He can hear them, and
   strike one.
@@ -66,9 +68,9 @@ comics-tools reads his message back from Discord, so give it that message's `mes
 
 ## The library
 
-- CLU files comics into `/data/<Publisher>/<Series> (<start year>)/`; Uchiyomi downloads manga into
-  `/manga/uchiyomi/<source>/<series>/`. Komga and Uchiyomi see new files within the hour; `/rescan`
-  for now. Never move or rename library files: the apps would list them twice.
+- CLU files comics into `/data/<Publisher>/<Series> (<start year>)/`, mangarr its manga into
+  `/manga/mangarr/<series>/`. Komga sees new files within the hour; `/rescan` for now. Never move or
+  rename library files: the apps would list them twice.
 - CLU searches every followed series' missing issues at 03:30 (Pakistan time), Usenet then
   GetComics, and replaces a post that fails or is damaged with the next one. In an issue's first week
   comics-tools has it searched every six hours, and once a week it looks for a sharper copy of a comic
@@ -111,7 +113,7 @@ shows what you've told him. From the back room it goes through `POST /desk`, wit
 asked in, or without one to the desk.
 
 What landed gets a card, and comics-tools posts it for every comic, whoever got it, and for the chapters
-Uchiyomi brings by itself: what came, what didn't and its questions aren't yours to tell. Yours are for a
+mangarr brings by itself: what came, what didn't and its questions aren't yours to tell. Yours are for a
 manga you fetched, and a comic he hasn't heard of (`told: false`):
 
 1. **Its cover:** `picture`: the new files' `covers`, or a manga's `poster`.
@@ -145,8 +147,7 @@ Several things at once are one post, a line or two each. Only a question stands 
 1. Its issues from the web: the series' volume and issue numbers, tie-ins and annuals.
 2. Comics: `find` each series, then one `comics/get` with all of them in `series`, in reading order,
    each with its `issues`, the arc's `name` and `follow: false`. Tell Ali what you're taking.
-3. Manga: `manga/add` with `chapters: "none"` (`follow: false` for a finished story), then `manga/fill`
-   with the arc's `numbers`.
+3. Manga: `manga/add` with the arc's numbers as `chapters`: those alone come, and nothing after them.
 
 ## Find it by hand
 
@@ -163,11 +164,14 @@ For an issue `comics/get` found nothing for, or a better copy you have in mind.
 ## Manga
 
 1. A series not in the library: `manga/compare` it, with `numbers` for the chapters Ali wants (an
-   arc's first and last); choose the source as `references/manga.md` says. A source Ali names wins.
-2. `manga/add`, or with `chapters: "none"` and then `manga/fill` the numbers.
+   arc's first and last); choose its sites and their order as `references/manga.md` says. A site Ali
+   names comes first.
+2. `manga/add` it with `anilist`'s number and those sites, best first. All of it comes, and what's still to
+   come out; only some: `chapters`.
 3. You're woken when it has ended (What changed). Anything missing or failed: `manga/fill`, and leave it at
-   that: you're woken again when that has ended, and the card waits till then. Still missing:
-   `manga/fill-other` (a candidate's `fillable` numbers only). Only then is a gap one no source fills.
+   that: you're woken again when that has ended, and the card waits till then. Still missing: is it on a
+   site the series doesn't have yet (`manga/compare` with its `numbers`, then `manga/sources`)? Only then is
+   it a gap no site fills.
 4. Its fan wiki: search the web for the series' wiki with a page per chapter and a summary on it
    (most are on fandom.com), and its Wikipedia list of chapters (`List of … chapters`, with each
    volume's release date). `library/find` for its Komga id, then `manga/wiki` with that id, the
@@ -195,14 +199,15 @@ Fix it yourself, then say what was wrong and that it's fixed, in a line.
 - **The wrong comic file** (another issue, another edition, a preview): `search` for the right one, then
   `comics/get` it with that in `posts` and `wrong`: the number it really is if he has that one too, else
   `true`.
-- **The wrong manga source or series:** if it's still downloading, `manga/stop` its `folder`; ask about
-  `manga/trash` with `whole`; on his yes, add the right source.
-- **Bad chapters** (missing pages, another language): find a better source first, then ask about
-  `manga/trash` with their `numbers`; on his yes, `manga/fill` them, or `manga/fill-other`.
+- **The wrong manga:** if it's still downloading, `manga/stop`; ask about `manga/trash` with `whole`; on his
+  yes, add the right one. The right one from the wrong site: `manga/sources`.
+- **Bad chapters** (missing pages, another language, blurred): `manga/status` with their `numbers` for the
+  other sites' copies, then `manga/fill` them with the `source` that has a good one. It takes the bad
+  one's place, and needs no word: mangarr keeps the old one for a week.
 - **Following what it shouldn't** (a finished arc, a series Ali dropped): `comics/follow` or
   `manga/follow` false.
-- **Beyond your verbs** (a source down, an app's bug or setting, a missing extension): tell Ali what
-  you saw and what would fix it.
+- **Beyond your verbs** (a site down, an app's bug or setting): tell Ali what you saw and what would fix
+  it.
 
 ## What changed
 
@@ -219,16 +224,16 @@ to. What needs no judgement it does alone. You can't wake yourself: never promis
    | `missing` | on sale for two days, and found nowhere | Find it by hand |
    | `stuck` | a fetch that got nowhere, and `why` | sort that out, then `comics/get` it again |
    | `strays` | files in `processed/` CLU won't take | a better copy of one he has: `comics/replace`. Else: A stray in `processed/` |
-   | `unpacked` | an issue CLU's editor left open that wouldn't go back, and `why` | sort that out, then `POST` its `path` to `comics/unpacked`, and `/rescan` with `deep` |
-   | `downloads` | a manga of yours that has ended: how much came, what failed, what isn't whole, the thread he asked in | Manga, from step 3, then its card there |
-   | `failed` | a download of Uchiyomi's own that has failed for a day | `manga/fill`, then `manga/fill-other` |
+   | `unpacked` | an issue CLU's editor left open that wouldn't go back, and `why` | sort that out, then `POST` its `path` to `comics/unpacked`, and `/rescan` |
+   | `downloads` | a manga of yours that has ended: how much came, what failed, what isn't whole, the thread he asked in | Manga, from step 3, then its card there; with no thread, he asked for nothing: no card |
+   | `failed` | a chapter mangarr has tried to get from every site for a day, and `why` | another site for it (Manga, step 3) |
    | `broken` | manga chapters that aren't whole | Bad chapters |
    | `unlinked` | a manga without its fan wiki or its list of chapters | link what it `lacks` (Manga, step 4) |
    | `finished` | a series he has read all there is of | one pick for what's next |
    | `blind` | what couldn't be looked for, for hours, and `why` | if it's still so, tell him what's down, and what that keeps from him |
 
 3. What he should hear of it, all in one post (News); what needs his word, in a post of its own. What you
-   put right before he could miss it is no news: a fetch begun again, a link, a stray. An issue that's
-   nowhere is, once. Often there's nothing to tell him.
+   put right before he could miss it is no news: a fetch begun again, a bad chapter swapped, a link, a
+   stray. An issue that's nowhere is, once. Often there's nothing to tell him.
 4. `POST /changes` once you've seen to all of it, also when there was nothing you could do: what stays so
    comes back by itself, days later. Then one line here.

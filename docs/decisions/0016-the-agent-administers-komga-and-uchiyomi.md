@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by ADR-0026
 date: 2026-10-29
 decision-makers: Ali
 ---
@@ -16,8 +16,8 @@ documented APIs.
 
 Chosen option: the agent **administers Komga and Uchiyomi** through their APIs, with an admin
 account of its own in each: libraries, sources, extensions, series, settings, users' roles. The
-passwords are agent-generated, encrypted to Ali and ops (`hosts/ops/komga.sops.yaml`,
-`hosts/ops/uchiyomi.sops.yaml`), and rendered on ops for its calls. What can live in git (their
+passwords are agent-generated, encrypted to Ali and ops (`hosts/ops/komga.sops.yaml`, and Uchiyomi's
+beside it), and rendered on ops for its calls. What can live in git (their
 environment) still does. Deleting a series' files, a library or an account asks Ali each time.
 
 ### Consequences
@@ -31,4 +31,4 @@ environment) still does. Deleting a series' files, a library or an account asks 
 ## More Information
 
 Ali, 2026-10-29, with the comics and manga plan (#118). The accounts: `hosts/ops/README.md`,
-`stacks/dmz/komga/README.md`, `stacks/dmz/uchiyomi/README.md`.
+`stacks/dmz/komga/README.md`, and Uchiyomi's README until it went (ADR-0026).

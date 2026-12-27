@@ -1,4 +1,4 @@
-"""A CLU, a Komga, an Uchiyomi and a Discord made up here, with comics drawn here, for `jobs.py` and `changes.py`: they run
+"""A CLU, a Komga, a mangarr and a Discord made up here, with comics drawn here, for `jobs.py` and `changes.py`: they run
 comics-tools itself against it, on a clock of their own. No network."""
 import functools
 import http.server
@@ -22,7 +22,7 @@ from PIL import Image, ImageDraw
 sys.dont_write_bytecode = True
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tools/comics_tools.py")
 ALI, BOT, CHANNEL, DESK, BACK, THREAD = "1351", "1567", "10", "20", "30", "40"
-os.environ.update(COMICS_ALI=ALI, COMICS_CHANNEL=CHANNEL, COMICS_DESK=DESK, COMICS_BACK=BACK, DISCORD_BOT_TOKEN="d-token", KOMGA_API_KEY="k-key", UCHIYOMI_TOKEN="u-token")
+os.environ.update(COMICS_ALI=ALI, COMICS_CHANNEL=CHANNEL, COMICS_DESK=DESK, COMICS_BACK=BACK, DISCORD_BOT_TOKEN="d-token", KOMGA_API_KEY="k-key")
 NEW, DAY = "/downloads/processed", 86400
 SPIDEY, BATMAN, SAGA, SPAWN = 3, 1, 5, 6
 NAMES = {SPIDEY: ("Ultimate Spider-Man", 2000, "Marvel"), BATMAN: ("Absolute Batman", 2024, "DC Comics"), SAGA: ("Saga", 2012, "Image Comics"), SPAWN: ("Spawn", 1992, "Image Comics")}
@@ -103,7 +103,15 @@ def comic(path, what, pages=12, gone=(), extra=(), odd=(), spoil=False, rating="
     os.utime(path, (clock.time(), clock.time()))
 
 
-# --- CLU, Komga, Uchiyomi and Discord, made up ----------------------------------------------------------------
+# --- CLU, Komga, mangarr and Discord, made up -----------------------------------------------------------------
+SITES = ("MangaDot", "Atsumaru", "WeebCentral")  # those mangarr reads, as it ranks them by itself
+
+
+def chapter(title, n):
+    """The file mangarr makes of a chapter."""
+    whole, _, part = str(n).partition(".")
+    return f"/manga/mangarr/{title}/{title} Ch.{whole.zfill(4)}{'.' * bool(part)}{part}.cbz"
+
 
 class World:
     def __init__(self):
@@ -115,7 +123,9 @@ class World:
         self.followed, self.issues, self.skipped, self.usenet, self.damaged = set(), {}, {}, {}, set()
         self.rows, self.ops, self.trash, self.claims, self.grabbed, self.messages, self.acts, self.read = [], {}, [], [], [], [], [], {}
         self.shelf, self.ages, self.down, self.holds, self.files_at_once = set(), {}, set(), 10**9, True
-        self.jobs, self.links, self.finished = [], {}, {}  # Uchiyomi's downloads; Komga's links of a manga, and how many of a series he has read
+        self.links, self.finished = {}, {}  # Komga's links of a manga, and how many of a series he has read
+        self.series, self.out_there, self.ruled, self.commands, self.previews = {}, {}, [], [], {}  # mangarr's own; by title, the chapters each site has of what it hasn't; the copies it has given up on
+        self.narrow, self.late = set(), set()  # the chapters no site has wide enough; those whose file mangarr doesn't have at the next look, though their download's done
         self.slow, self.reads = 0, None  # how long Komga takes to read its folders, and when it will have
         self.unlisted, self.takes = set(), {}  # comics CLU has yet to list; by issue, how many looks at a download it takes
 
@@ -146,24 +156,134 @@ class World:
     def lacks(self, sid):
         return [n for n in self.issues.get(sid, {}) if not os.path.exists(self.file(sid, n)) and n not in self.skipped.get(sid, ()) and self.issues[sid][n]["store_date"] <= today()]
 
-    # Uchiyomi
-    def manga(self, title, *numbers, **how):
-        """Chapters of a manga, in its folder."""
+    # mangarr
+    def lists(self, title, *numbers, watched=True, **about):
+        """A series of mangarr's, and chapters its sites have."""
+        s = self.series.setdefault(title, {"id": len(self.series) + 1, "title": title, "path": title, "status": "ongoing", "monitorNew": "all", "metadata": {}, "addOptions": {"pending": False}, "chapters": {}, "sources": [
+            {"id": i + 1, "sourceId": f"s{i}", "sourceName": x, "mangaUrl": title, "title": title, "chapters": 9, "effectivePriority": i, "consecutiveFailures": 0, "lastError": ""} for i, x in enumerate(SITES)]})
+        s.update(about)
         for n in numbers:
-            comic(f"/manga/uchiyomi/WC (EN)/{title}/Chapter {n}.cbz", **{"what": f"{title} {n}", "pages": 5, **how})
+            s["chapters"].setdefault(n, {"id": s["id"] * 10000 + int(n * 10), "seriesId": s["id"], "number": str(n), "numberSort": float(n), "monitored": watched, "state": "missing", "releases": [
+                {"seriesSourceId": x["id"], "sourceName": x["sourceName"], "chapterUrl": f"{title} {n}", "scanlator": "them", "removed": False} for x in s["sources"]]})
+        return s
 
-    def downloads(self, title, total, origin="check", **more):
-        """A download of Uchiyomi's, which is its only one of that series."""
-        self.jobs = [j for j in self.jobs if j["title"] != title] + [{"folder": f"WC (EN)/{title}", "title": title, "seriesId": f"u-{title}", "total": total, "done": 0, "status": "downloading", "origin": origin,
-                                                                       "startedAt": int(clock.time() * 1000), **more}]
-        return self.jobs[-1]
+    def manga(self, title, *numbers, site="", **how):
+        """Chapters of a manga come in, from the site mangarr was fetching each from, if it was."""
+        for n in numbers:
+            c = self.lists(title, n)["chapters"][n]
+            comic(chapter(title, n), **{"what": f"{title} {n}", "pages": 5, **how})
+            c.update(state="imported", file={"relativePath": os.path.basename(chapter(title, n)), "sourceName": site or c.get("job", {}).get("site", ""), "scanlator": "them", "pageCount": 5, "avgWidth": 300})
+            c.setdefault("job", {"id": c["id"], "error": ""})["status"] = "completed"
 
-    def uchiyomi(self, method, path, body):
-        if path == "/api/sources/jobs":
-            return {"content": [dict(j) for j in self.jobs]}
-        if path == "/api/sources/fetch":
-            return {"ok": True, "started": True, "folder": self.downloads(body["seriesId"].removeprefix("u-"), len(body["numbers"]), "fetch")["folder"]}
-        return {"content": [], "last": True, "running": False, "plan": {"id": "p", "at": clock.time() * 1000}}
+    def loses(self, title, *numbers, why="the pages won't load"):
+        """mangarr gives chapters up, each site's copy of them having failed."""
+        for c in [self.series[title]["chapters"][n] for n in numbers]:
+            c.update(state="failed", job={"id": c["id"], "status": "failed", "error": why, "updatedAt": self.now()})
+            self.ruled += [{"id": c["id"] * 10 + i, "seriesId": c["seriesId"], "seriesSourceId": r["seriesSourceId"], "chapterUrl": r["chapterUrl"], "reason": why} for i, r in enumerate(c["releases"])]
+
+    def now(self):
+        return clock.strftime("%Y-%m-%dT%H:%M:%S.5Z", clock.gmtime(clock.time()))
+
+    def fetching(self, title):
+        """What mangarr is at of a series, and from which site."""
+        return {n: c["job"]["site"] for n, c in self.series[title]["chapters"].items() if c.get("job", {}).get("status") == "queued"}
+
+    def seek(self, s, ids):
+        """mangarr's own choice: of each chapter the best site's copy that it hasn't given up on, in place of a worse one's too."""
+        rank = {x["sourceName"]: x["effectivePriority"] for x in s["sources"]}
+        for c in s["chapters"].values():
+            if c["id"] not in ids if ids else not c["monitored"] or c["state"] == "cleaned" or "file" in c:
+                continue
+            left = sorted((r["sourceName"] for r in c["releases"] if r["sourceName"] in rank and not self.is_ruled(r, c)), key=rank.get)
+            if left and c.get("job", {}).get("status") != "queued" and ("file" not in c or rank[left[0]] < rank.get(c["file"]["sourceName"], 9)):
+                c["job"] = {"id": c["id"], "status": "queued", "error": "", "site": left[0], "updatedAt": self.now()}
+
+    def is_ruled(self, r, c):
+        return any((b["seriesId"], b["seriesSourceId"], b["chapterUrl"]) == (c["seriesId"], r["seriesSourceId"], r["chapterUrl"]) for b in self.ruled)
+
+    def mangarr(self, method, path, body, ask):
+        path = path.removeprefix("/api/v1/")
+        for s in self.series.values():  # one just added, whose sites' lists have come
+            if s["addOptions"]["pending"] and clock.time() >= s["ready"]:
+                self.lists(s["title"], *self.out_there.get(s["title"], ()), watched=s["monitor"] == "all", addOptions={"pending": False})
+        everyone = {c["id"]: c for s in self.series.values() for c in s["chapters"].values()}
+        if path == "sources":
+            return [{"moduleId": 2, "id": f"s{i}", "name": x, "lang": "en", "enabled": True} for i, x in enumerate(SITES)] + [{"moduleId": 2, "id": "s9", "name": "MangaDot", "lang": "fr", "enabled": False}]
+        if path == "sources/search":
+            return [{"sourceName": x, "results": [{"url": k, "title": k} for k in ("Another", *self.out_there) if x != "WeebCentral"], **({"error": "timed out"} if x == "WeebCentral" else {})} for x in SITES]
+        if m := re.fullmatch(r"sources/2/(s\d)/manga", path):
+            return {"details": {"author": "Him", "status": "ongoing"}, "chapters": [{"number": n, "scanlator": "them"} for n in self.out_there.get(ask["url"], ())]}
+        if path == "modules":
+            return [{"id": 1, "implementation": "anilist"}, {"id": 2, "implementation": "native"}]
+        if path == "profiles":
+            return [{"id": i + 1, "name": x, "config": {"lowRes": {"width": wide}}} for i, (x, wide) in enumerate((("Default", 1000), ("Webtoon", 800), ("Narrow", 0)))]
+        if path == "series/lookup":
+            return {"results": [{"id": "77", "title": k, "year": 1998, "authors": ["Him"], "status": "ongoing", "format": "manhwa", "altTitles": ["The other name", "別の名"]} for k in self.out_there], "errors": []}
+        if path.startswith("series/lookup/1/"):
+            return {"id": path.rsplit("/", 1)[1], "format": "manhwa", "title": next(iter(self.out_there))}
+        if path == "previews":
+            at = 900 + len(self.previews)
+            time.sleep(0.05)
+            if at in self.previews:
+                raise CT[0].Refused(500, "constraint failed: UNIQUE constraint failed: series.root_folder_id, series.path")
+            self.previews[at] = body["source"]
+            return {"seriesId": at, "created": True, "inLibrary": False}
+        if m := re.fullmatch(r"read/chapters/9(\d)(\d+)(/pages/\d+)?", path):
+            wide = {"s0": 900, "s1": 1400}[self.previews[900 + int(m[1])]["sourceId"]]
+            return draw(path, wide if int(m[2]) not in self.narrow else 700) if m[3] else {"pages": [{}] * 9}
+        if m := re.fullmatch(r"series/(9\d\d)(/chapters)?", path):
+            if method == "DELETE":
+                return self.previews.update({int(m[1]): None})
+            return [{"id": int(f"9{int(m[1]) - 900}{int(n)}"), "numberSort": float(n)} for n in self.out_there[self.previews[int(m[1])]["url"]]]
+        if path == "series" and method == "POST":
+            title = body.get("title") or next(iter(self.out_there))
+            s = self.lists(title, addOptions={"pending": True}, ready=clock.time() + 40, **{k: body[k] for k in ("monitor", "monitorNew")}, profile=body.get("profileId"))
+            picked = {x["sourceId"]: x["url"] for x in body["sources"]}
+            s["sources"] = [{**x, "mangaUrl": picked[x["sourceId"]]} for x in s["sources"] if x["sourceId"] in picked]
+            return s
+        if path == "series":
+            return [{**s, "stats": {"fileCount": sum("file" in c for c in s["chapters"].values())}} for s in self.series.values()]
+        if m := re.fullmatch(r"commands/(\d+)", path):
+            run = self.commands[int(m[1])]
+            if run["status"] == "queued" and clock.time() >= run["at"]:
+                self.seek(run["series"], run["ids"])
+                run["status"] = "completed"
+            return {"id": int(m[1]), "status": run["status"]}
+        if path == "blocklist":
+            return [b for b in self.ruled if b["seriesId"] == int(ask["seriesId"])]
+        if path.startswith("blocklist/"):
+            self.ruled = [b for b in self.ruled if b["id"] != int(path.split("/")[1])]
+        if path == "wanted/missing":
+            return {"items": [{**c, "seriesTitle": s["title"]} for s in self.series.values() for c in s["chapters"].values() if c["monitored"] and c["state"] != "cleaned" and "file" not in c]}
+        if path == "queue":
+            return {"items": [{**c["job"], "seriesId": s["id"], "seriesTitle": s["title"], "chapter": c["number"]} for s in self.series.values() for c in s["chapters"].values() if c.get("job", {}).get("status") == "queued"]}
+        if path == "queue/bulk":
+            for c in everyone.values():
+                if c.get("job", {}).get("id") in body["ids"]:
+                    del c["job"]
+        if path == "chapters/monitor":
+            for i in body["chapterIds"]:
+                everyone[i]["monitored"] = body["monitored"]
+        if not (m := re.fullmatch(r"series/(\d+)(/.*)?", path)):
+            return None
+        if not (s := next((s for s in self.series.values() if s["id"] == int(m[1])), None)):
+            raise CT[0].Refused(404, "series not found")
+        if m[2] == "/chapters":
+            late, self.late = self.late, set()
+            return [{**{k: v for k, v in c.items() if k != "file" or c["numberSort"] not in late}, "releases": [{**r, "blocklisted": self.is_ruled(r, c)} for r in c["releases"]]} for c in s["chapters"].values()]
+        if m[2] == "/search":
+            self.commands.append({"status": "queued", "series": s, "ids": body.get("chapterIds"), "at": clock.time() + 3})
+            return {"id": len(self.commands) - 1, "status": "queued"}
+        if m[2] == "/sources/order":
+            for x in s["sources"]:
+                x["effectivePriority"] = body["linkIds"].index(x["id"])
+        elif m[2] == "/sources":
+            s.setdefault("sources", []).append({"id": 9 + len(s["sources"]), "sourceId": body["sourceId"], "sourceName": body["sourceName"], "mangaUrl": body["url"], "title": "", "chapters": 0, "effectivePriority": 9, "consecutiveFailures": 0, "lastError": ""})
+        elif m[2] and method == "DELETE" and m[2].startswith("/sources/"):
+            s["sources"] = [x for x in s["sources"] if x["id"] != int(m[2].rsplit("/", 1)[1])]
+        elif method == "PUT":
+            s.update(body)
+        return s
 
     # the posts, and what becomes of them
     def post(self, sid, n, title="", size=50, score=85, fate="", site="usenet", **makes):
@@ -244,7 +364,7 @@ class World:
             return {"id": f"k{m[1]}", "name": os.path.basename(folders[int(m[1])]), "metadata": {"title": os.path.basename(folders[int(m[1])])}}
         if path.endswith("/books/list"):
             what, value = next((k, v["value"]) for k, v in body["condition"].items())
-            return {"content": [{"id": f"b{i}", "url": at(f), "metadata": {"number": re.sub(r".*(#|Chapter )|\.cbz$", "", f)}} for i, f in enumerate(sorted(self.shelf)) if what == "libraryId" or f.startswith(folders[int(value[1:])] + "/")]}
+            return {"content": [{"id": f"b{i}", "url": at(f), "metadata": {"number": re.sub(r".*(#|Ch\.0*)|\.cbz$", "", f)}} for i, f in enumerate(sorted(self.shelf)) if what == "libraryId" or f.startswith(folders[int(value[1:])] + "/")]}
         if m := re.search(r"/(books|series)/(\w+)/read-progress$", path):
             self.read[m[2]] = method
         if path.endswith("/thumbnail"):
@@ -332,7 +452,7 @@ class World:
 
     def call(self, method, url, body=None, timeout=120, raw=False, pictures=()):
         u = urllib.parse.urlsplit(url)
-        ask, where = dict(urllib.parse.parse_qsl(u.query)), next(k for k, v in {"discord": "discord.com", "komga": "komga", "uchiyomi": "uchiyomi", "clu": "clu:"}.items() if v in url)
+        ask, where = dict(urllib.parse.parse_qsl(u.query)), next(k for k, v in {"discord": "discord.com", "komga": "komga", "mangarr": "mangarr:", "clu": "clu:"}.items() if v in url)
         if where in self.down:
             raise urllib.error.URLError("away")
         self.acts.append((method, u.path, body))
@@ -342,7 +462,7 @@ class World:
             return self.komga(method, u.path, body, ask)
         if where == "clu":
             return self.clu(method, u.path, body, ask)
-        return self.uchiyomi(method, u.path, body)
+        return self.mangarr(method, u.path, body or {}, ask)
 
 
 def load():

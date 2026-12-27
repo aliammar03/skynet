@@ -1,40 +1,43 @@
-# Manga in Uchiyomi
+# Manga in mangarr
 
-Uchiyomi finds series on the sources Ali turned on (MangaDex built in, Mihon's extensions through its
-engine), downloads chapters as CBZ, and follows a series for its new chapters. Which sources exist is
-Ali's call: tell him what's missing; never ask for one to be added on your own.
+mangarr reads a few manga sites itself. A series comes from several of them at once, in an order: the
+first that has a chapter gives it, the others stand in where it has none or its copy fails. It fetches
+new chapters as they come out. Which sites it reads is Ali's call: tell him what's missing; never ask
+for one to be added on your own.
 
-## Choosing a source
+## Choosing the sites and their order
 
-Sources differ from series to series, and from chapter to chapter within one: measure, don't assume.
-`manga/compare` reads each source's copy straight from the source, nothing added: the work, its
-chapters and who translates which, and pages of the chapters you name.
+Sites differ from series to series, and from chapter to chapter within one: measure, don't assume.
+`manga/compare` reads each site's copy, nothing added: the work, its chapters and who translates which,
+and pages of the chapters you name.
 
-- **The same work?** Titles collide: check the author, the status and the chapter range.
-- **The chapters wanted?** A source that lacks them, or lists only previews or links it can't
-  download, is out.
-- **The sharpest real pages:** the most pixels; at the same pixels, the bigger file (one source can
+- **The same work?** Titles collide: check the author, the status and the chapter range, against
+  AniList's under `works` too.
+- **The same numbers?** Chapter 40 must be the same chapter everywhere: a site that counts volumes as
+  chapters, or by posting order, shows in its `first`, `last` and `chapters`, and in how many pages the
+  same number has. Leave that site out altogether: its copy would be filed as another chapter.
+- **The sharpest real pages first:** the most pixels; at the same pixels, the bigger file (one site can
   re-encode another's pages smaller). A copy far bigger than every other is enlarged, no sharper.
 - **Then the translation:** one translator over a patchwork; English unless Ali says otherwise. When
-  the official translation and the sharper pages are on different sources, take the sharper pages and
-  say so.
-- **Numbering:** a source that numbers by posting order won't line up with another's numbers
-  (`numbering: posting_order` in `manga/detail`).
+  the official translation and the sharper pages are on different sites, take the sharper pages and say
+  so.
+- **The others after it,** best first, also when they have only some of the chapters.
 
-Take one source, add it, and say which and why, with the numbers. Comic sources in Uchiyomi are for
-comics CLU can't get: CLU first.
+Add it with all of them in that order, and say in a line what's coming, from which site and why that one.
+Comics go through CLU, never here.
 
 ## After adding
 
-- `manga/status` shows its downloads, its gaps (whole numbers missing between the chapters it holds),
-  and what its sources list that it lacks, with why: `missing` (not fetched yet), `failed` (gave up
-  after retries), `held` (waiting for a preferred translator), `blocked`, `floor`, `archive` (fetched
-  slowly).
-- `manga/fill` fetches the `missing` and `failed` ones from its own sources; `manga/fill-other` asks
-  the others (they answer for a few minutes under one `planId`): fetch a candidate's `fillable`
-  numbers only; `numbering_mismatch` means its numbers don't line up.
-- A chapter's own title and summary come from the series' fan wiki, once it's linked
-  (`manga/wiki`); the providers know only the series. A chapter the wiki hasn't written
-  yet is filled in later, by itself.
-- Gaps no source fills: report them by number. A series may skip numbers on purpose (an extra, a
-  renumbering); say so when the sources agree.
+- `manga/status`: what he has, what it lacks and why, and what nobody asked for. With `numbers`, which
+  site his copy of each is from, and every other site's. "On its way, after this: …" is a site that
+  doesn't answer for now: mangarr keeps asking.
+- `manga/fill` fetches what's lacking, from every site in order, the copies it had given up on too.
+- **A better copy of a chapter he has:** `manga/fill` with its `numbers` and the `source` that has it. His
+  old one is kept for a week. No site's copy takes that one's place by itself any more.
+- `manga/sources` changes the sites, or their order: name all it's to have. The chapters it follows are
+  fetched again where the new first one has them, so for a few chapters `manga/fill` with a `source` is
+  the lighter way.
+- A chapter's own title and summary come from the series' fan wiki, once it's linked (`manga/wiki`); the
+  sites know only the series. A chapter the wiki hasn't written yet is filled in later, by itself.
+- Gaps no site fills: report them by number. A series may skip numbers on purpose (an extra, a
+  renumbering); say so when the sites agree.

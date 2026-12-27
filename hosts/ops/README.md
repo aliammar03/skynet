@@ -48,15 +48,13 @@ Claude app. VMID 9091 · 10.10.90.91 · VLAN 90 · server-proxmox-core · 4 vCPU
   (`hosts/ops/authelia-smoke.sops.yaml`), rendered whole as `authelia-smoke.json`, the body of
   `POST /api/firstfactor` that `stacks/<target>/authelia/smoke.sh` sends. Each Authelia denies it
   every site.
-- **Komga and Uchiyomi (ADR-0016):** `komga_password` (`hosts/ops/komga.sops.yaml`) and
-  `uchiyomi_password` (`hosts/ops/uchiyomi.sops.yaml`), the agent's admin accounts, through
+- **Komga (ADR-0026):** `komga_password` (`hosts/ops/komga.sops.yaml`), the agent's admin account, through
   caddy-apps like any visitor:
-  - `curl --netrc-file /run/secrets/rendered/komga.netrc https://komga.aliammar.net/api/…` (HTTP
-    Basic as `skynet@aliammar.net`); the claim, once:
-    `curl -X POST -H @/run/secrets/rendered/komga-claim.header https://komga.aliammar.net/api/v1/claim`;
-  - `uchiyomi-login.json` is the body of `POST /api/setup` (once) and `POST /auth/login` (user
-    `skynet`), which answers a 15-minute JWT (`accessToken`): keep it in a 0600 file, never in a
-    transcript.
+  `curl --netrc-file /run/secrets/rendered/komga.netrc https://komga.aliammar.net/api/…` (HTTP Basic as
+  `skynet@aliammar.net`); the claim, once:
+  `curl -X POST -H @/run/secrets/rendered/komga-claim.header https://komga.aliammar.net/api/v1/claim`.
+  mangarr, the other app it administers there, has no login: the agent asks it from docker-dmz, at its
+  container's own address (`stacks/dmz/mangarr/README.md` → Setup).
 - **Omada (ADR-0020):** `omada_password` (`hosts/ops/omada.sops.yaml`, typed by Ali, who made the
   account), the agent's administrator account `skynet`, straight to the controller:
   - `omada-login.json` is the body of `POST https://Omada:8043/<omadacId>/api/v2/login`, with

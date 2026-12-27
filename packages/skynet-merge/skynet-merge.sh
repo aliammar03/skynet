@@ -158,7 +158,7 @@ if [ "$tier" = A ] && [ "$blocked" = 0 ]; then
     no "the stack isn't well now: $(grep FAIL <<<"$out" | head -n 3 | sed 's/^ *FAIL *//' | paste -sd';')"
   fi
   case "$s" in
-  clu | uchiyomi | comics-agent)
+  clu | mangarr | comics-agent)
     copy=$(curl -fsS --max-time 30 "$LOGS/select/logsql/query" --data-urlencode \
       "query=_time:1d source:=unraid app_name:=skynet-undo \"to undo-Storage/$(date +%F)\" | stats count() as n" | jq -r '.n // "0"') || copy=0
     if [ "$copy" -gt 0 ]; then pass "library: tonight's copy of Storage is done"; else no "library: no copy of Storage tonight (hosts/unraid/README.md → Undo copies)"; fi

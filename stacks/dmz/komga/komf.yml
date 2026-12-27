@@ -1,5 +1,5 @@
 # Komf: metadata and covers for Komga's Manga library, written through Komga's
-# API only, never into the files (Uchiyomi's). Upstream's full example: github.com/Snd-R/komf.
+# API only, never into the files (mangarr's). Upstream's full example: github.com/Snd-R/komf.
 # From the environment (komf.sops.env): KOMF_KOMGA_PASSWORD. Comics are left alone: each issue's
 # ComicInfo (Metron, through CLU) is right, and every series' cover is CLU's issue #1 (folder.png).
 komga:
@@ -16,10 +16,9 @@ komga:
       seriesCovers: false
       bookCovers: false
     library:
-      # Manga: Uchiyomi's chapters carry only a title and a number, and no cover. Everything a
-      # provider has for the series, a field one lacks taken from the next, and its cover art.
-      # Titles stay as Uchiyomi's folders name them (the comics agent's links); the others are
-      # added as alternative titles, for search.
+      # Manga: everything a provider has for the series, a field one lacks taken from the next, and its
+      # cover art. Titles stay as mangarr's folders name them (the comics agent's links); the others
+      # are added as alternative titles, for search.
       0S2GKXTMMD47G:
         libraryType: MANGA
         updateModes: [API]

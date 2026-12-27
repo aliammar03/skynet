@@ -1,6 +1,6 @@
 """comics-tools (ADR-0017): the comics agent's hands, its ears and its eyes.
 
-A fixed list of verbs over CLU, SABnzbd, Komga, Uchiyomi and the desk, for the agent in `comics-agent`,
+A fixed list of verbs over CLU, SABnzbd, Komga, mangarr and the desk, for the agent in `comics-agent`,
 which reaches this on the stack's `backend` and holds no key: every key is here. `GET /` lists the verbs;
 anything else is refused. Grabs are capped at 360 an hour. A file of the library is removed, or replaced
 by another edition or a copy that lacks some of it, on Ali's word alone: the agent reads what he meant,
@@ -34,16 +34,17 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # which `python3
 import eyes  # noqa: E402
 
 E = os.environ
-CLU, SAB = "http://clu:5577", "http://sabnzbd:8080"
-KOMGA, UCHIYOMI = "https://komga.aliammar.net", "https://uchiyomi.aliammar.net"  # through caddy-apps on edge
+CLU, SAB, MANGARR = "http://clu:5577", "http://sabnzbd:8080", "http://mangarr:8787"
+KOMGA = "https://komga.aliammar.net"  # through caddy-apps on edge
 DISCORD = "https://discord.com/api/v10"
 AUTH = {
     KOMGA: {"X-API-Key": E.get("KOMGA_API_KEY", "")},
-    UCHIYOMI: {"Authorization": "Bearer " + E.get("UCHIYOMI_TOKEN", "")},
     DISCORD: {"Authorization": "Bot " + E.get("DISCORD_BOT_TOKEN", ""), "User-Agent": "DiscordBot (https://github.com/aliammar03/skynet, 1)"},
 }
 GRABS_PER_HOUR = 360
-LOCK, SWAPS, LOOKING = threading.Lock(), threading.Lock(), threading.Lock()  # LOOKING: one picture at a time, for its memory
+LOCK, SWAPS, OPENING = threading.Lock(), threading.Lock(), threading.Lock()
+LOOKING = threading.Lock()  # one picture at a time, for its memory
+WIDTHS = {}  # (a manga site, a series' id there): each sampled chapter's width in pixels, when manga/compare last looked
 SERIES, RESULTS, QUESTIONS, RULINGS, SPENT, GRABS, ME = {}, {}, {}, [], set(), collections.deque(), {}
 URLS = re.compile(r"\b(?:https?|nntps?)://[^\s\"'<>]+")
 IMAGES = eyes.IMAGES
@@ -59,7 +60,7 @@ def call(method, url, body=None, timeout=120, raw=False, pictures=()):
     base = next((b for b in AUTH if url.startswith(b)), None)
     headers = {"User-Agent": "comics-tools/1.0 (a home library)", **AUTH.get(base, {})}
     data = None if body is None else json.dumps(body).encode()
-    if body is not None:  # Uchiyomi refuses a JSON content type without a body
+    if body is not None:
         headers["Content-Type"] = "application/json"
     if pictures:  # Discord's way: the message as one part of a form, each file as another
         edge = secrets.token_hex(16)
@@ -91,7 +92,7 @@ def sab_key():
 
 
 def scrub(text):
-    keys = [E.get(k) for k in ("KOMGA_API_KEY", "UCHIYOMI_TOKEN", "DISCORD_BOT_TOKEN")]
+    keys = [E.get(k) for k in ("KOMGA_API_KEY", "DISCORD_BOT_TOKEN")]
     try:
         keys.append(sab_key())
     except (OSError, Refused):
@@ -474,7 +475,7 @@ def comics_unpacked(a):
     return out
 
 
-@verb("POST", "/comics/unpacked", f"path (from GET) → the issue back as it was (CLU renames it back to .cbz), the unpacked pages, edits and all, in CLU's trash; only one untouched for {IDLE} hours. Then /rescan with deep")
+@verb("POST", "/comics/unpacked", f"path (from GET) → the issue back as it was (CLU renames it back to .cbz), the unpacked pages, edits and all, in CLU's trash; only one untouched for {IDLE} hours. Then /rescan")
 def comics_put_back(a):
     folder = os.path.realpath(need(a, "path")[0])
     u = unpacked_at(folder) if folder.startswith("/data/") else None
@@ -665,9 +666,8 @@ STEPS = {  # what an answer carries out, kept as data ([kind, its arguments…])
     "clu-file": lambda path: call("POST", f"{CLU}/api/delete-multiple", {"targets": [path]}),
     "clu-replace": lambda series, n, old, new: clu_replace(series, n, old, new),
     "clu-issue": lambda sid, n, path: call("POST", f"{CLU}/api/series/{sid}/issue/{q(n)}/delete-file", {"path": path}),
-    "uchiyomi-unfollow": lambda sid: call("POST", f"{UCHIYOMI}/api/admin/series/bulk/auto-update", {"seriesIds": [sid], "autoUpdate": False}),
-    "uchiyomi-chapters": lambda sid, ids: call("POST", f"{UCHIYOMI}/api/admin/series/{q(sid)}/chapters/delete", {"bookIds": ids}),
-    "uchiyomi-series": lambda sid: call("DELETE", f"{UCHIYOMI}/api/admin/series/{q(sid)}"),
+    "mangarr-chapters": lambda ids: mangarr("POST", "chapters/delete", {"chapterIds": ids}),
+    "mangarr-series": lambda sid: mangarr("DELETE", f"series/{q(sid)}?deleteFiles=true"),
 }
 
 
@@ -678,13 +678,13 @@ def step(s):
         return {"error": str(e)}
 
 
-def look_again(deep=True):
-    """Komga and Uchiyomi read their folders, after a change to the library."""
+def look_again():
+    """Komga reads its folders, after a change to the library."""
     try:
-        rescan({"deep": 1} if deep else {})
+        rescan({})
         return "done"
     except (Refused, OSError, KeyError) as e:
-        return f"failed ({e}): POST /rescan with deep"
+        return f"failed ({e}): POST /rescan"
 
 
 def write(path, what):
@@ -1073,101 +1073,206 @@ def sab_history(a):
     return [{k: s.get(k) for k in keys} for s in r.get("slots", [])]
 
 
-# --- manga: Uchiyomi ------------------------------------------------------------------------------
+# --- manga: mangarr -------------------------------------------------------------------------------
 
-# adult=1: Uchiyomi leaves out every source whose extension calls itself 18+ (most of the big manga
-# sites, for the adult titles they also carry), and the series added from them, unless asked.
-@verb("GET", "/manga/search", "q → the best match on each of Uchiyomi's sources (source, source_id, title, lang, inLibrary)")
-def manga_search(a):
-    hits = call("GET", f"{UCHIYOMI}/api/sources/find?q={q(need(a, 'q')[0])}&adult=1", timeout=180)["content"]
-    return [{"source": h["source"], "name": h.get("name"), "source_id": h["sourceId"], "title": h["title"],
-             "lang": h.get("lang"), "inLibrary": h.get("inLibrary")} for h in hits]
+ACTIVE = ("queued", "paused", "downloading", "processing", "importing")  # a chapter's download, while mangarr is at it
 
 
-@verb("GET", "/manga/detail", "source, source_id → that source's copy: status, chapter count, first, last, groups")
-def manga_detail(a):
-    src, sid = need(a, "source", "source_id")
-    d = call("GET", f"{UCHIYOMI}/api/sources/detail?source={q(src)}&sourceId={q(sid)}", timeout=180)
-    return {**{k: d.get(k) for k in ("title", "author", "status", "count", "first", "last", "versions", "genres")},
-            "numbering": (d.get("numbering") or {}).get("applied"),
-            "groups": [{k: g.get(k) for k in ("name", "releases", "first", "last", "langs")} for g in d.get("groups", [])]}
-
-
-def failed(e):
-    return f"{getattr(e, 'status', type(e).__name__)} {str(e)[:120]}"
+def mangarr(method, path, body=None, **how):
+    return call(method, f"{MANGARR}/api/v1/{path}", body, **how)
 
 
 def number(n):
     return str(int(n)) if n == int(n) else str(n)
 
 
-def listing(hit):
-    """A source's chapters as an add would take them, one copy a number with its translator
-    (Uchiyomi's preview: nothing added), or why not."""
-    try:
-        return call("GET", f"{UCHIYOMI}/api/sources/preview?source={q(hit['source'])}&sourceId={q(hit['source_id'])}", timeout=60)["content"]
-    except (Refused, OSError, KeyError) as e:
-        return failed(e)
+def named_numbers(given):
+    """The chapters the agent names, as numbers."""
+    ns = [num(n) for n in (given if isinstance(given, list) else str(given).split(","))]
+    if not all(isinstance(n, float) for n in ns):
+        raise Refused(400, "chapters go by number: [1, 2, 7.5]")
+    return set(ns)
 
 
-def copy_of(hit, listed, numbers):
-    """One source's copy for manga/compare: the work, who translates which chapters, and two interior
-    pages of each sampled chapter read from the source, each page's pixel size and KB."""
-    src, sid = hit["source"], hit["source_id"]
-    out, start = {"name": hit.get("name"), "source": src, "source_id": sid, "title": hit.get("title")}, time.monotonic()
+def sites():
+    """The sites mangarr reads, by the name the agent knows each by, as mangarr's calls want one."""
+    return {s["name"]: {"moduleId": s["moduleId"], "sourceId": s["id"], "sourceName": s["name"], "lang": s["lang"]} for s in mangarr("GET", "sources") if s["enabled"]}
+
+
+def links(a):
+    """The agent's `sources`, as mangarr's calls want them."""
+    known = sites()
     try:
-        d = manga_detail({"source": src, "source_id": sid})
-        out.update(author=d.get("author"), status=d.get("status"))
-        if isinstance(listed, str):
-            return {**out, "error": listed, "seconds": round(time.monotonic() - start, 1)}
-        nums = {c["number"] for c in listed}
-        out.update(chapters=len(nums), first=min(nums, default=None), last=max(nums, default=None), translators={})
-        for c in listed:
-            r = out["translators"].setdefault(c.get("scanlator") or "?", [c["number"], c["number"]])
-            r[:] = [min(r[0], c["number"]), max(r[1], c["number"])]
-        out["pages"] = {}
-        for n in numbers:
-            if n not in nums:
-                out["pages"][number(n)] = "not listed"
+        return [{**known[name], "url": at} for name, at in need(a, "sources")[0]]
+    except (KeyError, TypeError, ValueError):
+        raise Refused(400, f"sources: [[source, source_id], …], as manga/compare or manga/search gives them; the sites are {', '.join(known)}") from None
+
+
+def works(term):
+    """What AniList has under a name."""
+    return [{"anilist": w["id"], **{k: w.get(k) for k in ("title", "year", "authors", "status", "format")}, "also": [x for x in w.get("altTitles") or [] if x.isascii()][:4],
+             **({"series_id": w["existingSeriesId"]} if w.get("existingSeriesId") else {})} for w in mangarr("GET", f"series/lookup?q={q(term)}")["results"][:5]]
+
+
+def nearest(term):
+    """What each site has under a name, the nearest titles first; and the sites that don't answer, with why."""
+    like, found = plain(term), mangarr("GET", f"sources/search?q={q(term)}", timeout=90)
+    return ({s["sourceName"]: sorted(s.get("results") or [], key=lambda r: (plain(r["title"]) != like, like not in plain(r["title"])))[:3] for s in found},
+            [{"source": s["sourceName"], "error": str(s["error"])[:160]} for s in found if s.get("error")])
+
+
+@verb("GET", "/manga/search", "q → `works`: what AniList has under that name (anilist: its number; series_id: mangarr has it already), and `copies`: the titles nearest to it on each site (source, source_id)")
+def manga_search(a):
+    term = need(a, "q")[0]
+    near, away = nearest(term)
+    return {"works": works(term), "copies": [{"source": name, "source_id": r["url"], "title": r["title"]} for name, found in near.items() for r in found] + away}
+
+
+def failed(e):
+    return f"{getattr(e, 'status', type(e).__name__)} {str(e)[:120]}"
+
+
+def copy_on(link, title):
+    """A site's copy of a work: its author and status there, its chapters, and who translates which."""
+    out = {"source": link["sourceName"], "source_id": link["url"], "title": title}
+    try:
+        d = mangarr("GET", f"sources/{link['moduleId']}/{q(link['sourceId'])}/manga?url={q(link['url'])}", timeout=90)
+    except (Refused, OSError) as e:
+        return {**out, "error": failed(e)}
+    listed_there, by = [c for c in d.get("chapters") or [] if c.get("number") is not None], {}
+    for c in listed_there:
+        r = by.setdefault(c.get("scanlator") or "?", [c["number"], c["number"]])
+        r[:] = [min(r[0], c["number"]), max(r[1], c["number"])]
+    nums = {c["number"] for c in listed_there}
+    return {**out, **{k: d["details"].get(k) for k in ("author", "status")}, "chapters": len(nums), "first": min(nums, default=None), "last": max(nums, default=None), "translators": by}
+
+
+def pages_on(link, title, sample):
+    """Two inside pages of each of those chapters, read from the site: pixel size and KB. mangarr opens the title as a preview,
+    which goes again: nothing is added."""
+    with OPENING:  # two of one name at once would get the same folder, which mangarr refuses
+        p, out, there = mangarr("POST", "previews", {"title": title, "source": link}), {}, {}
+    if p.get("inLibrary"):
+        return "mangarr has the series from here, and shows its own pages: to compare a chapter, take this site's (manga/fill with source), then manga/status with its number, and manga/undo if his was better"
+    try:
+        for _ in range(60):
+            if there := {c["numberSort"]: c["id"] for c in mangarr("GET", f"series/{p['seriesId']}/chapters")}:
+                break
+            time.sleep(1)
+        for n in sample:
+            if n not in there:
+                out[number(n)] = "not listed"
                 continue
-            at = f"source={q(src)}&sourceId={q(sid)}&number={number(n)}"
-            count = call("GET", f"{UCHIYOMI}/api/sources/preview/pages?{at}", timeout=60)["count"]
-            pages = []
-            for i in sorted({count // 3, 2 * count // 3}):
-                data = call("GET", f"{UCHIYOMI}/img/sources/preview?{at}&i={i}", timeout=60, raw="bytes")
-                pages.append({"px": dims(data[:262144]), "kb": len(data) // 1024})
-            out["pages"][number(n)] = {"of": count, "sampled": pages}
-    except (Refused, OSError, KeyError) as e:
-        out["error"] = failed(e)
-    out["seconds"] = round(time.monotonic() - start, 1)
+            try:
+                count, shown = len(mangarr("GET", f"read/chapters/{there[n]}", timeout=90)["pages"]), []
+                for i in sorted({count // 3, 2 * count // 3}):
+                    data = mangarr("GET", f"read/chapters/{there[n]}/pages/{i + 1}", timeout=90, raw="bytes")
+                    shown.append({"px": dims(data[:262144]), "kb": len(data) // 1024})
+                out[number(n)] = {"of": count, "sampled": shown}
+            except (Refused, OSError) as e:
+                out[number(n)] = failed(e)
+    finally:
+        if p.get("created"):
+            attempt(mangarr, "DELETE", f"series/{p['seriesId']}")
     return out
 
 
-@verb("GET", "/manga/compare", "q, [numbers: chapters to sample, comma-separated; default the run's middle and last] → each source's copy side by side: the work (title, author, status), its chapters and who translates which, and two pages of each sampled chapter read straight from the source (pixel size, KB); nothing is added. For a series not in the library yet")
+@verb("GET", "/manga/compare", "q, [numbers: chapters to sample, comma-separated; default the run's middle and last] → `works` (as manga/search), and each site's nearest copy side by side: the work (title, author, status), its chapters and who translates which, and two pages of each sampled chapter read straight from the site (pixel size, KB); nothing is added")
 def manga_compare(a):
-    try:
-        numbers = [float(x) for x in str(a.get("numbers") or "").replace(" ", "").split(",") if x]
-    except ValueError:
-        raise Refused(400, "numbers: chapter numbers, comma-separated") from None
-    hits = manga_search({"q": need(a, "q")[0]})
+    term, known, sample = need(a, "q")[0], sites(), sorted(named_numbers(a["numbers"])) if a.get("numbers") else []
+    near, away = nearest(term)
+    hits = [({**known[name], "url": found[0]["url"]}, found[0]["title"]) for name, found in near.items() if found and name in known]
     if not hits:
-        return []
+        return {"works": works(term), "copies": away}
     with concurrent.futures.ThreadPoolExecutor(len(hits)) as pool:
-        lists = list(pool.map(listing, hits))
-        if not numbers:  # the middle and the last of the run, as most sources list it
-            lasts = sorted(max(c["number"] for c in x) for x in lists if isinstance(x, list) and x)
+        copies = list(pool.map(lambda h: copy_on(*h), hits))
+        if not sample:  # the middle and the last of the run, as most sites list it
+            lasts = sorted(c["last"] for c in copies if c.get("last"))
             last = lasts[len(lasts) // 2] if lasts else 1
-            numbers = sorted({float(max(int(last) // 2, 1)), float(last)})
-        return list(pool.map(lambda h: copy_of(h[0], h[1], numbers), zip(hits, lists)))
+            sample = sorted({float(max(int(last) // 2, 1)), float(last)})
+        pages = list(pool.map(lambda h: attempt(pages_on, *h[0], sample) if h[1].get("chapters") else None, zip(hits, copies)))
+    for (link, _), p in zip(hits, pages):
+        if isinstance(p, dict):  # a spread counts by its halves, as with mangarr
+            WIDTHS[link["sourceName"], link["url"]] = {n: max(w // 2 if w > h else w for w, h in px) for n, c in p.items() if isinstance(c, dict) and (px := [x["px"] for x in c["sampled"] if x["px"]])}
+    return {"works": works(term), "copies": [{**c, **({"pages": p} if p else {})} for c, p in zip(copies, pages)] + away}
 
 
-@verb("POST", "/manga/add", "source, source_id, [chapters: \"none\"], [follow: false], [thread_id: where he asked, for its card] → Uchiyomi adds the series, downloads it, and follows its new chapters; you're woken when that has ended; \"none\" downloads nothing yet (an arc: then manga/fill its numbers)")
+def manga_of(sid):
+    """A series as mangarr has it, its sites best first: none, when it was taken out whole and put back."""
+    s = mangarr("GET", f"series/{q(sid)}")
+    return {**s, "sources": sorted(s.get("sources") or [], key=lambda x: x["effectivePriority"])}
+
+
+def chapters_of(sid):
+    """A series' chapters as mangarr has them, in order: each one's file, the copies the sites have, and its last download."""
+    return sorted(mangarr("GET", f"series/{q(sid)}/chapters"), key=lambda c: c["numberSort"])
+
+
+def said(chapters):
+    """Chapters in words: "1 to 5 and 7.5"."""
+    return listed([{"n": number(c["numberSort"])} for c in chapters])
+
+
+def busy(c):
+    return (c.get("job") or {}).get("status") in ACTIVE
+
+
+def wanted(c):
+    """A chapter mangarr is to have, whether it has it or not: one it follows, that nobody took out."""
+    return c["monitored"] and c["state"] != "cleaned"
+
+
+def search(sid, chapters=(), site=None):
+    """mangarr looks for these chapters (none: all it's to have), among the copies it had given up on too (with `site`, by its link:
+    that one's). What it found is queued when this returns."""
+    theirs = {(r["seriesSourceId"], r["chapterUrl"]) for c in chapters for r in c["releases"] if site in (None, r["seriesSourceId"])}
+    for b in mangarr("GET", f"blocklist?seriesId={q(sid)}") if theirs else ():
+        if (b["seriesSourceId"], b["chapterUrl"]) in theirs:
+            mangarr("DELETE", f"blocklist/{b['id']}")
+    run = mangarr("POST", f"series/{q(sid)}/search", {"chapterIds": [c["id"] for c in chapters]} if chapters else {})
+    for _ in range(120):
+        if run["status"] not in ("queued", "started"):
+            return True
+        time.sleep(1)
+        run = mangarr("GET", f"commands/{run['id']}")
+    raise Refused(504, "mangarr is busy with something else: again in a few minutes")
+
+
+def profile(strip, at):
+    """The profile a series gets, by its name in mangarr: a strip's pages are made narrower. A chapter narrower than the profile
+    wants is taken from the last site that has it, so a series with such chapters on every site gets one without that rule."""
+    kind, there, best = "Webtoon" if strip else "Default", {p["name"]: p for p in mangarr("GET", "profiles")}, {}
+    for x in at:
+        for n, w in WIDTHS.get((x["sourceName"], x["url"]), {}).items():
+            best[n] = max(w, best.get(n, 0))
+    if kind in there and best and min(best.values()) < there[kind]["config"]["lowRes"]["width"]:
+        kind = "Narrow"
+    return {"profileId": there[kind]["id"]} if kind in there else {}
+
+
+def in_order(s, wanted):
+    """A series' sites in this order, each by the site and its id there; those not named come last."""
+    ids = {(x["sourceId"], x["mangaUrl"]): x["id"] for x in s["sources"]}
+    first = [ids[w] for w in wanted if w in ids]
+    mangarr("PUT", f"series/{s['id']}/sources/order", {"linkIds": first + [i for i in ids.values() if i not in first]})
+
+
+@verb("POST", "/manga/add", "anilist (its number, from `works`; \"none\" if AniList hasn't it, and then a title), sources: [[source, source_id], …] (every site that has this work, best first: the first that has a chapter gives it, the others stand in), [chapters: [numbers] for an arc, or \"new\" for what comes out from now on; else all], [follow: false], [thread_id: where he asked, for its card] → mangarr adds the series, downloads it, and follows its new chapters; you're woken when that has ended")
 def manga_add(a):
-    src, sid = need(a, "source", "source_id")
-    body = {"source": src, "sourceId": sid, "autoUpdate": a.get("follow") not in (False, "false")}
-    if a.get("chapters") == "none":  # the row and its listing, no download (Uchiyomi's chapterFrom: none)
-        body["chapterFrom"] = "none"
-    return begun(a, call("POST", f"{UCHIYOMI}/api/sources/add", body, timeout=180))
+    work, at, which = str(need(a, "anilist")[0]), links(a), a.get("chapters")
+    arc = {number(n): None for n in which and which != "new" and named_numbers(which) or ()}
+    body = {"sources": at, "monitor": "none" if which else "all", "monitorNew": "none" if yes(a, "follow") is False or arc else "all", "searchMissing": False}
+    if work == "none":
+        body["title"], strip = need(a, "title")[0], False
+    else:
+        m = next(x["id"] for x in mangarr("GET", "modules") if x["implementation"] == "anilist")
+        body["metadata"] = {"moduleId": m, "provider": "anilist", "id": work}
+        strip = mangarr("GET", f"series/lookup/{m}/{q(work)}").get("format") in ("manhwa", "manhua")
+    s = mangarr("POST", "series", {**body, **profile(strip, at)})
+    in_order(s, [(x["sourceId"], x["url"]) for x in at])
+    if which == "new":
+        return {"series_id": s["id"], "series": s["title"], "next": "nothing to fetch: its new chapters come as they're out"}
+    return begun(a, s, arc or None, sought=False)
 
 
 # A fan wiki's page for chapter 1: "Chapter_1", "Chapter_001" or "Chapter_1_(webtoon)"; komga-wiki reads
@@ -1251,111 +1356,160 @@ def manga_wiki(a):
     return out
 
 
-@verb("GET", "/manga/library", "q → series in Uchiyomi's library (id, name, books)")
+@verb("GET", "/manga/library", "[q] → the series mangarr has: id, name, how many chapters he has of it, whether its new ones are followed")
 def manga_library(a):
-    r = call("POST", f"{UCHIYOMI}/api/series/search?adult=1", {"query": a.get("q") or ""})["content"]
-    return [{"id": s["id"], "name": s.get("name"), "books": s.get("booksCount"), "following": s.get("autoUpdate")} for s in r]
+    return [{"id": s["id"], "name": s["title"], "chapters": s["stats"]["fileCount"], "following": s["monitorNew"] == "all", "status": s["status"]}
+            for s in mangarr("GET", "series") if plain(a.get("q") or "") in "".join(plain(x) for x in [s["title"], s["path"], *(s["metadata"].get("altTitles") or [])])]
 
 
-@verb("GET", "/manga/status", "series_id (from library) → books, its newest chapters, its folder here (for inspect), the runs it lacks, what its sources list that it lacks and why, its downloads")
+def given_up(sid):
+    """The copies of a series' chapters that mangarr won't take, each by its site's link and its own there, with why."""
+    return {(b["seriesSourceId"], b["chapterUrl"]): b["reason"].removesuffix("; trying another source") for b in mangarr("GET", f"blocklist?seriesId={q(sid)}")}
+
+
+def why_not(c, site=None, ruled=()):
+    """Why a chapter that's asked for isn't here (from that `site`; `ruled`: `given_up`)."""
+    if c.get("file"):  # not the copy that was asked for
+        why = next((f"; {site}'s: {ruled[r['seriesSourceId'], r['chapterUrl']]}" for r in c["releases"] if r["sourceName"] == site and (r["seriesSourceId"], r["chapterUrl"]) in ruled), "")
+        return (f"the copy there is {c['file']['sourceName']}'s" if c["file"]["sourceName"] else "his old copy is still there") + why
+    job = c.get("job") or {}
+    if busy(c):
+        return "on its way" + (f", after this: {job['error']}" if job.get("error") else "")
+    if job.get("status") == "failed":
+        return job.get("error") or "its download failed"
+    return "no site has a copy that will do" if all(r["blocklisted"] or r["removed"] for r in c["releases"]) else "not fetched yet"
+
+
+@verb("GET", "/manga/status", "series_id (from library), [numbers: comma-separated] → which chapters he has, which it lacks and why, which nobody asked for, its sites in order, its folder here (for look and inspect); with numbers, each of those: which site his copy is from, its translator and its pages' width, and every site's copy")
 def manga_status(a):
     sid = need(a, "series_id")[0]
-    s = call("GET", f"{UCHIYOMI}/api/series/{q(sid)}")
-    listing = call("GET", f"{UCHIYOMI}/api/series/{q(sid)}/listing")
-    jobs = call("GET", f"{UCHIYOMI}/api/sources/jobs")["content"]
-    # Uchiyomi's downloads (its /library-dl) are Unraid's Books/Manga/uchiyomi, here /manga/uchiyomi.
-    folder = f"/manga/uchiyomi/{s['folder']}" if s.get("folder") else None
-    held = sorted({b["number"] for b in series_books(sid) if b["number"] is not None})
-    return {"name": s.get("name"), "books": s.get("booksCount"), "newest": held[-5:], "following": s.get("autoUpdate"),
-            "folder": folder, "files": sorted(os.listdir(folder))[:3] if folder and os.path.isdir(folder) else None,
-            "gaps": call("GET", f"{UCHIYOMI}/api/series/{q(sid)}/gaps")["gaps"], "checked": listing.get("checkedAt"),
-            "lacks": [{k: x.get(k) for k in ("number", "why", "sourceName", "scanlator", "attempts")} for x in listing["content"]],
-            "jobs": [{k: j.get(k) for k in ("title", "done", "total", "status", "origin", "reason")} for j in jobs if j.get("seriesId") == sid]}
+    s, chapters, lacks = manga_of(sid), chapters_of(sid), {}
+    for c in chapters:
+        if not c.get("file") and (wanted(c) or busy(c)):
+            lacks.setdefault(why_not(c), []).append(c)
+    out = {"name": s["title"], "following": s["monitorNew"] == "all", "folder": f"{MANGA}/{s['path']}", "has": said([c for c in chapters if c.get("file")]),
+           "lacks": [{"chapters": said(cs), "why": why} for why, cs in lacks.items()], "nobody asked for": said([c for c in chapters if not c.get("file") and not wanted(c) and not busy(c)]),
+           "sites": [{"source": x["sourceName"], "source_id": x["mangaUrl"], "title": x["title"], "chapters": x["chapters"], **({"failing": x["lastError"]} if x["consecutiveFailures"] else {})}
+                     for x in s["sources"]]}
+    if not a.get("numbers"):
+        return out
+    ns, why = named_numbers(a["numbers"]), given_up(sid)
+    return {**out, "chapters": {number(c["numberSort"]): {
+        **({"his": {"source": c["file"]["sourceName"] or "from before mangarr", "translator": c["file"]["scanlator"], "pages": c["file"]["pageCount"], "width": c["file"]["avgWidth"]}} if c.get("file") else {"why not": why_not(c)}),
+        "copies": [{"source": r["sourceName"], "translator": r["scanlator"], **({"ruled out": why.get((r["seriesSourceId"], r["chapterUrl"]), True)} if r["blocklisted"] else {})} for r in c["releases"] if not r["removed"]]}
+        for c in chapters if c["numberSort"] in ns}}
 
 
-@verb("GET", "/manga/jobs", "→ Uchiyomi's downloads in progress (folder: for manga/stop), and the failed ones with why")
+@verb("GET", "/manga/jobs", "→ mangarr's downloads in progress, by series, and the failed ones with why")
 def manga_jobs(a):
-    keys = ("title", "folder", "seriesId", "done", "total", "status", "origin", "reason")
-    return [{k: j.get(k) for k in keys} for j in call("GET", f"{UCHIYOMI}/api/sources/jobs")["content"]]
+    out = {}
+    for j in mangarr("GET", "queue?pageSize=500")["items"]:
+        r = out.setdefault(j["seriesId"], {"series": j["seriesTitle"], "series_id": j["seriesId"], "on their way": [], "failed": {}})
+        (r["failed"].setdefault(j["error"], []) if j["status"] == "failed" else r["on their way"]).append({"n": j["chapter"]})
+    return [{**r, "on their way": listed(r["on their way"]), "failed": [{"chapters": listed(ns), "why": why} for why, ns in r["failed"].items()]} for r in out.values()]
 
 
-@verb("POST", "/manga/fill", "series_id, [numbers], [thread_id] → fetch what its followed sources list that it lacks (default: every missing or failed one); you're woken when that has ended")
+@verb("POST", "/manga/fill", "series_id, [numbers; else every chapter it's to have and hasn't], [source: a site's name, for its copy and no other: also in place of one he has, whose old file mangarr keeps for a week], [thread_id: where he asked, for its card] → fetched; you're woken when that has ended")
 def manga_fill(a):
-    sid = need(a, "series_id")[0]
-    nums = a.get("numbers") or [x["number"] for x in call("GET", f"{UCHIYOMI}/api/series/{q(sid)}/listing")["content"]
-                                if x.get("why") in ("missing", "failed")]
-    if not nums:
-        return {"note": "its sources list nothing it lacks: try /manga/fill-other"}
-    return begun(a, call("POST", f"{UCHIYOMI}/api/sources/fetch", {"seriesId": sid, "numbers": nums}, timeout=180))
+    sid, source = need(a, "series_id")[0], a.get("source")
+    s, chapters, ns, out = manga_of(sid), chapters_of(sid), named_numbers(a["numbers"]) if a.get("numbers") else set(), {}
+    picked = [c for c in chapters if (c["numberSort"] in ns if ns else wanted(c) and not c.get("file"))]
+    if none := ns - {c["numberSort"] for c in picked}:
+        out["no site lists"] = listed([{"n": number(n)} for n in sorted(none)])
+    if source:
+        link = next((x["id"] for x in s["sources"] if x["sourceName"] == source), None)
+        if not link:
+            raise Refused(400, f"source: one of its sites ({', '.join(x['sourceName'] for x in s['sources'])}); manga/sources gives it another")
+        if away := [c for c in picked if not any(r["seriesSourceId"] == link and not r["removed"] for r in c["releases"])]:
+            out[f"not on {source}"] = said(away)
+            picked = [c for c in picked if c not in away]
+    elif here := [c for c in picked if c.get("file")]:
+        out["he has"] = f"{said(here)}: name a source for another copy"
+        picked = [c for c in picked if c not in here]
+    if not picked:
+        return {**out, "note": "nothing to fetch"}
+    if source:  # no longer followed, each: else the first site's copy would take its place again
+        mangarr("PUT", "chapters/monitor", {"chapterIds": [c["id"] for c in picked], "monitored": False})
+        in_order(s, [(x["sourceId"], x["mangaUrl"]) for x in s["sources"] if x["id"] == link])
+        try:
+            search(sid, picked, link)
+        finally:
+            in_order(s, [(x["sourceId"], x["mangaUrl"]) for x in s["sources"]])
+    else:
+        search(sid, picked)
+    return begun(a, s, {number(c["numberSort"]): source for c in picked}, **out, fetching=said(picked))
 
 
-@verb("POST", "/manga/fill-other", "series_id → other sources' offers for its missing chapters (plan); then plan, source, source_series_id, numbers, [thread_id] → fetch them; you're woken when that has ended")
-def manga_fill_other(a):
-    if a.get("plan"):
-        plan, src, ssid, nums = need(a, "plan", "source", "source_series_id", "numbers")
-        return begun(a, call("POST", f"{UCHIYOMI}/api/sources/fill", {"planId": plan, "source": src, "sourceSeriesId": ssid, "numbers": nums}, timeout=180))
-    r = call("POST", f"{UCHIYOMI}/api/sources/fill/scan", {"seriesId": need(a, "series_id")[0]}, timeout=180)
-    for _ in range(60):
-        if r.get("done") or r.get("failed") or not r.get("scanId"):
-            break
-        time.sleep(3)
-        r = call("GET", f"{UCHIYOMI}/api/sources/fill/scan/{q(r['scanId'])}")
-    keys = ("source", "name", "sourceSeriesId", "title", "count", "first", "last", "coverage", "fillable", "why")
-    return {**{k: r.get(k) for k in ("done", "failed", "planId", "title", "have", "gaps", "following")},
-            "candidates": [{k: c.get(k) for k in keys} for c in r.get("candidates", []) if c.get("count")]}
+@verb("POST", "/manga/sources", "series_id, sources: [[source, source_id], …], best first → the sites it comes from, these and no others: the first that has a chapter gives it, the others stand in. A chapter that's followed is fetched again where a better one has it")
+def manga_sources(a):
+    sid, at = need(a, "series_id")[0], links(a)
+    had, wanted = {(x["sourceId"], x["mangaUrl"]): x["id"] for x in manga_of(sid)["sources"]}, [(x["sourceId"], x["url"]) for x in at]
+    for x in at:
+        if (x["sourceId"], x["url"]) not in had:
+            mangarr("POST", f"series/{q(sid)}/sources", x)
+    for k, i in had.items():
+        if k not in wanted:
+            mangarr("DELETE", f"series/{q(sid)}/sources/{i}")
+    in_order(manga_of(sid), wanted)
+    mangarr("POST", f"series/{q(sid)}/refresh")
+    return {"sites": [x["sourceName"] for x in at]}
 
 
-@verb("POST", "/manga/stop", "folder (from manga/jobs) → that download stops after the chapter in flight; what landed stays")
+@verb("POST", "/manga/stop", "series_id → its downloads stop, and what hasn't come isn't asked for any more; what landed stays")
 def manga_stop(a):
-    return call("POST", f"{UCHIYOMI}/api/sources/jobs/{q(need(a, 'folder')[0])}/cancel")
+    sid = need(a, "series_id")[0]
+    going = [c for c in chapters_of(sid) if busy(c)]
+    if going:
+        mangarr("PUT", "chapters/monitor", {"chapterIds": [c["id"] for c in going], "monitored": False})
+        mangarr("POST", "queue/bulk", {"action": "remove", "ids": [c["job"]["id"] for c in going]})
+    with LOCK:
+        CHANGES["going"].pop(str(sid), None)
+    return {"stopped": said(going)}
 
 
-@verb("POST", "/manga/follow", "series_id, follow: true|false → whether Uchiyomi keeps fetching the series' new chapters")
+@verb("POST", "/manga/follow", "series_id, follow: true|false → whether mangarr fetches the series' new chapters")
 def manga_follow(a):
-    sid, follow = need(a, "series_id")[0], a.get("follow")
-    if follow not in (True, False, "true", "false"):
+    sid, follow = need(a, "series_id")[0], yes(a, "follow")
+    if follow is None:
         raise Refused(400, "follow: true or false")
-    return call("POST", f"{UCHIYOMI}/api/admin/series/bulk/auto-update", {"seriesIds": [sid], "autoUpdate": follow in (True, "true")})
+    mangarr("PUT", f"series/{q(sid)}", {"monitorNew": "all" if follow else "none"})
+    return {"following": follow}
 
 
-def series_books(sid):
-    """A series' chapters in Uchiyomi: id and number, every page."""
-    books, page = [], 0
-    while True:
-        d = call("GET", f"{UCHIYOMI}/api/series/{q(sid)}/books?size=500&page={page}")
-        books += [{"id": b["id"], "number": b.get("number")} for b in d.get("content", [])]
-        if d.get("last", True):
-            return books
-        page += 1
-
-
-@verb("POST", "/manga/trash", "series_id + numbers: [chapters] | whole: true → a question for Ali, always (/answer): those chapters' files deleted for good (whole: unfollowed, every file deleted, out of the library)")
+@verb("POST", "/manga/trash", f"series_id + numbers: [chapters] | whole: true, [{HIS}] → done, if he asked for it; else a question for him (/answer): those chapters out of the library (whole: the series, and no longer followed). mangarr keeps them for a week (manga/undo)")
 def manga_trash(a):
     sid = need(a, "series_id")[0]
-    s, books = call("GET", f"{UCHIYOMI}/api/series/{q(sid)}"), series_books(sid)
+    s, has = mangarr("GET", f"series/{q(sid)}"), [c for c in chapters_of(sid) if c.get("file")]
     if a.get("whole"):
-        ids = [b["id"] for b in books]
-        steps = [["uchiyomi-unfollow", sid], *([["uchiyomi-chapters", sid, ids]] if ids else []), ["uchiyomi-series", sid]]
-        parts = [{"name": None, "said": f"its {len(ids)} chapters' files deleted, unfollowed, out of the library", "steps": steps, "target": f"delete {sid}"}]
+        parts = [{"name": None, "said": f"the series and its {len(has)} chapters", "steps": [["mangarr-series", s["id"]]], "target": f"delete {sid}"}]
     else:
-        wanted = {float(n) for n in need(a, "numbers")[0]}
-        found = sorted((b for b in books if b["number"] is not None and float(b["number"]) in wanted), key=lambda b: float(b["number"]))
-        if not found:
+        ns = named_numbers(need(a, "numbers")[0])
+        parts = [{"name": number(c["numberSort"]), "said": "out of the library", "steps": [["mangarr-chapters", [c["id"]]]], "target": f"delete {sid} {c['id']}"} for c in has if c["numberSort"] in ns]
+        if not parts:
             raise Refused(404, "none of those chapters is in the series")
-        parts = [{"name": number(float(b["number"])), "said": "its file deleted", "steps": [["uchiyomi-chapters", sid, [b["id"]]]],
-                  "target": f"delete {sid} {b['id']}"} for b in found]
-    return propose(a, s.get("name") or "", "deleted from Uchiyomi for good", parts, final=True)
+    return propose(a, s["title"], "out of the library; mangarr keeps it for a week", parts)
+
+
+@verb("GET", "/manga/trash", "[q: a series] → what mangarr keeps of what was taken out or replaced: id, series, chapter (none: all of it), why, until when")
+def manga_trashed(a):
+    return [{"id": r["id"], "series": r["seriesTitle"], "chapter": r.get("chapter") or None, "why": r["reason"], "until": (r.get("purgeAt") or "")[:10]}
+            for r in mangarr("GET", f"recycle-bin?pageSize=200&q={q(a.get('q') or '')}")["items"]]
+
+
+@verb("POST", "/manga/undo", "ids: [from GET /manga/trash] → back in the library as they were, each in place of what took its place. A series that was taken out whole has no sites then: manga/sources")
+def manga_undo(a):
+    r = mangarr("POST", "recycle-bin/restore", {"ids": need(a, "ids")[0]}, timeout=600)
+    return {"back": len([x for x in r if not x.get("error")]), **({"not": wrong} if (wrong := [x for x in r if x.get("error")]) else {}), "rescan": look_again()}
 
 
 # --- what Ali has, and reads ---------------------------------------------------------------------
 
-@verb("GET", "/library/find", "q → that series in Komga (id, books, how many Ali has read) and in Uchiyomi (id, books): the ids make his links")
+@verb("GET", "/library/find", "q → that series in Komga (id, books, how many Ali has read), whose id makes his link, and in mangarr (id, for manga/…)")
 def library_find(a):
     term = need(a, "q")[0]
     komga = call("GET", f"{KOMGA}/api/v1/series?search={q(term)}&size=10")["content"]
-    uchiyomi = call("POST", f"{UCHIYOMI}/api/series/search?adult=1", {"query": term, "size": 10})["content"]
     return {"komga": [{"id": s["id"], "name": s["name"], "books": s["booksCount"], "read": s["booksReadCount"]} for s in komga],
-            "uchiyomi": [{"id": s["id"], "name": s["name"], "books": s.get("booksCount")} for s in uchiyomi]}
+            "mangarr": manga_library({"q": term})}
 
 
 @verb("GET", "/library/shelf", "[library: Comics | Manga] → everything on the NAS, from Komga: each series, its books, how many Ali read, its status, publisher and genres; a manga's Komga id and whether its fan wiki and its Wikipedia list of chapters are linked")
@@ -1462,39 +1616,9 @@ def library_whole(a):
 
 # --- both -----------------------------------------------------------------------------------------
 
-@verb("POST", "/rescan", "[deep=1] → Komga and Uchiyomi scan their libraries, and Uchiyomi stops following series no source can update (CLU's); deep: Uchiyomi's Rescan everything too (after a trash or swap)")
+@verb("POST", "/rescan", "→ Komga reads its folders now, which it does by itself every hour")
 def rescan(a):
-    out = {"komga": [call("POST", f"{KOMGA}/api/v1/libraries/{lib['id']}/scan") or lib["name"] for lib in call("GET", f"{KOMGA}/api/v1/libraries")],
-           "uchiyomi": call("POST", f"{UCHIYOMI}/api/refresh", timeout=180), "unfollowed": unfollow_sourceless()}
-    if a.get("deep"):  # its preview, then the plan applied: rows of files gone marked, moved files paired
-        start = time.time() * 1000
-        call("POST", f"{UCHIYOMI}/api/admin/tasks/rescan/run")
-        for _ in range(100):
-            time.sleep(3)
-            s = call("GET", f"{UCHIYOMI}/api/admin/tasks/rescan/status")
-            plan = s.get("plan") or {}
-            if not s.get("running") and (plan.get("at") or 0) >= start:
-                break
-        out["deep"] = call("POST", f"{UCHIYOMI}/api/admin/tasks/rescan/apply", {"plan": plan["id"]}) if plan.get("id") else s.get("error") or "no plan"
-    return out
-
-
-def unfollow_sourceless():
-    """Uchiyomi follows every series it finds in its folders, CLU's comics too, which no source of its
-    own can update: its updater tries them every night and Health lists them as series that can no
-    longer update. CLU updates them, so Uchiyomi stops following them. Answers their names."""
-    found, page = [], 0
-    while True:
-        d = call("POST", f"{UCHIYOMI}/api/series/search?adult=1",
-                 {"condition": {"allOf": [{"hasMainSource": {"operator": "isFalse"}}]}, "size": 100, "page": page})
-        found += [s for s in d.get("content", []) if s.get("autoUpdate")]
-        if d.get("last", True):
-            break
-        page += 1
-    for i in range(0, len(found), 500):
-        call("POST", f"{UCHIYOMI}/api/admin/series/bulk/auto-update",
-             {"seriesIds": [s["id"] for s in found[i:i + 500]], "autoUpdate": False})
-    return [s.get("name") for s in found]
+    return {"komga": [call("POST", f"{KOMGA}/api/v1/libraries/{lib['id']}/scan") or lib["name"] for lib in call("GET", f"{KOMGA}/api/v1/libraries")]}
 
 
 # --- the job: comics fetched, checked and put in their place while the agent talks ------------------
@@ -1924,7 +2048,7 @@ def finish(j):
                 attempt(comics_cover, {"series_id": sid})
         attempt(let_go)
         if any(it["state"] == "in" for it in j["items"]):  # a swap has had it done
-            look_again(deep=False)
+            look_again()
         j.update(state="shelving", since=time.time())
     came = [it for it in j["items"] if it["state"] in ("in", "swapped")]
     if came and time.time() - j["since"] < 300:  # Komga is still reading: five minutes at most
@@ -2133,17 +2257,17 @@ def comics_jobs(a):
 
 CHANGES_AT, BELL = "/state/changes.json", "/wake/cronjob.toml"  # BELL: the schedule OpenAB reads each minute (../config.toml)
 SOFT = 1600  # a comic whose pages are narrower is worth a sharper copy
-OWN = ("add", "fetch", "fill")  # what Uchiyomi calls a download it was asked for; the others are its own doing
+MANGA = "/manga/mangarr"  # mangarr's library, as it's mounted here
 WAKES = 8  # times a day the agent is woken, at most: a fault of ours or a loop of its own can't use up Ali's plan
 VAIN = 5  # rings, over eleven hours, that nobody came for: the agent can't be woken
 FAILED = re.compile("⚠\ufe0f?+(?! _Session expired)")  # how OpenAB begins its post for a turn that failed; that one is an answer
 # By kind of news: since when each thing is so (`seen`), what the agent has yet to see to (`due`), what of that it has been given
 # (`given`), what it has seen to, when and how often (`heard`), when the kind is next looked for (`at`), and what couldn't be,
 # since when and why (`blind`). Besides: every file of the library, with its size; the posts made here, which answer nobody; the
-# manga downloads the agent has going, and the thread each was asked for in; what he's told by day: chapters that came, and
+# manga chapters the agent has asked for, by series, and the thread Ali asked in; what he's told by day: chapters that came, and
 # `lines`; when a missing issue was last sought; the posts a comic with small pages has been offered; when the agent last came
 # for its news, how often it was rung since, when it may be again, and when it was in the last day.
-CHANGES = {"seen": {}, "due": {}, "given": {}, "heard": {}, "at": {}, "blind": {}, "files": {}, "posts": [], "going": {}, "asked": {}, "cards": {}, "lines": [],
+CHANGES = {"seen": {}, "due": {}, "given": {}, "heard": {}, "at": {}, "blind": {}, "files": {}, "posts": [], "going": {}, "cards": {}, "lines": [],
            "sought": {}, "offered": {}, "came": 0, "rings": 0, "next": 0, "rung": []}
 NEWS = {}
 
@@ -2254,7 +2378,7 @@ def there(root):
 def nth(path):
     """The issue or the chapter a file of the library is, by its name."""
     name = os.path.basename(path)[:-4]
-    n = num(name.rsplit("#", 1)[1] if "#" in name else (re.findall(r"\d+(?:\.\d+)?", name) or [name])[-1])
+    n = num(name.rsplit("#", 1)[1] if "#" in name and not path.startswith("/manga/") else (re.findall(r"\d+(?:\.\d+)?", name) or [name])[-1])
     return number(n) if isinstance(n, float) else name
 
 
@@ -2280,7 +2404,7 @@ def newcomers():
 @news("comics", HOUR)
 def arrivals():
     """The comics that came since the last look, for the agent to see that each is what it should be, once its job has ended and
-    he has had the card. One that CLU brought by itself is tested as a job's is, by a job of its own; the chapters Uchiyomi
+    he has had the card. One that CLU brought by itself is tested as a job's is, by a job of its own; the chapters mangarr
     brought get their card too (`tell`)."""
     comics, chapters, known = newcomers()
     out, items, busy = {}, [], {it["sid"] for j in running() for it in j["items"]}
@@ -2300,67 +2424,108 @@ def arrivals():
             out[p] = {"series": os.path.basename(folder), "folder": folder, "issue": nth(p), "told": p in brought}
     if items:
         start(items)
-    jobs = {f"/manga/uchiyomi/{j['folder']}": j for j in manga_downloads()} if chapters else {}
+    asked = {g["folder"] for g in CHANGES["going"].values()}
     for p in chapters:
         folder = os.path.dirname(p)
-        j = jobs.get(folder) or {}
-        if j.get("status") == "downloading":  # more of it is on the way: all of it is news once that's in
+        if folder in asked:  # the agent's, whose news it is once all of it is in (`downloads`)
             del known[p]
-        elif j.get("origin") in OWN:  # somebody asked for it, which has its own news (`downloads`)
-            continue
         elif unsound(p):
             CHANGES["at"]["broken"] = 0
         elif p not in (c := CHANGES["cards"].setdefault(folder, {"paths": [], "since": time.time()}))["paths"]:
             c["paths"].append(p)
     if known.keys() & chapters:
-        look_again(deep=False)
+        look_again()
     CHANGES["files"] = known
     return out
 
 
-def manga_downloads():
-    return call("GET", f"{UCHIYOMI}/api/sources/jobs")["content"]
-
-
-def download_facts(j):
-    return {"series": j["title"], "series_id": j.get("seriesId"), "folder": f"/manga/uchiyomi/{j['folder']}", **({"got": f"{j['done']} of {j['total']}"} if j.get("total") else {}),
-            **({"failed": j.get("reason") or "some of it"} if j["status"] == "error" else {})}
-
-
 @news("downloads", HOUR, now=True)
 def downloads():
-    """The manga downloads the agent asked for, once each has ended; looked at every minute while one goes on. One that failed
+    """The manga chapters the agent asked for, once mangarr is done with a series'; looked at every minute till then. What failed
     isn't urgent (`ring`): trying it again would fail again."""
-    jobs, was, out = manga_downloads(), CHANGES["going"], {}
-    own = [j for j in jobs if j.get("origin") in OWN and j.get("total") and not j.get("cancelled")]
-    CHANGES["going"] = {j["folder"]: {k: j.get(k) for k in ("folder", "title", "seriesId", "startedAt")} for j in own if j["status"] == "downloading"}
+    out = {}
+    for sid, g in list(CHANGES["going"].items()):
+        ended = attempt(brought, sid, g)
+        if ended is None:
+            continue
+        with LOCK:
+            if CHANGES["going"].get(sid) is not g:  # more of it was asked for just now
+                continue
+            del CHANGES["going"][sid]
+        if ended:
+            out[f"{sid} {g['since']:.0f}"] = ended
     if CHANGES["going"]:
         CHANGES["at"]["downloads"] = time.time() + 60
-    lost = [{**j, "status": "error", "reason": "Uchiyomi restarted, and has forgotten it"} for f, j in was.items() if f not in {j["folder"] for j in jobs}]
-    for j in [j for j in own if j["status"] != "downloading"] + lost:
-        broken, at = attempt(unwhole, f"/manga/uchiyomi/{j['folder']}"), CHANGES["asked"].get(j["folder"])
-        out[f"{j['folder']} {j.get('startedAt')}"] = {**download_facts(j), **({"not whole": {os.path.basename(p): ails(w) for p, w in broken[0].items()}} if broken and broken[0] else {}), **({"asked in": at} if at else {})}
-    if out.keys() - (CHANGES["due"].get("downloads") or {}).keys() - (CHANGES["heard"].get("downloads") or {}).keys():
-        look_again(deep=False)  # for the card's link, and its wiki
+    if out:
+        look_again()  # for the card's link, and its wiki
     return out
 
 
-def begun(a, r):
-    """A manga download the agent has set going, and the thread Ali asked in, if he did: `downloads` looks after it."""
-    folder = r.get("folder")
+def brought(sid, g):
+    """What came of the chapters asked for of a series; None while mangarr is at them, and {} when the series has gone."""
+    try:
+        chapters = chapters_of(sid)
+    except Refused as e:
+        if e.status != 404:
+            raise
+        return {}
+    ns = g["numbers"] or {}
+    mine = [c for c in chapters if (number(c["numberSort"]) in ns if ns else wanted(c))]
+    if not g["sought"]:  # just added: mangarr reads its sites' lists first
+        if not mangarr("GET", f"series/{q(sid)}")["addOptions"].get("pending"):
+            g["sought"] = search(sid, mine if ns else ()) if mine else True
+        return None
+    left = [c for c in mine if busy(c)]
+    if len(left) != g.get("left"):
+        g.update(left=len(left), moved=time.time())
+    if left and time.time() - g["moved"] < 3 * HOUR:  # by then its site is down, which mangarr waits for without an end
+        return None
+    came = [c for c in mine if c.get("file") and ns.get(number(c["numberSort"])) in (None, c["file"]["sourceName"])]
+    wrong = [c for c in mine if c not in came]
+    if wrong and not left and not g.get("ended"):  # mangarr can call a download done a moment before its file is there
+        g["ended"] = True
+        return None
+    paths = {f"{g['folder']}/{c['file']['relativePath']}" for c in came}
+    lost = {"no site lists it": [{"n": n} for n in ns if n not in {number(c["numberSort"]) for c in mine}] if ns or mine else [{"n": "all of it"}]}
+    ruled = given_up(sid) if any(c.get("file") for c in wrong) else {}
+    for c in wrong:
+        lost.setdefault(why_not(c, ns.get(number(c["numberSort"])), ruled), []).append({"n": number(c["numberSort"])})
+    broken = {p: w for p in sorted(paths, key=eyes.natural) if os.path.exists(p) and (w := attempt(unsound, p, False))}
+    CHANGES["files"].update({p: os.path.getsize(p) for p in paths if os.path.exists(p)})  # whose card is the agent's
+    return {"series": g["series"], "series_id": sid, "folder": g["folder"], "got": f"{len(came)} of {len(ns or mine)}", **({"chapters that came": said(came)} if came else {}),
+            **({"failed": why} if (why := [{"chapters": listed(its), "why": w} for w, its in lost.items() if its]) else {}),
+            **({"not whole": {os.path.basename(p): ails(w) for p, w in broken.items()}} if broken else {}), **({"asked in": g["asked in"]} if g["asked in"] else {})}
+
+
+def begun(a, s, numbers, sought=True, **more):
+    """The chapters the agent has asked for of a series, each with the one site it's to come from, if any (`numbers`; None: all the
+    series is to have), and the thread Ali asked in, if he did: `downloads` looks after them, and has them searched for first when
+    they aren't yet (`sought`)."""
+    sid = str(s["id"])
     with LOCK:
+        was = CHANGES["going"].get(sid)
+        told = [d.get("asked in") for d in (CHANGES["due"].get("downloads") or {}).values() if d["series_id"] == sid]  # else it's more of what the agent is at
+        CHANGES["going"][sid] = {"series": s["title"], "folder": f"{MANGA}/{s['path']}", "since": time.time(), "sought": sought and (not was or was["sought"]),
+                                 "numbers": None if numbers is None or was and was["numbers"] is None else {**(was["numbers"] if was else {}), **numbers},
+                                 "asked in": str(a["thread_id"]) if a.get("thread_id") else was["asked in"] if was else next(filter(None, told), None)}
         CHANGES["at"]["downloads"] = 0
-        if a.get("thread_id"):
-            CHANGES["asked"][folder] = str(a["thread_id"])
-        elif not any(k.startswith(f"{folder} ") for k in CHANGES["due"].get("downloads") or {}):  # else it's more of what the agent is at
-            CHANGES["asked"].pop(folder, None)
-    return {**r, "next": "you're woken when it has ended: its card waits till then"} if r.get("started") else r
+    return {"series_id": s["id"], "series": s["title"], **more, "next": "you're woken when it has ended: its card waits till then"}
 
 
 @news("failed", HOUR, ripe=DAY, again=(3 * DAY, WEEK))
-def failed_downloads():
-    """Uchiyomi's own downloads that failed, and that its next tries haven't mended in a day."""
-    return {j["folder"]: download_facts(j) for j in manga_downloads() if j["status"] == "error" and j.get("origin") not in OWN}
+def failed_chapters():
+    """The chapters mangarr is to have and can't get. It gives one up once each of its sites has failed it, so after six hours it's
+    to try them all again; what hasn't come in a day is the agent's to find."""
+    lacks, out, long_ago = {}, {}, time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(time.time() - 6 * HOUR))
+    for c in mangarr("GET", "wanted/missing?pageSize=500")["items"]:
+        if str(c["seriesId"]) not in CHANGES["going"]:
+            lacks.setdefault(c["seriesId"], {})[c["id"]] = c["seriesTitle"]
+    for sid, its in lacks.items():
+        there = [c for c in chapters_of(sid) if c["id"] in its]
+        if again := [c for c in there if (c.get("job") or {}).get("status") == "failed" and c["job"]["updatedAt"] < long_ago]:
+            attempt(search, sid, again)
+        out.update({f"{sid} {c['number']}": {"series": its[c["id"]], "series_id": sid, "chapter": c["number"], "why": why_not(c)} for c in there})
+    return out
 
 
 @news("broken", DAY, again=(WEEK,))
@@ -2530,7 +2695,7 @@ def alike(news):
 
 
 def tell():
-    """What came or was put right by itself, in one post, by day: `lines`, and the chapters Uchiyomi brought, once Komga has read
+    """What came or was put right by itself, in one post, by day: `lines`, and the chapters mangarr brought, once Komga has read
     them."""
     lines, posters = list(CHANGES["lines"]), []
     if not lines and not CHANGES["cards"] or asleep():
@@ -2564,7 +2729,7 @@ def help_(a):
 
 def from_agent(ip):
     """The agent's container, by its name on `backend`; or this container (its health check). It also
-    listens on clu_backend and edge, whose other containers get nothing."""
+    listens on clu_backend, door-mangarr and edge, whose other containers get nothing."""
     try:
         return ip == "127.0.0.1" or ip in {x[4][0] for x in socket.getaddrinfo("comics-agent", None)}
     except OSError:

@@ -1,7 +1,7 @@
 # CLU, Comic Library Utilities (clu.aliammar.net): Western comics. It follows Ali's series (Metron),
 # finds their missing issues on Usenet (NZBGeek, downloaded by its SABnzbd from Easynews) and then on
 # GetComics (its own index and scorer), and files them into its library, Books/Comics/clu on Unraid,
-# where Komga and Uchiyomi read them. No logins of their own: the apps' Authelia guards both (admins).
+# where Komga reads them. No logins of their own: the apps' Authelia guards both (admins).
 # Inside and over Tailscale only. Not on `edge`: caddy-apps is the only container that reaches their
 # pages.
 services:

@@ -33,17 +33,16 @@ in
     subnet = "10.10.100.0/24";
     gateway = "10.10.100.1";
   };
-  # calibre, CLU, mangarr, Suwayomi (Uchiyomi's engine) and Zilean have no login of their own:
-  # caddy-apps reaches each on a network only the two share. Komga and Uchiyomi have one, but read
-  # Ali's files, so nothing else on `edge` reaches them either. (SABnzbd has no login either:
-  # caddy-apps reaches it on the macvlan, where OPNsense names it for usenet.)
+  # calibre, CLU, mangarr, Suwayomi and Zilean have no login of their own: caddy-apps reaches each on
+  # a network only the two share (and, on mangarr's, the comics agent's comics-tools: ADR-0026). Komga
+  # has one, but reads Ali's files, so nothing else on `edge` reaches it either. (SABnzbd has no login
+  # either: caddy-apps reaches it on the macvlan, where OPNsense names it for usenet.)
   skynet.docker.doorNetworks = [
     "door-calibre"
     "door-clu"
     "door-komga"
     "door-mangarr"
     "door-suwayomi"
-    "door-uchiyomi"
     "door-zilean"
   ];
   skynet.docker.docoTarget = "dmz";
@@ -127,9 +126,8 @@ in
   };
 
   systemd.tmpfiles.rules = [
-    # Uchiyomi's extension engine runs as its image's user 1000 and doesn't take its folder over
-    # (stacks/README.md → Data).
-    "d /opt/appdata/uchiyomi/engine 0750 1000 1000 -"
+    # Suwayomi runs as its image's user 1000 and doesn't take its folder over (stacks/README.md → Data).
+    "d /opt/appdata/suwayomi/engine 0750 1000 1000 -"
     # The comics agent's home (Codex's login and sessions), the same: its image runs as user 1000.
     "d /opt/appdata/comics-agent/home 0750 1000 1000 -"
     # comics-tools beside it (99:100): what waits for Ali's answer, and his rulings, out of the agent's

@@ -1,7 +1,8 @@
 # Retire a stack or a machine: one PR
 
-**Untested:** this is written from how doco-cd and the hosts are configured, and nothing has been
-retired this way yet. The PR that first uses it fixes what turns out different.
+**Untested** for a machine: that half is written from how the hosts are configured, and the PR that first
+uses it fixes what turns out different. Stacks have gone this way: Paperless (2026-12-03), Uchiyomi
+(2026-12-28).
 
 **Agent** steps run on ops as `skynet`; **Ali** steps are his. Destroying a guest or its data is
 always Ali's (`AGENTS.md`, rule 5).
@@ -23,7 +24,10 @@ always Ali's (`AGENTS.md`, rule 5).
        (`hosts/<host>/default.nix`);
      - its cache paths in `stacks/<target>/backup/excludes.txt`;
      - rules, alerts or Renovate entries that name it;
-     - `docs/lab.md` and `docs/credentials.md`, where they name it.
+     - `docs/lab.md` and `docs/credentials.md`, where they name it;
+     - the agent's own account in it: its file in `hosts/ops/`, and what `modules/agent.nix` renders of it;
+     - another stack's use of it: a network, an alias in the door, a key in that stack's sops file (taking
+       it out is Ali's: `nix shell nixpkgs#sops -c sops unset <file> '["<KEY>"]'`).
 2. **After the merge** (agent): the host's doco-cd MCP no longer lists it (`list_projects`), and
    `ssh skynet@<host ip> sudo docker ps -a --filter label=com.docker.compose.project=<name>` lists
    nothing. Its door network stays, since the host's config only ever creates them:

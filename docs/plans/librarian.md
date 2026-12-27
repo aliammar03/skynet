@@ -151,12 +151,12 @@ A change of mind:
 ### How it takes an answer
 
 The model reads what he meant, and `comics-tools` trusts it only so far: the words must be Ali's, in
-`#comics`, after the question, and only what the question named is done. What can't be undone (a manga's
-files) also needs its name in his words, a reply to that question, or to be the last thing asked and the
-only one he answers: "do them all" doesn't cover it. So a web page that fools the model still can't make
-it do more than Ali was asked about. A name that fits several questions ("yes to batman") means all of
-them that can be undone. Unclear: it asks once more, by title. It says what it did, so a yes it misread
-is one "undo" away. A ✅ still counts.
+`#comics`, after the question, and only what the question named is done. What can't be undone (more
+comics at once than CLU's trash holds) also needs its name in his words, a reply to that question, or to
+be the last thing asked and the only one he answers: "do them all" doesn't cover it. So a web page that
+fools the model still can't make it do more than Ali was asked about. A name that fits several questions
+("yes to batman") means all of them that can be undone. Unclear: it asks once more, by title. It says what
+it did, so a yes it misread is one "undo" away. A ✅ still counts.
 
 Tried in the arena on the desk's own model (`comics-words`, 2026-12-27): of 60 answers in Ali's manner it
 read 57 right, asked back on 3, and did nothing he hadn't said. It judged three issues from one picture
@@ -197,25 +197,17 @@ What it looks at goes to OpenAI, as the chat does, so it never looks inside a ti
    for an issue that has been on sale for two days. First a test that a webhook's @mention opens a fresh
    session (OpenAB's `trusted_bot_ids`).
    The arena's comics rounds become cases, which also shows whether a smaller model is enough.
-6. **Manga: #209's verdict.** [mangarr](https://github.com/Asion001/mangarr) runs beside Uchiyomi for
-   two weeks (`stacks/dmz/mangarr`; Ali asked for the trial on 2026-12-26), in a folder of its own, on
-   only the sites Ali already allows. It reads them itself, with no engine, replaces a chapter in place
-   when a copy it ranks higher comes, and can tell Komga to scan. On its first day it fetched all 78
-   of One Piece's latest chapters whole and in order, 55 of them sharper than ours and 3 softer, in
-   60 MB.
-   It is also three months old with one author, so it has to win: every new chapter whole and within a
-   day of its first post, pages at least as good as Uchiyomi's, under 300 MB. Then Uchiyomi
-   and `scan-uchiyomi` go, its files move to mangarr's library in Komga's Manga folder, and mangarr
-   joins the library's writers in `skynet-merge`. Suwayomi, Uchiyomi's engine until then, stays for its
-   web page with its solver, in a stack of its own: about 1.4 GB that nothing else then needs, so the
-   verdict names it. Otherwise mangarr goes, and Uchiyomi moves to 0.114.
+6. **Manga: mangarr in Uchiyomi's place:** done, and before step 5: Ali decided it on 2026-12-27, two days
+   into a trial meant for two weeks (ADR-0026). Uchiyomi and its scan job are gone, its chapters are in
+   mangarr's library, and the agent's manga tools are mangarr's. Suwayomi keeps its web page, in a stack of
+   its own with its solver: 1.4 GB for that page alone.
 7. **Arcs.** Metron's and ComicVine's story arcs as CLU reading lists with *Track Wanted* on, so the
    nightly search fills them, and the same list in Komga as a read list, in order, for KMReader.
 8. **Close:** the READMEs, and this plan deleted.
 
 ## What it saves
 
-| | Now | After 1 to 5 | If mangarr wins |
+| | Then | After 1 to 5 | With 6 |
 |---|---|---|---|
 | Scheduled model turns a week | 36 | 1, and the cases | the same |
 | Posts with nothing new, a week | about 31 | 0 | 0 |
@@ -256,7 +248,8 @@ On 2026-12-26 (#257):
 1. Proven swaps need no ✅.
 2. The patrol posts and the morning report end; the cards and the Sunday digest replace them.
 3. JDownloader goes.
-4. Uchiyomi keeps adding a backup extension by itself when a series is stuck, as it does today.
+4. ~~Uchiyomi adds a backup extension by itself when a series is stuck.~~ Gone with it (step 6): in mangarr a
+   series has several sites from the start, and which sites it reads is Ali's.
 
 New, 2026-12-27:
 

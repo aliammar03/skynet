@@ -260,10 +260,8 @@ in
     templates."doco-admin.headers.json" = docoHeaders "admin";
     templates."doco-dmz.headers.json" = docoHeaders "dmz";
 
-    # The agent's admin accounts in Komga and Uchiyomi (ADR-0016), each password in its own file
-    # (agent-generated).
+    # The agent's admin account in Komga (ADR-0026), its password in its own file (agent-generated).
     secrets.komga_password.sopsFile = ../hosts/ops/komga.sops.yaml;
-    secrets.uchiyomi_password.sopsFile = ../hosts/ops/uchiyomi.sops.yaml;
     templates."komga.netrc" = {
       owner = "skynet";
       content = ''
@@ -277,14 +275,6 @@ in
         X-Komga-Email: skynet@aliammar.net
         X-Komga-Password: ${config.sops.placeholder.komga_password}
       '';
-    };
-    # Uchiyomi's first-run setup (POST /api/setup) and its sign-in (POST /auth/login) take this body.
-    templates."uchiyomi-login.json" = {
-      owner = "skynet";
-      content = builtins.toJSON {
-        username = "skynet";
-        password = config.sops.placeholder.uchiyomi_password;
-      };
     };
     # The smoke checks' account in both Authelias (agent-generated; its digest is in both users
     # files, and an access rule denies it everything): the body of POST /api/firstfactor.
