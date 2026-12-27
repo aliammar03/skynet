@@ -45,6 +45,7 @@ outside the lab: `runbooks/survival-kit.md`.
 | the comics bot (Discord; its own, not Skynet's) | bot token, `stacks/dmz/comics-agent/secret.sops.env` (Ali) | `#comics`, Ali alone; `comics-tools` reads Ali's ✅ with it |
 | `comics-tools`' Komga API key and Uchiyomi API token | made by Ali under his accounts, `stacks/dmz/comics-agent/tools.sops.env` | Komga's scans; Uchiyomi read + write + admin |
 | the comics agent's Codex login | Ali's ChatGPT subscription (device code), in `/opt/appdata/comics-agent/home` | its model (ADR-0017) |
+| Antigravity CLI on ops (`agy`) | Ali's Google sign-in, in a file in the home of the user who ran it | its models, on Ali's Google plan; Google's consent also asks for Google Cloud access |
 | the arena's lanes | Claude Code's token (`CLAUDE_CODE_OAUTH_TOKEN`, `stacks/dmz/arena/secret.sops.env`, Ali) and Codex's login (device code, `/opt/appdata/arena/codex`) | Ali's Claude and ChatGPT plans, headless (ADR-0018) |
 
 ## Planned

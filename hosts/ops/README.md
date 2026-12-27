@@ -17,6 +17,10 @@ Claude app. VMID 9091 · 10.10.90.91 · VLAN 90 · server-proxmox-core · 4 vCPU
   a link (Ctrl+Shift+click if tmux takes it). tmux passes the clipboard (OSC 52) and links (OSC 8) to
   the terminal, so this works over SSH in Windows Terminal; sessions set `FORCE_HYPERLINK=1` so Claude
   Code prints real links.
+- **Antigravity CLI:** `agy`, Google's terminal agent, for Ali by hand: no service or session runs it.
+  The first run prints a Google sign-in link and takes the code it answers. The login stays in a
+  file in the home of the user who ran it (ops has no keyring). It updates with the
+  `nixpkgs-unstable` lock.
 - **Secrets:** `hosts/ops/secret.sops.yaml` → `discord_bot_token`, `github_token` (aliammar-skynet
   PAT). `GH_TOKEN` reaches the sessions via their environment. The Discord token is written by
   `skynet-discord-token` to `~/.claude/channels/discord/.env`, the file the plugin reads, because

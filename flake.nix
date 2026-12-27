@@ -3,8 +3,8 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
-    # Fast-moving tooling only (claude-code, mcp-nixos, PBS's install assistant); hosts stay on the
-    # release.
+    # Fast-moving tooling only (claude-code, antigravity-cli, mcp-nixos, PBS's install assistant);
+    # hosts stay on the release.
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     disko = {
       url = "github:nix-community/disko";

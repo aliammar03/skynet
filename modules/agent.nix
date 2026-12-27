@@ -152,6 +152,12 @@ in
       exec sudo -iu skynet tmux -L claude new-session -A -s "$name" ${claudeSession} "$name"
     '')
     claude-code
+    # Google's Antigravity CLI, for Ali by hand. The Nix store is read-only, so its self-updater is
+    # off: a new version comes with the nixpkgs-unstable lock.
+    (writeShellScriptBin "agy" ''
+      export AGY_CLI_DISABLE_AUTO_UPDATE=true
+      exec ${lib.getExe unstable.antigravity-cli} "$@"
+    '')
     unstable.mcp-nixos
     bun
     nodejs
