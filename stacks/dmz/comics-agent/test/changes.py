@@ -19,7 +19,7 @@ from world import (ALI, BACK, BATMAN, BOT, CHANNEL, CT, DESK, LINK, NEW, SAGA, T
 
 BELL = "/wake/cronjob.toml"
 NOTHING = {"nothing": "all is as it was"}
-VAGABOND = "/manga/uchiyomi/WC (EN)/Vagabond"
+VAGABOND = "/manga/mangarr/Vagabond"
 
 
 def bell():
@@ -62,7 +62,8 @@ w.has(SAGA, 1, 2)
 w.manga("Vagabond", 1, 2)
 w.manga("Vagabond", 3, gone=(2,))
 w.links["Vagabond"], w.finished["Saga (2012)"] = (), 2
-w.downloads("Vagabond", 3, status="error", done=1)
+w.lists("Vagabond", 4)
+w.loses("Vagabond", 4)
 comic(f"{NEW}/a stray 1.cbz", "x")
 w.shelf = w.files()
 clock.on += 1200
@@ -210,75 +211,130 @@ check("one that hangs is the agent's: it isn't started over and over", [list(r) 
 # --- manga ------------------------------------------------------------------------------------------------------------------
 w, ct = fresh()
 w.manga("Vagabond", 1)
+w.lists("Vagabond", 2, 3, 4, 5, 6, watched=False)
 w.shelf = w.files()
-hours(1)
-ct.manga_fill({"series_id": "u-Vagabond", "numbers": [2, 3], "thread_id": THREAD})
-till(2.4, 120)
+till(2)
+r = ct.manga_fill({"series_id": 1, "numbers": [2, "3", 9], "thread_id": THREAD})
+check("chapters it asks for are fetched from the best site, and it's told which no site has", (r["fetching"], r["no site lists"]) == ("2 and 3", "9") and w.fetching("Vagabond") == {2: "MangaDot", 3: "MangaDot"}, (r, w.fetching("Vagabond")))
 w.manga("Vagabond", 2)
+hours(1.4)
 w.manga("Vagabond", 3, gone=(1,))
-w.jobs[0].update(status="done", done=2)
+w.late = {3}
 rung = hours(0.1)
-check("a manga it fetches wakes it as it ends, at night too, with where he asked and what isn't whole, and Komga has it by then", f"{VAGABOND}/Chapter 2.cbz" in w.shelf and len(rung) == 1 and rung[0][0] < 2.45 and rung[0][1] == {"downloads": [
-    {"series": "Vagabond", "series_id": "u-Vagabond", "folder": VAGABOND, "got": "2 of 2", "not whole": {"Chapter 3.cbz": "has one page missing: 1"}, "asked in": THREAD}]}, rung)
+check("they wake it as the last is in, at night too, with where he asked and what isn't whole, and Komga has them by then", f"{VAGABOND}/Vagabond Ch.0002.cbz" in w.shelf and len(rung) == 1 and rung[0][0] < 3.5 and rung[0][1] == {"downloads": [
+    {"series": "Vagabond", "series_id": "1", "folder": VAGABOND, "got": "2 of 2", "chapters that came": "2 and 3", "not whole": {"Vagabond Ch.0003.cbz": "has one page missing: 1"}, "asked in": THREAD}]}, rung)
 rung = till(10)
-check("its card is the agent's to write, and it isn't rung again", not told() and rung == [], (told(), rung))
-ct.manga_fill({"series_id": "u-Vagabond", "numbers": [4, 5], "thread_id": THREAD})
-w.jobs[0].update(status="done", done=1)
+check("their card is the agent's to write, and it isn't rung again", not told() and rung == [], (told(), rung))
+ct.manga_fill({"series_id": 1, "numbers": [4, 5], "thread_id": THREAD})
+w.manga("Vagabond", 4)
+w.loses("Vagabond", 5)
 rung = hours(0.1, comes=False)
 ct.changes({})
-r = ct.manga_fill({"series_id": "u-Vagabond", "numbers": [5]})
+r = ct.manga_fill({"series_id": 1, "numbers": [5]})
 ct.seen_to({})
 hours(1)
-w.jobs[0].update(status="done", done=1)
+tried = w.fetching("Vagabond")
+w.manga("Vagabond", 5)
 again = hours(0.1)
-check("the rest of one it's at wakes it again when it's in, for the same thread", len(rung) == 1 and "woken when it has ended" in r["next"] and "next" not in ct.begun({}, {"folder": "Monster", "started": False}) and [r["downloads"][0].get("asked in") for _, r in again] == [THREAD], (rung, r, again))
-ct.manga_fill({"series_id": "u-Vagabond", "numbers": [4]})
+check("one mangarr had given up is sought anew, and wakes it again when it's in, for the same thread", len(rung) == 1 and "woken when it has ended" in r["next"] and tried == {5: "MangaDot"} and [(r["downloads"][0]["got"], r["downloads"][0].get("asked in")) for _, r in again] == [("1 of 1", THREAD)], (rung, r, tried, again))
 till(1, 120)
-w.jobs[0].update(status="error", reason="the site refused", done=0)
+ct.manga_fill({"series_id": 1, "numbers": [6]})
+w.loses("Vagabond", 6)
 night, rung = till(8, 120), hours(40, 300)
-check("one that failed waits for the day and is told once, and an older thread isn't taken for its own", night == [] and [r for _, r in rung] == [{"downloads": [{"series": "Vagabond", "series_id": "u-Vagabond", "folder": VAGABOND, "got": "0 of 1", "failed": "the site refused",
-      "not whole": {"Chapter 3.cbz": "has one page missing: 1"}}]}], (night, rung))
-ct.manga_fill({"series_id": "u-Vagabond", "numbers": [5]})
-hours(1)
-w.jobs[0].update(status="done", cancelled=True)
-stopped = hours(5)
-ct.manga_fill({"series_id": "u-Vagabond", "numbers": [5]})
-hours(1)
-w.jobs.clear()
-rung = hours(4)
-check("one it stopped is no news, one Uchiyomi lost is", stopped == [] and len(rung) == 1 and "forgotten" in rung[0][1]["downloads"][0]["failed"], (stopped, rung))
+check("one that failed waits for the day and is told once, and an older thread isn't taken for its own", night == [] and [r for _, r in rung] == [{"downloads": [
+    {"series": "Vagabond", "series_id": "1", "folder": VAGABOND, "got": "0 of 1", "failed": [{"chapters": "6", "why": "the pages won't load"}]}]}], (night, rung))
+ct.manga_fill({"series_id": 1, "numbers": [6]})
+w.series["Vagabond"]["chapters"][6]["monitored"] = True
+r = ct.manga_stop({"series_id": 1})
+rung = till(10)
+check("one it stopped is no news, and isn't sought again", r == {"stopped": "6"} and rung == [] and w.fetching("Vagabond") == {} and not w.series["Vagabond"]["chapters"][6]["monitored"], (r, rung))
+ct.manga_fill({"series_id": 1, "numbers": [6]})
+w.series["Vagabond"]["chapters"][6]["job"]["error"] = "the site is down"
+early, rung = hours(2.8), hours(1)
+check("one whose site is down is told after three hours", early == [] and [r["downloads"][0]["failed"] for _, r in rung] == [[{"chapters": "6", "why": "on its way, after this: the site is down"}]], (early, rung))
+w.manga("Vagabond", 6)
+rung = hours(2)
+check("… and when it comes after all, he hears of it", rung == [] and len(told()) == 1 and "**Vagabond** chapter 6 is in." in told()[0][0], (rung, told()))
+r = ct.manga_fill({"series_id": 1, "numbers": [1, 2]})
+check("what he has isn't fetched again unasked", r == {"he has": "1 and 2: name a source for another copy", "note": "nothing to fetch"} and w.fetching("Vagabond") == {}, r)
+r = ct.manga_fill({"series_id": 1, "numbers": [1, 2], "source": "WeebCentral"})
+order = [x["sourceName"] for x in sorted(w.series["Vagabond"]["sources"], key=lambda x: x["effectivePriority"])]
+check("a copy of another site's comes from there, in place of his and to stay, and the sites are ranked as they were", w.fetching("Vagabond") == {1: "WeebCentral", 2: "WeebCentral"} and order == ["MangaDot", "Atsumaru", "WeebCentral"]
+      and not w.series["Vagabond"]["chapters"][1]["monitored"], (r, w.fetching("Vagabond"), order))
+w.manga("Vagabond", 1)
+w.manga("Vagabond", 2, site="Atsumaru")
+w.ruled.append({"id": 1, "seriesId": 1, "seriesSourceId": 3, "chapterUrl": "Vagabond 2", "reason": "low resolution: most pages are 784 px wide, the profile wants 1000; trying another source"})
+rung = hours(3.2)
+check("… and one that came from elsewhere after all is told", [(r["downloads"][0]["got"], r["downloads"][0]["failed"]) for _, r in rung] == [("1 of 2", [{"chapters": "2", "why": "the copy there is Atsumaru's; WeebCentral's: low resolution: most pages are 784 px wide, the profile wants 1000"}])] and len(told()) == 1, rung)
+w.loses("Vagabond", 6, why="low resolution")
+r = ct.manga_status({"series_id": 1, "numbers": "1,6"})
+check("a chapter's copies are told apart", r["has"] == "1 to 6" and r["lacks"] == [] and r["folder"] == VAGABOND and r["chapters"]["1"]["his"]["source"] == "WeebCentral" and r["chapters"]["6"]["copies"][0]["ruled out"] == "low resolution", r)
+check("another site takes the first one's place", ct.manga_sources({"series_id": 1, "sources": [["Atsumaru", "Vagabond"], ["MangaDot", "Vagabond (colour)"]]}) == {"sites": ["Atsumaru", "MangaDot"]}
+      and [(x["sourceName"], x["mangaUrl"]) for x in sorted(w.series["Vagabond"]["sources"], key=lambda x: x["effectivePriority"])] == [("Atsumaru", "Vagabond"), ("MangaDot", "Vagabond (colour)")], w.series["Vagabond"]["sources"])
+del w.series["Vagabond"]["sources"]
+bare = ct.manga_status({"series_id": 1})["sites"]
+ct.manga_sources({"series_id": 1, "sources": [["WeebCentral", "Vagabond"], ["MangaDot", "Vagabond"]]})
+check("a series put back whole has no sites, till it's given some", bare == [] and [x["source"] for x in ct.manga_status({"series_id": 1})["sites"]] == ["WeebCentral", "MangaDot"], (bare, w.series["Vagabond"]["sources"]))
+
+w, ct = fresh()
+w.out_there = {"Omniscient Reader": (1, 2, 3)}
+found = ct.manga_search({"q": "omniscient reader"})
+check("a search has the work, each site's copy, and the site that doesn't answer", found["works"][0]["anilist"] == "77" and found["works"][0]["also"] == ["The other name"] and [(c["source"], c.get("title") or c["error"]) for c in found["copies"]] == [
+    ("MangaDot", "Omniscient Reader"), ("MangaDot", "Another"), ("Atsumaru", "Omniscient Reader"), ("Atsumaru", "Another"), ("WeebCentral", "timed out")], found)
+seen = ct.manga_compare({"q": "omniscient reader"})["copies"]
+check("the sites are compared by their own pages, and mangarr keeps nothing of it", [(c["chapters"], c["translators"], c["pages"]["3"]["sampled"][0]["px"]) for c in seen[:2]] == [(3, {"them": [1, 3]}, (900, 1350)), (3, {"them": [1, 3]}, (1400, 2100))]
+      and list(w.previews.values()) == [None, None] and not w.series, (seen, w.previews))
+ct.manga_add({"anilist": 77, "sources": [["Atsumaru", "Omniscient Reader"], ["MangaDot", "Omniscient Reader"]], "thread_id": THREAD})
+rung = hours(0.1)
+added = w.series["Omniscient Reader"]
+check("a series it adds is fetched once its sites' lists are in, from the site it put first, as the webtoon it is", rung == [] and w.fetching("Omniscient Reader") == {1: "Atsumaru", 2: "Atsumaru", 3: "Atsumaru"} and added["profile"] == 2 and added["monitorNew"] == "all", (rung, added))
+w.manga("Omniscient Reader", 1, 2, 3)
+rung = hours(0.1)
+check("… and wakes it once all of it is in", [(r["downloads"][0]["got"], r["downloads"][0]["asked in"]) for _, r in rung] == [("3 of 3", THREAD)] and not told(), rung)
+w, ct = fresh()
+w.out_there, w.narrow = {"Omniscient Reader": (1, 2, 3)}, {1}
+ct.manga_compare({"q": "omniscient reader", "numbers": "1,3"})
+ct.manga_add({"anilist": 77, "sources": [["Atsumaru", "Omniscient Reader"], ["MangaDot", "Omniscient Reader"]]})
+check("one with chapters no site has wide enough gets the profile that takes them from the first site all the same", w.series["Omniscient Reader"]["profile"] == 3, w.series["Omniscient Reader"]["profile"])
+w, ct = fresh()
+w.out_there = {"Berserk": (1, 2, 3)}
+ct.manga_add({"anilist": "none", "title": "Berserk", "sources": [["MangaDot", "Berserk"]], "chapters": [2, 3, 7]})
+hours(0.1)
+arc = w.fetching("Berserk"), w.series["Berserk"]["monitorNew"], [c["monitored"] for c in w.series["Berserk"]["chapters"].values()]
+w.manga("Berserk", 2, 3)
+rung = hours(0.1)
+check("of an arc, only its chapters are fetched, and nothing after them", arc == ({2: "MangaDot", 3: "MangaDot"}, "none", [False] * 3) and [(r["downloads"][0]["got"], r["downloads"][0]["failed"]) for _, r in rung] == [("2 of 3", [{"chapters": "7", "why": "no site lists it"}])], (arc, rung))
+w.series["Berserk"].update(path="Berserk of Gluttony", metadata={"altTitles": ["ベルセルク"]})
+check("a manga is found by its name, its folder's and any other it goes by", [[x["name"] for x in ct.manga_library({"q": k})] for k in ("BERSERK", "berserk of gluttony", "ベルセルク", "Vagabond")] == [["Berserk"]] * 3 + [[]])
+check("a chapter's number is told from its file, also when the manga has a # in its name", [ct.nth(p) for p in ("/manga/mangarr/#DRCL/#DRCL Ch.0003.cbz", "/manga/mangarr/20th Century Boys/20th Century Boys Ch.0007.5.cbz")] == ["3", "7.5"])
+check("a site nobody knows is refused, with those there are", "MangaDot, Atsumaru, WeebCentral" in refused(ct.manga_add, {"anilist": 77, "sources": [["Asura", "x"]]}))
 
 w, ct = fresh()
 w.manga("Vagabond", 1, 2)
 w.shelf = w.files()
 hours(1)
 w.slow = 1200
-j = w.downloads("Vagabond", 2)
 w.manga("Vagabond", 3)
-hours(3)
-early = told()
 w.manga("Vagabond", 4)
-j.update(status="done", done=2)
 for _ in range(200):
     if not told():
         hours(0.02)
-read = f"{VAGABOND}/Chapter 4.cbz" in w.shelf
+read = f"{VAGABOND}/Vagabond Ch.0004.cbz" in w.shelf
 rung = hours(3)
-check("the chapters Uchiyomi brings are one card, once they're all in and Komga has them, and wake nobody", not early and read and rung == [] and len(told()) == 1 and told()[0][1] == 1
-      and re.fullmatch(r"\*\*Vagabond\*\* chapters 3 and 4 are in\." + LINK, told()[0][0]), (early, read, rung, told()))
+check("the chapters mangarr brings are one card, once Komga has them, and wake nobody", read and rung == [] and len(told()) == 1 and told()[0][1] == 1
+      and re.fullmatch(r"\*\*Vagabond\*\* chapters 3 and 4 are in\." + LINK, told()[0][0]), (read, rung, told()))
 till(4)
 w.manga("Vagabond", 5)
 till(7.9)
 night = len(told())
 hours(1)
 check("one that comes at night is told at eight", night == 1 and len(told()) == 2 and "chapter 5 is in." in told()[1][0], (night, told()))
-os.makedirs("/manga/uchiyomi/Another Site (EN)")
-os.rename(VAGABOND, VAGABOND.replace("WC", "Another Site"))
-os.rename(VAGABOND.replace("WC", "Another Site") + "/Chapter 4.cbz", VAGABOND.replace("WC", "Another Site") + "/Chapter 4.5.cbz")
+os.rename(VAGABOND, VAGABOND + " (1998)")
+os.rename(VAGABOND + " (1998)/Vagabond Ch.0004.cbz", VAGABOND + " (1998)/Vagabond Ch.0004.5.cbz")
 hours(3)
-os.remove(VAGABOND.replace("WC", "Another Site") + "/Chapter 2.cbz")
+os.remove(VAGABOND + " (1998)/Vagabond Ch.0002.cbz")
 rung = hours(2)
-comic(VAGABOND.replace("WC", "Another Site") + "/A better group - Chapter 2.cbz", "fetched again", pages=6)
+comic(VAGABOND + " (1998)/A better group - Chapter 2.cbz", "fetched again", pages=6)
 rung += hours(2)
 check("chapters that only moved, have another number now or were fetched again are no news", len(told()) == 2 and rung == [], (told(), rung))
 clock.on += ct.CHANGES["at"]["comics"] - clock.time() - 60
@@ -290,13 +346,16 @@ check("one that's still being written isn't broken, but waits for the next look"
 w.manga("Vagabond", 7, gone=(2,))
 rung = hours(3)
 check("one that isn't whole is the agent's, not a card", len(told()) == 3 and [r for _, r in rung] == [{"broken": [{"folder": VAGABOND, "wrong": "has one page missing: 2", "chapters": "7"}]}], (told(), rung))
-j.update(status="error", reason="the site is away")
-short = hours(20, 300)
-j.update(status="done")
-hours(2)
-j.update(status="error")
-rung = hours(20, 300), hours(24, 300)
-check("a download of Uchiyomi's own is news once it has failed for a day", short == [] and rung[0] == [] and [r["failed"][0]["failed"] for _, r in rung[1]] == ["the site is away"], (short, rung))
+w.lists("Vagabond", 8)
+w.lists("Vagabond", 9, watched=False)
+w.loses("Vagabond", 8, 9, why="the site is away")
+short, idle = hours(5, 300), w.fetching("Vagabond")
+hours(2.2, 300)
+tried = w.fetching("Vagabond")
+w.loses("Vagabond", 8, why="the site is away")
+rung = hours(12, 300), hours(24, 300)
+check("a chapter mangarr has given up is tried again after six hours, at every site; one nobody follows isn't", short == [] and idle == {} and tried == {8: "MangaDot"}, (short, idle, tried))
+check("… and is the agent's once it has failed for a day", rung[0] == [] and [r["failed"] for _, r in rung[1]] == [[{"series": "Vagabond", "series_id": 1, "why": "on its way", "chapters": "8"}]], rung)
 
 w, ct = fresh()
 w.manga("Vagabond", 1)
@@ -386,12 +445,12 @@ w.has(SAGA, 1)
 w.manga("Vagabond", 1)
 w.shelf = w.files()
 hours(4)
-w.down = {"uchiyomi"}
+w.down = {"mangarr"}
 comic(w.file(SAGA, 2), f"{SAGA} 2")
 w.on_sale(SAGA, 2)
 rung, later = hours(3.1), hours(7, 120)
 check("an app that's away keeps nothing else back", [list(r) for _, r in rung] == [["comics"]], rung)
-check("and is told once it has been for six hours", len(later) == 1 and {x["can't look for"] for x in later[0][1]["blind"]} == {"downloads", "failed"}, (later, ct.CHANGES["blind"]))
+check("and is told once it has been for six hours", len(later) == 1 and {x["can't look for"] for x in later[0][1]["blind"]} == {"failed"}, (later, ct.CHANGES["blind"]))
 w.down = set()
 hours(1)
 check("until it's back", ct.CHANGES["blind"] == {} and [r for _, r in hours(30, 600) if "blind" in r] == [], ct.CHANGES["blind"])

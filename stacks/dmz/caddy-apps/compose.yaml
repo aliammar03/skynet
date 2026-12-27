@@ -20,20 +20,19 @@ services:
         ipv4_address: 10.10.100.35 # HOST_PROXY_APPS (rules 200, 430, 235)
         gw_priority: 1 # default route (and replies to clients) via VLAN 100, not Docker's bridge
       edge:
-        # Containers on edge that call these names (the OIDC issuer, the addons, comics-tools' Komga
-        # and Uchiyomi) reach this door directly: the host can't reach its own macvlan IPs, so
-        # Technitium's .35 fails from edge.
-        aliases: [login.aliammar.net, aiometadata.aliammar.net, aiostreams.aliammar.net, komga.aliammar.net, uchiyomi.aliammar.net]
-      # Apps with no login of their own, each on a network only it and this door share.
+        # Containers on edge that call these names (the OIDC issuer, the addons, comics-tools' Komga)
+        # reach this door directly: the host can't reach its own macvlan IPs, so Technitium's .35
+        # fails from edge.
+        aliases: [login.aliammar.net, aiometadata.aliammar.net, aiostreams.aliammar.net, komga.aliammar.net]
+      # Apps with no login of their own, each on a network only it and this door share (and
+      # comics-tools, CLU's and mangarr's).
       door-calibre: {}
       door-clu: {}
       door-mangarr: {}
       door-suwayomi: {}
       door-zilean: {}
-      # Apps that read Ali's files, alone with this door; they reach their issuer here.
+      # It reads Ali's files, alone with this door; it reaches its issuer here.
       door-komga:
-        aliases: [login.aliammar.net]
-      door-uchiyomi:
         aliases: [login.aliammar.net]
     labels:
       # A route edit updates /etc/caddy in place and --watch reloads it; no recreate, no dropped
@@ -61,8 +60,6 @@ networks:
   door-mangarr:
     external: true
   door-suwayomi:
-    external: true
-  door-uchiyomi:
     external: true
   door-zilean:
     external: true

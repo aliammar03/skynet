@@ -1,7 +1,7 @@
 # The comics agent (ADR-0017): Codex on Ali's ChatGPT subscription, in Discord's
 # #comics through OpenAB, runs comics and manga day to day with its `comics` skill. It holds no key:
-# comics-tools, beside it, holds them and offers it a fixed list of verbs over CLU, SABnzbd, Komga and
-# Uchiyomi. No door: nothing reaches the stack from outside.
+# comics-tools, beside it, holds them and offers it a fixed list of verbs over CLU, SABnzbd, mangarr and
+# Komga. No door: nothing reaches the stack from outside.
 x-discord: &discord
   COMICS_CHANNEL: "1567143468554256395" # #comics
   COMICS_DESK: "1567143806191804476" # the desk: Ali's standing thread in #comics
@@ -73,7 +73,9 @@ services:
       backend: {}
       # CLU and SABnzbd, by name (ADR-0017's exception to the networks: CLU's port has no login).
       clu_backend: {}
-      # Komga and Uchiyomi through caddy-apps (its edge aliases), and Discord.
+      # mangarr, by name, the same (ADR-0026).
+      door-mangarr: {}
+      # Komga through caddy-apps (its edge alias), and Discord.
       edge: {}
     healthcheck:
       test: [CMD, python3, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=5)"]
@@ -85,6 +87,8 @@ networks:
   backend:
     internal: true
   clu_backend:
+    external: true
+  door-mangarr:
     external: true
   edge:
     external: true

@@ -4,11 +4,12 @@
   (right to left, double pages, webtoon scroll), and feeds for iPad apps: OPDS
   (`/opds/v1.2/catalog`, for Panels) and its own API (Komic).
   - `komf` (Komf 2.1, `komf.yml`): the Manga library's metadata and covers,
-    through Komga's API only: no file is touched (they're Uchiyomi's). AniList, then MangaUpdates,
+    through Komga's API only: no file is touched (they're mangarr's). AniList, then MangaUpdates,
     then MangaDex, each filling what the one before lacks: summary, status, genres, tags, authors,
-    score, links, alternative titles, and the series' cover art, which Uchiyomi's files lack. Series
+    score, links, alternative titles, and the series' cover art. Series
     titles stay as the folders name them; a chapter gets the series' authors and links, not a title
-    or the series' summary. A series added is matched when Komga reports it.
+    or the series' summary. A series added is matched when Komga reports it, which Komf hears only if Komga
+    was up when Komf started: so it waits for Komga, and starts again after Komga's updates (`compose.yaml`).
   - `komga-wiki` (`wiki/wiki.py`): a manga chapter's own title, summary and release
     date, from the series' fan wiki and Wikipedia, which the comics agent links (Komga's links
     labelled "Wiki", to the fan wiki's page for chapter 1, and "Chapters", to Wikipedia's "List of …
@@ -22,8 +23,8 @@
     volume's, and a volume's date the list now gives otherwise is put right. A chapter in no volume
     yet, or only in one announced for later, has no date. What the wiki hasn't written yet is read
     again a week later, or a day later in a chapter's first two weeks, when its page is filled in. Links a later Komf match drops are put back, locked (below). It also clears
-    the series' description from every manga chapter, linked or not: Uchiyomi writes it into each
-    chapter's ComicInfo, and Komga reads it from there. A chapter shows its own summary or none.
+    the series' description from every manga chapter, linked or not: each chapter's
+    ComicInfo has it, and Komga reads it from there. A chapter shows its own summary or none.
   - Comics need neither: each issue's ComicInfo (Metron, through CLU) is right, and every series'
     cover is its issue #1's, `folder.png` from CLU (its folder art set to Single Image;
     a pinned issue in CLU replaces it). An issue's release date is the day it went on
@@ -33,7 +34,7 @@
   Tailscale; not public.
 - **Auth mode:** own, plus oidc: sign-in through the apps' Authelia (client `komga`, policy `admins`).
   The first sign-in makes the account, matched by email, as a plain user; the agent makes Ali's an
-  admin. The agent's own admin (`skynet@aliammar.net`) claimed the server first (ADR-0016; its password
+  admin. The agent's own admin (`skynet@aliammar.net`) claimed the server first (ADR-0026; its password
   is `hosts/ops/komga.sops.yaml`). iPad apps use an API key (`X-API-Key`), one per app, made in the
   account's settings.
 - **Network:** `door-komga`, an internal bridge it shares with caddy-apps alone (from
@@ -44,8 +45,8 @@
 - **Libraries:** on Unraid's `Storage`, read-only (`hosts/docker-dmz`: `/mnt/storage`):
   `Books/Manga` → `/books/Manga` and `Books/Comics` → `/books/Comics`, a library each (a Komga
   library is one folder, at any depth). Each holds Ali's own files (`library/`) and the
-  downloaders' (`uchiyomi/`, `suwayomi/`, `clu/`). Both scan hourly and empty their trash after a
-  scan (the agent sets it through the API, ADR-0016: `PATCH /api/v1/libraries/<id>`
+  downloaders' (`mangarr/`, `suwayomi/`, `clu/`). Both scan hourly and empty their trash after a
+  scan (the agent sets it through the API, ADR-0026: `PATCH /api/v1/libraries/<id>`
   `{"scanInterval": "HOURLY", "emptyTrashAfterScan": true}`), so CLU's new issues show within the
   hour and a file renamed or removed leaves no entry behind. A library folder it can't read stops
   the scan and marks the library unavailable, so an unreachable share doesn't empty it.

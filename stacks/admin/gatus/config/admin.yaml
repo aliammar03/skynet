@@ -121,8 +121,6 @@ endpoints:
   # /healthchecks/ready asks its Postgres too. The door answers the rest of Zilean only to AIOStreams.
   - { <<: *app, name: zilean, url: https://zilean.aliammar.net/healthchecks/ready, conditions: ["[STATUS] == 200"] }
   - { <<: *app, name: komga, url: https://komga.aliammar.net/actuator/health, conditions: ["[STATUS] == 200"] }
-  # /healthz asks its Postgres too (the container's own check, /livez, doesn't).
-  - { <<: *app, name: uchiyomi, url: https://uchiyomi.aliammar.net/healthz, conditions: ["[STATUS] == 200"] }
   # HAOS's own web server; the manifest needs no login.
   - { <<: *app, name: homeassistant, url: https://homeassistant.aliammar.net/manifest.json, conditions: ["[STATUS] == 200"] }
 

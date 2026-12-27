@@ -15,7 +15,7 @@ services:
       # 830 MiB in all at the peak (the JVM, Lucene, image codecs).
       JAVA_TOOL_OPTIONS: -Xmx512m -XX:+UseSerialGC
       # Sign-in through the apps' Authelia (client `komga`). The first sign-in makes the account,
-      # matched by email; the agent makes Ali's an admin (ADR-0016).
+      # matched by email; the agent makes Ali's an admin (ADR-0026).
       KOMGA_OAUTH2_ACCOUNT_CREATION: "true"
       SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_AUTHELIA_CLIENT_ID: komga
       SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_AUTHELIA_CLIENT_NAME: Authelia
@@ -53,6 +53,12 @@ services:
     container_name: komf
     image: docker.io/sndxr/komf:2.1.0@sha256:373580779e2e75d4e00e2f05859f789e05691c54600ca83d1cb528f0aad1f7b6
     restart: unless-stopped
+    # It listens for Komga's news once, at its start, and if Komga isn't up by then it hears nothing until it's
+    # started again. So it waits for Komga, also when the host starts both at once, and starts again after Komga
+    # is updated. The rest is the image's own entrypoint.
+    entrypoint: [sh, -c, "until curl -fsS -m 5 -o /dev/null http://komga:25600/actuator/health; do sleep 5; done; exec java -jar komf-app-*-all.jar"]
+    depends_on:
+      komga: { condition: service_healthy, restart: true }
     # KOMF_KOMGA_PASSWORD (its Komga account, komf@aliammar.net), Ali's.
     env_file: komf.sops.env
     environment:
@@ -71,6 +77,7 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+      start_period: 5m # Komga's own start, first
   # komga-wiki: a manga chapter's own title and summary, from the series' fan
   # wiki (wiki/wiki.py; the link labelled "Wiki" on a series, which the comics agent sets). Hourly,
   # through Komga's API with Komf's account; a request a second to a wiki.

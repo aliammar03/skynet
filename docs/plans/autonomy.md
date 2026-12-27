@@ -75,7 +75,7 @@ version number says.
 
 | Change | Undo point | Gate | Merged by |
 |---|---|---|---|
-| **A:** one stack's images, digest to major; a database engine's major, with its migration | a snapshot of `/opt/appdata` seconds before; for a stack that writes the library (CLU, Uchiyomi, the comics agent), that night's copy of `Storage` too | CI; the release's age; the agent's review; in the window | agent |
+| **A:** one stack's images, digest to major; a database engine's major, with its migration | a snapshot of `/opt/appdata` seconds before; for a stack that writes the library (CLU, mangarr, the comics agent), that night's copy of `Storage` too | CI; the release's age; the agent's review; in the window | agent |
 | **B:** a host: the weekly `flake.lock`, an image pinned in Nix (doco-cd, Apprise), comin, a NixOS release, a host file | the timed rollback (Verify and roll back → Hosts) | as A, 7 days for Renovate's; every host built; each host verified on the build before the merge | agent |
 | **C:** a step on what the agent doesn't hold: OPNsense, a Proxmox node, Unraid, an account | none | the agent's research and a ready PR | Ali |
 | What Ali asked for in chat ("deploy X", "a VM for Y") | as A or B | as A or B, without the age; his message, linked in the PR; for a VM, a plan with no destroy or replace | agent |
@@ -83,7 +83,7 @@ version number says.
 | A revert of a merge that broke something | | CI | agent |
 | A code owner's file; a plan that destroys or replaces | | code-owner review, or Ali | Ali |
 
-- **The library's writers** (CLU, Uchiyomi, the comics agent) are A only while `Storage`'s copies
+- **The library's writers** (CLU, mangarr, the comics agent) are A only while `Storage`'s copies
   are copy-on-write. With hard links a file rewritten in place isn't in the copy, and they are C.
   Unraid's disk has reflinks (2026-11-15), so they are A.
 - **`backup` and `pbs-offsite`** are A: what they write to Drive can be made again from PBS's
@@ -141,7 +141,7 @@ version number says.
 - **Nothing merges that verify can't see.** CI fails a long-running service with neither a
   healthcheck nor a stated reason for none, and a routed app with no Gatus row. Where a health
   endpoint doesn't show use, the stack has a smoke check (`smoke.sh` in its folder, run from ops):
-  a page read from Komga and Uchiyomi (ADR-0016's accounts), and a login through each Authelia with
+  a page read from Komga (ADR-0026's account), and a login through each Authelia with
   an account of the agent's own (generated; Ali adds it to each users file, with the new verbs).
 - **The undo point:** seconds before each merge, `skynet-merge` has btrbk snapshot `/opt/appdata`,
   read-only and instant, on both Docker hosts.

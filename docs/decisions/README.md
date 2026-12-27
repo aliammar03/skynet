@@ -20,7 +20,7 @@ What the lab decided, and who decided it when: one file per decision, in
 | [0013](0013-write-access-and-a-ruleset.md) | The bot has Write; `main` takes a PR with CI green, and Ali's review on what he owns | accepted | 2026-11-15 |
 | [0014](0014-remote-access-is-tailscale.md) | Remote access is Tailscale, with OPNsense as the subnet router | accepted | 2026-10-31 |
 | [0015](0015-backups.md) | Backups: restic from btrfs snapshots, PBS's datastore to Drive, and Unraid's copies out of reach | accepted | 2026-11-15 |
-| [0016](0016-the-agent-administers-komga-and-uchiyomi.md) | The agent administers Komga and Uchiyomi through their APIs | accepted | 2026-10-29 |
+| [0016](0016-the-agent-administers-komga-and-uchiyomi.md) | The agent administers Komga and Uchiyomi through their APIs | superseded by ADR-0026 | 2026-10-29 |
 | [0017](0017-a-comics-agent-of-its-own.md) | A comics agent of its own runs the library's day to day | accepted | 2026-11-05 |
 | [0018](0018-the-arena.md) | The arena: a bench for testing agents on Ali's subscriptions | accepted | 2026-11-05 |
 | [0019](0019-one-layout-and-how-work-is-tracked.md) | One layout, and work tracked as issues, plans and records | accepted | 2026-11-16 |
@@ -30,6 +30,7 @@ What the lab decided, and who decided it when: one file per decision, in
 | [0023](0023-the-agent-tunes-the-households-aiostreams-configuration.md) | The agent tunes the household's AIOStreams configuration through its API, with an admin login of its own | accepted | 2026-12-17 |
 | [0024](0024-the-agent-tunes-the-households-aiometadata-configuration.md) | The agent tunes the household's aiometadata configuration through its API, with the instance's admin key | accepted | 2026-12-18 |
 | [0025](0025-antigravity-beside-claude-code-on-ops.md) | Antigravity's CLI beside Claude Code on ops, for Ali by hand | accepted | 2026-12-27 |
+| [0026](0026-mangarr-follows-the-manga.md) | mangarr follows the manga, and the agent administers it and Komga through their APIs | accepted | 2026-12-28 |
 
 ## A new record
 

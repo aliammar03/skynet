@@ -4,8 +4,8 @@
   through OpenAB, Ali's graphic-novel librarian. He writes to it as he'd talk, and it answers once,
   short and in plain words. It talks comics and manga and recommends from what he has and reads
   (Komga's whole shelf in one call), searching the web for arcs, reading orders, news and reviews. It
-  adds series and arcs and fills them (comics through CLU, manga through Uchiyomi, after comparing
-  every source's pages), can look at any comic, page by page, and at a picture he sends, and finds the
+  adds series and arcs and fills them (comics through CLU, manga through mangarr, after comparing
+  every site's pages), can look at any comic, page by page, and at a picture he sends, and finds the
   right post when CLU misses it. It runs when he writes, and when something in the library has changed
   that needs it, never on a schedule ([What wakes it](#what-wakes-it)). It fixes what it can before it
   speaks, and tells Ali of anything that tries to give it orders. What's in the library is removed on
@@ -36,9 +36,9 @@
 - **Auth mode:** none.
 - **Network:**
   - `comics-agent`: the stack's `egress` (OpenAI, Discord) and its internal `backend`, nothing else.
-  - `comics-tools`: `backend`; CLU's `clu_backend` (CLU and SABnzbd by name: CLU's port has no login,
-    hence ADR-0017's exception to the networks); `edge`, for Komga and Uchiyomi through caddy-apps (its `edge`
-    aliases `komga.aliammar.net`, `uchiyomi.aliammar.net`) and for Discord.
+  - `comics-tools`: `backend`; CLU's `clu_backend` (CLU and SABnzbd by name) and mangarr's `door-mangarr`:
+    neither's port has a login, hence the exceptions to the networks (ADR-0017, ADR-0026); `edge`, for Komga
+    through caddy-apps (its `edge` alias `komga.aliammar.net`) and for Discord.
 - **Data:**
   - `/opt/appdata/comics-agent/home` → `/home/node`: Codex's login (`.codex/auth.json`) and sessions,
     OpenAB's thread map and caches (`.openab`) (backup class: data). Owner 1000, the image's user
@@ -56,14 +56,13 @@
   - `/opt/appdata/comics-agent/wake` → `/wake` in both (backup class: cache): `cronjob.toml`, the one
     prompt that wakes the agent, written by `comics-tools` (99:100) and only read by the agent.
   - It reads, read-only: SABnzbd's `sabnzbd.ini` (its API key); to look at, CLU's library (`/data`) and
-    downloads (`/downloads`) at CLU's own paths, and Unraid's `Books/Manga` (`/manga`), where Uchiyomi
-    downloads.
+    downloads (`/downloads`) at CLU's own paths, and Unraid's `Books/Manga` (`/manga`), with mangarr's
+    library in it.
 - **Secrets:**
   - `secret.sops.env`: `DISCORD_BOT_TOKEN`, the comics bot's (Ali; not Skynet's bot), for both
     containers: OpenAB's login, and comics-tools reading what Ali said and posting in the desk.
   - `tools.sops.env`, comics-tools only: `KOMGA_API_KEY` (Ali's Komga account → API keys,
-    `comics-tools`) and `UCHIYOMI_TOKEN` (Ali's Uchiyomi → Profile → Connections → API tokens,
-    `comics-tools`: read + write + admin; admin for Rescan everything).
+    `comics-tools`).
   - Codex's login is in its home, made once by `codex login --device-auth` (below). It's for the model
     alone: `agent/requirements.toml` turns off the apps and plugins of its ChatGPT account.
 - **Setup (once, after the deploy):**
@@ -80,7 +79,7 @@
 
 **Ali,** by writing in the desk. It reads the desk first (what waits for his answer, his rulings, what was
 said), then talks comics, recommends (adds nothing until he picks), takes his answers, looks at a comic
-or at his picture, gets a series, an arc, a better copy or a manga (its source compared first, and its fan
+or at his picture, gets a series, an arc, a better copy or a manga (its sites compared first, and its fan
 wiki and Wikipedia list linked for its chapters' titles, summaries and dates), fixes what went wrong, puts
 back what he misses. What he sends while it answers is read together, next.
 
@@ -90,13 +89,13 @@ without one, does by rule what a rule can do, and writes the agent a prompt for 
 
 | It looks | For | By itself | The agent's |
 |---|---|---|---|
-| each hour | comics and chapters that came | what CLU or Uchiyomi brought unasked is tested as a job's is, and gets its card | a comic's cover, once all of its series is in: the right issue and edition? |
+| each hour | comics and chapters that came | what CLU or mangarr brought unasked is tested as a job's is, and gets its card | a comic's cover, once all of its series is in: the right issue and edition? |
 | each hour | issues on sale that he lacks | searched every 6 hours in the first week, beside CLU's nightly search | after two days with no good post: by hand, then once a week, then a month |
 | each hour | files waiting in `processed/` | filed, if CLU wants them | after an hour: a stray, or a better copy |
 | each hour | an issue left open in CLU's editor | back as it was after a day, and he's told | one that won't go back |
 | each minute while one runs | a manga the agent is fetching | | how it ended, at once: gaps, then its card |
-| each hour | Uchiyomi's own downloads that failed | its own next tries | after a day |
-| each day | manga chapters that aren't whole, or a manga not linked to its fan wiki and chapter list | | mends or links them |
+| each hour | chapters mangarr has given up, once every site failed it | all of them tried again, every 6 hours | after a day: another site |
+| each day | manga chapters that aren't whole, or a manga not linked to its fan wiki and chapter list | | mends them from another site, or links them |
 | each hour | a series he has read to its end | | one pick for what's next |
 | each week | comics whose pages are under 1,600 pixels wide | a sharper digital copy, once one is posted | |
 | every 10 minutes | words or a reaction of his with no answer (a restart took it) | | after half an hour: answers him, at any hour |
@@ -153,21 +152,25 @@ holds the agent to this (`test/desk.py`, which CI runs, has a check for each):
   the issue where they give numbers. It's done at once, with no question.
 - **Or he was asked:** a post of the agent's from before his answer asks about it by name. A yes can
   cover several questions, or some issues of one; what he didn't speak of waits, for a week.
-- **What can't be undone,** a manga's files or more comics at once than CLU's trash holds, is always a
-  question, which names it in full and says it's for good. His yes names it too, replies to it, or comes
-  right after it and answers nothing else: "do them all" doesn't cover it.
+- **What can't be undone,** more comics at once than CLU's trash holds, is always a question, which names
+  it in full and says it's for good. His yes names it too, replies to it, or comes right after it and
+  answers nothing else: "do them all" doesn't cover it.
+- **A manga chapter** can be swapped without his word for another site's copy, by mangarr itself or by the
+  agent (a bad one, or a sharper one): mangarr keeps the old one for a week (ADR-0026). Taking chapters, or
+  a series, out of the library needs his word as a comic does.
 - **A no is kept,** in his words. The spare copy goes to CLU's trash, and the agent can't ask again unless
   he brings it up.
-- **Undo:** CLU's trash holds the last 5 GB of what was replaced or removed, and knows where each file
-  came from. What stands in its place goes to the trash in turn. A file the trash no longer has is in
-  Unraid's nightly copies of the library for 14 nights (ADR-0015).
+- **Undo:** CLU's trash holds the last 5 GB of what was replaced or removed, and mangarr's recycle bin a
+  week of it; both know where each file came from. What stands in its place goes there in turn. A file
+  they no longer have is in Unraid's nightly copies of the library for 14 nights (ADR-0015).
 - **His rulings** ("always keep my print scans") are kept as he wrote them; every conversation reads
   them, and he can strike one.
 
-So a page that fools the model can't touch a series Ali hasn't spoken of or been asked about, nor do
-anything that can't be undone without his yes to exactly that; and a yes it misread is one "put it back"
-away. A file that isn't in the library needs no word: a stray in CLU's `processed/` (a duplicate, another
-series' issue) goes straight to CLU's trash.
+So a page that fools the model can't take anything out of the library that Ali hasn't spoken of or been
+asked about, nor do anything that can't be undone without his yes to exactly that: at worst it swaps a
+manga chapter for another site's. And a yes it misread is one "put it back" away. A file that isn't in the
+library needs no word: a stray in CLU's `processed/` (a duplicate, another series' issue) goes straight to
+CLU's trash.
 
 ## Its instructions
 
@@ -181,8 +184,8 @@ The agent reads them at the start of every conversation, all from git:
   hand, fixing what went wrong, and what to do about each thing that changed.
 - `references/judging.md`: the right issue (names differ, same name and another series, cover year,
   decimal issues, prove it before filing it), the right edition, digital or scan, damaged posts.
-- `references/manga.md`: choosing a source with `manga/compare` (the same work, the chapters wanted,
-  the sharpest real pages, then the translation), and what follows an add.
+- `references/manga.md`: choosing a series' sites and their order with `manga/compare` (the same work, the
+  same numbers, the sharpest real pages, then the translation), and what follows an add.
 
 - `agent/codex.toml` → `developer_instructions`: it never announces, names or quotes any of these to
   Ali. Codex's own instructions tell it to, and over `AGENTS.md` they win about every other time.
@@ -198,17 +201,16 @@ belongs in the arena's comics test, where it checks the rules, not in what the a
 |---|---|
 | CLU (comics) | `comics/find`, `get` (above) and `jobs` (how each stands), `look` (a picture: a comic's every page, one page, two copies, a series' covers, the covers of what just came), `subscribe`, `aliases` (read, replace), `skip`, `follow`, `wanted`, `series`, `search`, `downloads`, `file`, `inspect` (a file's pages, sizes, ComicInfo: a comic or a manga chapter), `replace` (a copy already in `processed/` for an issue's), `trash` (POST; GET: what it holds), `undo`, `cover` (the series' cover, CLU's `folder.png` from its first issue), `unpacked` (an issue CLU's editor left unpacked: listed, and after a day put back as it was), `dates` (each issue's release date in Komga: the day it went on sale) |
 | SABnzbd | `sab/queue`, `sab/history` |
-| Uchiyomi (manga) | `manga/search`, `detail`, `compare`, `add`, `library`, `status`, `jobs`, `fill`, `fill-other`, `stop`, `follow`, `trash`; `wiki` (in Komga: the series' fan wiki and Wikipedia list, below) |
-| Komga (reading) | `library/find` (his links), `library/shelf` (everything on the NAS), `library/reading` (what he read last), `library/read` (read or unread, on his word) |
+| mangarr (manga) | `manga/search`, `compare` (below), `add`, `library`, `status`, `jobs`, `fill` (what's lacking, or one site's copy of a chapter), `sources` (a series' sites, in order), `stop`, `follow`, `trash` (POST; GET: what it keeps), `undo`; `wiki` (in Komga: the series' fan wiki and Wikipedia list, below) |
+| Komga (reading) | `library/find` (his links), `library/shelf` (everything on the NAS), `library/reading` (what he read last), `library/read` (read or unread, on his word); `rescan` (it reads its folders now) |
 | the files | `library/whole` (every comic and chapter that isn't whole, and since when) |
-| both | `rescan` (Komga and Uchiyomi read their folders now; `deep` after a trash or swap) |
 | Discord (the desk) | `desk` (GET: what waits for Ali, his rulings, the last messages; POST: a post for him, with a picture), `answer` (his yes and no), `rulings` (kept, struck) |
 | what's new | `changes` (GET: what the agent is woken for; POST: it has seen to it) |
 
-`manga/compare`: a series' copy on every source side by side: the work (title, author, status), its
-chapters and who translates which (as an add would take them), and two interior pages of each
-chapter named, read straight from the source through Uchiyomi's preview, with their pixel size and
-KB. Nothing is added. The skill runs it before every manga it adds.
+`manga/compare`: a series' copy on every site side by side: the work (title, author, status) beside
+AniList's, its chapters and who translates which, and two inside pages of each chapter named, read
+straight from the site through a preview in mangarr, which goes again, with their pixel size and KB.
+Nothing is added. The skill runs it before every manga it adds.
 
 `manga/wiki`: the series' fan wiki and its Wikipedia list of chapters, linked in Komga (the links
 labelled "Wiki", to the fan wiki's page for chapter 1, and "Chapters", each checked before it's
@@ -278,19 +280,17 @@ CLU's patched `issue-dates` route), locked. Metron has no such day for some olde
   for `apps`, `plugins` and `remote_plugin`. The login itself is still the whole account's: an app Ali
   doesn't use in ChatGPT is best disconnected there.
 - Discord's @ list offers the bot's role beside the bot; `allowed_role_ids` makes either one count.
-- Uchiyomi hides the manga sites whose extensions call themselves 18+ (most of the good ones) unless
-  asked: `comics-tools` searches sources and the library with `adult=1` (`stacks/dmz/uchiyomi`).
-- `manga/compare` reads each source's pages through Uchiyomi, one at a time per source: a comparison
-  takes as long as the slowest source, and a source in a cooldown answers its error in its own row.
+- `manga/compare` takes as long as the slowest site, and a site that doesn't answer says so in its own row.
+  Of a series mangarr has already, from that site, it can show no pages: a preview would show mangarr's own.
+- mangarr searches by itself, later than it's asked: `comics-tools` waits for it (two minutes at the most),
+  since a site put first for one search goes back to its place after it.
 - The agent can read anything in its own container, the Discord token included (OpenAB's
   environment): that's why no app key is there.
 - What wakes the agent is OpenAB's usercron: one `[[jobs]]` two minutes ahead, in a file OpenAB reads every
   minute, emptied once the agent has come. The file is out of the agent's reach, so it can schedule
   nothing itself: no prompt, and no shell command that OpenAB would run unattended
   (`disable_on_success`).
-- `comics-tools` names Komga and Uchiyomi by their public names: on `edge`, only caddy-apps' aliases
-  make those resolve (the host can't reach its own macvlan address, 10.10.100.35).
-- Uchiyomi refuses a POST that says JSON but carries no body, and rescans at most once a minute
-  (`rate_limited`).
+- `comics-tools` names Komga by its public name: on `edge`, only caddy-apps' alias makes that resolve (the
+  host can't reach its own macvlan address, 10.10.100.35).
 - SABnzbd's history names a job by what it was given, which can be an indexer's NZB link: hence the
   scrub of every answer.

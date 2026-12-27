@@ -1,0 +1,69 @@
+# Suwayomi (suwayomi.aliammar.net): a manga web page of Ali's own, on Mihon's extensions, with its own library,
+# downloads and reader. Nothing else in the lab uses it: mangarr follows the manga the comics agent looks after.
+# No login of its own: the apps' Authelia guards it (admins). Inside and over Tailscale only. Not on `edge`:
+# caddy-apps is the only container that reaches it.
+services:
+  suwayomi:
+    container_name: suwayomi
+    image: ghcr.io/suwayomi/suwayomi-server:v2.4.2366@sha256:1fac27c387dc2ea9949e1a01ad7f6d6de9d72d3988338a95476748e5c45c4582
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Karachi
+      # A JVM sizes its heap from the host's memory unless told: upstream's cap, with the serial
+      # collector. Two malloc arenas instead of up to eight per CPU.
+      JAVA_TOOL_OPTIONS: -Xmx768m -XX:+UseSerialGC
+      MALLOC_ARENA_MAX: "2"
+      AUTO_DOWNLOAD_CHAPTERS: "true" # the new chapters of the series followed on its page
+      DOWNLOAD_AS_CBZ: "true"
+      FLARESOLVERR_ENABLED: "true"
+      FLARESOLVERR_URL: http://suwayomi-flaresolverr:8191
+    # Measured in the week to 2026-12-27: 0.8 GiB on average, 1.3 at the most.
+    mem_limit: 2048m
+    volumes:
+      # Its extensions, database and settings; owner 1000 (hosts/docker-dmz). A missing folder fails the start, rather
+      # than becoming one it can't write.
+      - { type: bind, source: /opt/appdata/suwayomi/engine, target: /home/suwayomi/.local/share/Tachidesk, bind: { create_host_path: false } }
+      # Its downloads on Unraid (hosts/docker-dmz: /mnt/storage), `mangas/<source>/<series>/`, sorted by type: manga in
+      # Books/Manga/suwayomi, each comic source's folder mounted over from Books/Comics/suwayomi. A new comic
+      # extension gets a line here, its folder named as Suwayomi names the source.
+      - { type: bind, source: /mnt/storage/Books/Manga/suwayomi, target: /home/suwayomi/.local/share/Tachidesk/downloads, bind: { create_host_path: false } }
+      - { type: bind, source: "/mnt/storage/Books/Comics/suwayomi/BatCave (EN)", target: "/home/suwayomi/.local/share/Tachidesk/downloads/mangas/BatCave (EN)", bind: { create_host_path: false } }
+      - { type: bind, source: "/mnt/storage/Books/Comics/suwayomi/ComicHubFree (EN)", target: "/home/suwayomi/.local/share/Tachidesk/downloads/mangas/ComicHubFree (EN)", bind: { create_host_path: false } }
+      - { type: bind, source: "/mnt/storage/Books/Comics/suwayomi/Read Comics Online (EN)", target: "/home/suwayomi/.local/share/Tachidesk/downloads/mangas/Read Comics Online (EN)", bind: { create_host_path: false } }
+      - { type: bind, source: "/mnt/storage/Books/Comics/suwayomi/XOXO Comics (EN)", target: "/home/suwayomi/.local/share/Tachidesk/downloads/mangas/XOXO Comics (EN)", bind: { create_host_path: false } }
+    networks:
+      # Shared with caddy-apps alone (internal, from the host's Nix config): it answers without a login.
+      door-suwayomi: {}
+      # The solver, and the way out to the sites.
+      backend: {}
+    healthcheck:
+      # The image has bash but no curl, wget or nc. 401 counts as alive (sign-in switched on).
+      test: [CMD, bash, -c, "exec 3<>/dev/tcp/127.0.0.1/4567; printf 'GET /api/v1/settings/about HTTP/1.0\\r\\n\\r\\n' >&3; head -1 <&3 | grep -qE ' (200|401) '"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+
+  # The Cloudflare solver (a headless Chrome), for the sites behind Cloudflare.
+  suwayomi-flaresolverr:
+    container_name: suwayomi-flaresolverr
+    image: ghcr.io/flaresolverr/flaresolverr:v3.5.2@sha256:c80ae007ce2ccdcd217a12426e4f039ef763ff90738c808d38810c3e59323767
+    restart: unless-stopped
+    shm_size: 1gb # Chrome's shared memory; under Docker's 64 MB, chromedriver dies mid-challenge
+    environment:
+      TZ: Asia/Karachi
+      LOG_LEVEL: warning
+    # Measured in the week to 2026-12-27: 0.5 GiB on average, 0.8 at the most. It leaks over weeks: the cap
+    # turns that into a restart.
+    mem_limit: 1g
+    networks: [backend]
+    healthcheck:
+      test: [CMD-SHELL, "curl -fsS http://127.0.0.1:8191/ | grep -q 'FlareSolverr is ready'"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+networks:
+  door-suwayomi:
+    external: true
+  backend: {}

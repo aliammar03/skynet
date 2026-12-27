@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Komga's smoke check (skynet-verify, from ops): the newest book's first page, through caddy-apps
-# as the agent's account (ADR-0016). It proves what /actuator/health doesn't: the database lists
+# as the agent's account (ADR-0026). It proves what /actuator/health doesn't: the database lists
 # books, and the library on Unraid's share serves a page.
 set -euo pipefail
 netrc=/run/secrets/rendered/komga.netrc

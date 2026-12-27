@@ -12,7 +12,7 @@ weekly; an exact date found later replaces the volume's. A chapter whose page, t
 date isn't written yet is read again a week later (a day later in its first two weeks), and one
 whose number isn't its file's (Komf's reset numbers them 1, 2, 3…) once it is again. Links a later
 match dropped (Komf replaces links that aren't locked) are put back, locked. Every chapter in the
-library, linked or not, loses the series' description that Uchiyomi writes into each one: a chapter
+library, linked or not, loses the series' description that mangarr writes into each one: a chapter
 shows its own summary or none. Hourly, a request a second to a wiki. Python's standard library
 only."""
 import base64
@@ -332,7 +332,7 @@ def run(state, now=None, sleep=time.sleep):
     for s in series:
         books = komga("GET", f"/api/v1/series/{s['id']}/books?unpaged=true")["content"]
         cleared = 0
-        for b in books:  # unlocked: from the file's ComicInfo, where Uchiyomi puts the series' description
+        for b in books:  # unlocked: from the file's ComicInfo, where mangarr puts the series' description
             if b["metadata"].get("summary") and not b["metadata"].get("summaryLock"):
                 komga("PATCH", f"/api/v1/books/{b['id']}/metadata", {"summary": ""})
                 cleared += 1
