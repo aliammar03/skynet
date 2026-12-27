@@ -2,9 +2,15 @@
 	servers {
 		protocols h1 h2
 	}
-	# The healthcheck polls the admin API every 30 s; its request log is noise.
+	# Everything but the access log. A failed request's line holds the whole request: its address and
+	# headers are cut as in the access log (below), for the same reason.
 	log default {
+		# The healthcheck polls the admin API every 30 s; its request log is noise.
 		exclude admin.api
+		format filter {
+			request>uri regexp ^(/[^/?]*).* $1
+			request>headers delete
+		}
 	}
 }
 
