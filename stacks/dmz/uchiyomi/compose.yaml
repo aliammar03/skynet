@@ -6,7 +6,7 @@
 services:
   uchiyomi:
     container_name: uchiyomi
-    image: ghcr.io/angelosha/uchiyomi:v0.102.1@sha256:9cd0c77aa904d90180d4804653d6fd39278e8e6813fe3d6cc5424a0c42c73605
+    image: ghcr.io/angelosha/uchiyomi:v0.115.0@sha256:f0f6bc6212e1a6214b66d31f649344a1ad1763ed14c1ae80f45bdef686068a76
     restart: unless-stopped
     # It finishes the chapter it is writing (up to 20 s), then its Postgres checkpoints and stops.
     stop_grace_period: 40s
@@ -69,7 +69,7 @@ services:
   # tag moves only with an Uchiyomi release that names it: it upgrades its database one way.
   uchiyomi-suwayomi:
     container_name: uchiyomi-suwayomi # the name Uchiyomi knows as its bundled engine
-    image: ghcr.io/suwayomi/suwayomi-server:v2.4.2366@sha256:1fac27c387dc2ea9949e1a01ad7f6d6de9d72d3988338a95476748e5c45c4582
+    image: ghcr.io/suwayomi/suwayomi-server:v2.4.2539@sha256:cdd2876a0c04ec42f9edccc7d6532109cbae4189c08d6de2b7bbc2ce55981e0d
     restart: unless-stopped
     environment:
       TZ: Asia/Karachi
