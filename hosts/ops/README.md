@@ -17,6 +17,15 @@ Claude app. VMID 9091 · 10.10.90.91 · VLAN 90 · server-proxmox-core · 4 vCPU
   a link (Ctrl+Shift+click if tmux takes it). tmux passes the clipboard (OSC 52) and links (OSC 8) to
   the terminal, so this works over SSH in Windows Terminal; sessions set `FORCE_HYPERLINK=1` so Claude
   Code prints real links.
+- **Antigravity sessions (ADR-0025):** `skynet-agy <name>`, the same for Google's Antigravity CLI
+  (`agy`): tmux server `agy`, worktree `~/agy/<name>`, on `origin/main` with no branch until it makes
+  one. Only Ali starts them.
+  - The first session prints a Google sign-in link and takes the code it answers. The login stays in a
+    file in skynet's home (ops has no keyring). Each new name asks once whether to trust its folder.
+  - Remote control is on: the session prints its link, which opens with the same Google account.
+  - Each start adds `.claude/settings.json`'s deny rules to `~/.gemini/antigravity-cli/settings.json`.
+    They hold in every mode, `--dangerously-skip-permissions` included.
+  - `agy` updates with the `nixpkgs-unstable` lock; its own updater is off.
 - **Secrets:** `hosts/ops/secret.sops.yaml` → `discord_bot_token`, `github_token` (aliammar-skynet
   PAT). `GH_TOKEN` reaches the sessions via their environment. The Discord token is written by
   `skynet-discord-token` to `~/.claude/channels/discord/.env`, the file the plugin reads, because
@@ -159,4 +168,5 @@ Claude app. VMID 9091 · 10.10.90.91 · VLAN 90 · server-proxmox-core · 4 vCPU
 - **The Discord bot** "Skynet" (Ali's Developer Portal app): Message Content Intent on, invited to
   the server with View Channels, Send Messages, Send in Threads, Read Message History, Attach Files
   and Add Reactions.
-- **State worth keeping:** `/home/skynet/.claude` (logins, plugin, memory), covered by PBS.
+- **State worth keeping:** `/home/skynet/.claude` (logins, plugin, memory) and `/home/skynet/.gemini`
+  (Antigravity's login and conversations), covered by PBS.

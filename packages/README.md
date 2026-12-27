@@ -26,7 +26,7 @@ a stack's stays in its folder. So the whole list is this table and the one above
 | `skynet-run`, `skynet-incident`, `skynet-digest`, `skynet-report`, `skynet-post` | `modules/agent-runs.nix` | the agent's unattended runs (`hosts/ops/README.md` → Unattended runs) |
 | `skynet-review` | `modules/window.nix` | the evening review of the PRs the window could take (`runbooks/review.md`) |
 | the smoke checks, `smoke.sh` | `stacks/dmz/komga/`, `stacks/dmz/uchiyomi/` | a page read through the app, for `skynet-verify` |
-| `skynet-claude`, `skynet-attach` | `modules/agent.nix` | the agent's sessions on ops |
+| `skynet-claude`, `skynet-attach`, `skynet-agy` | `modules/agent.nix` | the agent's sessions on ops, and Antigravity's (ADR-0025) |
 | `pbs-drift` | `modules/pbs-drift.nix` | PBS's config against `hosts/pbs/etc/`, every morning |
 | the hooks: comin's notice, btrbk's stamp and `latest` link, `storage-keepalive` | `modules/base.nix`, `modules/docker-host.nix`, `hosts/docker-dmz/default.nix` | a few lines each, beside what calls them |
 | `setup.sh`, `undo.sh` | `hosts/pbs/`, `hosts/pve/`, `hosts/unraid/` | what is applied to a machine that isn't NixOS (`hosts/README.md`) |
