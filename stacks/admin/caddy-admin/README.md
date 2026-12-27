@@ -12,7 +12,8 @@
 - **Auth mode:** `forward`: every site except `auth` passes an Authelia login first, then the
   upstream's own login. Direct IPs bypass Caddy and stay the break-glass path.
 - **Files:** `conf/` is mounted at `/etc/caddy` (no secrets in it): `Caddyfile` and
-  `sites/<name>.conf` (one per name). A route edit reloads in place (`recreate.ignore` + `--watch`).
+  `sites/<name>.conf` (one per name). A route edit reloads in place (`recreate.ignore` + `--watch`),
+  within 5 minutes at the latest: the healthcheck loads what's on disk, and fails on a broken file.
   `certs/` (the upstreams' public certs) is mounted at `/etc/caddy-certs`; a change there
   recreates the container, because `--watch` only reacts to config changes. The exporters check
   the Proxmox nodes, PBS and OPNsense against the same files (`stacks/admin/metrics`,
