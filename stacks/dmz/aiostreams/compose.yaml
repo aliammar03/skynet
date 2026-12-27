@@ -5,7 +5,7 @@ services:
   aiostreams:
     container_name: aiostreams
     # Stable releases (v1 ran nightlies); Renovate proposes each one.
-    image: ghcr.io/viren070/aiostreams:v2.39.2@sha256:372af7fc6d6a9c548bd1af6ae4d91fe86727b86eb2912fa075716d1535394a4d
+    image: ghcr.io/viren070/aiostreams:v2.39.3@sha256:64e22915c03535155aae11b11f8b9cd9e2560d8278a3854f5ca639f0836cced5
     restart: unless-stopped
     # secret.sops.env (from v1): SECRET_KEY, DATABASE_URI, AIOSTREAMS_AUTH, and v1's unused OIDC
     # client. oidc.sops.env: AIOSTREAMS_OIDC_CLIENT_SECRET for the apps' Authelia (later files win).
