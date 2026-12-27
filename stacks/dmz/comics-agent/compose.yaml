@@ -5,7 +5,8 @@
 x-discord: &discord
   COMICS_CHANNEL: "1567143468554256395" # #comics
   COMICS_DESK: "1567143806191804476" # the desk: Ali's standing thread in #comics
-  COMICS_ALI: "1351159625533362258" # Ali, the one person it answers and whose ✅ counts
+  COMICS_BACK: "1586713208515727493" # the back room: the thread its schedules and follow-ups run in
+  COMICS_ALI: "1351159625533362258" # Ali, the one person it answers and whose word counts
   COMICS_ROLE: "1567143228409647185" # the bot's own role, which Discord's @ list offers beside it
 services:
   comics-agent:
@@ -42,7 +43,7 @@ services:
     image: docker.io/library/python:3.15.2-alpine3.24@sha256:20a82dbc2783112ddb91d1534603f802d222a3e63e593cd002eb2ac534e70211
     restart: unless-stopped
     command: [python3, -I, /tools/comics_tools.py]
-    # The bot's token (to post a removal in the desk and read Ali's ✅ back) and the apps' keys.
+    # The bot's token (to read what Ali said, and post in the desk) and the apps' keys.
     env_file: [secret.sops.env, tools.sops.env]
     environment:
       <<: *discord
@@ -52,8 +53,8 @@ services:
     mem_limit: 128m
     volumes:
       - ./tools:/tools:ro
-      # The removals waiting for Ali's ✅, kept across restarts; owner 99:100 (hosts/docker-dmz). Not in
-      # the agent's home: it could then write its own approvals.
+      # What waits for Ali's answer, and his rulings, kept across restarts; owner 99:100
+      # (hosts/docker-dmz). Not in the agent's home: it could then answer for him.
       - { type: bind, source: /opt/appdata/comics-agent/tools, target: /state, bind: { create_host_path: false } }
       # SABnzbd's API key, from its own settings.
       - /opt/appdata/clu/sabnzbd/sabnzbd.ini:/sabnzbd/sabnzbd.ini:ro

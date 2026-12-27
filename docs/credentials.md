@@ -42,7 +42,7 @@ outside the lab: `runbooks/survival-kit.md`.
 | the smoke checks' Authelia account `skynet-smoke` | password and its digest in `hosts/ops/authelia-smoke.sops.yaml` (agent-generated); the digest in both Authelias' `users.sops.yml` (Ali) | a login and nothing more: each Authelia denies it every site |
 | Komf's Komga account `komf@aliammar.net` | password in `stacks/dmz/komga/komf.sops.env` (Ali) | Komga's metadata, as an administrator; komga-wiki uses it too |
 | scan-uchiyomi | Ali's Uchiyomi API token, read + write (`stacks/dmz/scan-uchiyomi/secret.sops.env`) | Uchiyomi's library scans |
-| the comics bot (Discord; its own, not Skynet's) | bot token, `stacks/dmz/comics-agent/secret.sops.env` (Ali) | `#comics`, Ali alone; `comics-tools` reads Ali's ✅ with it |
+| the comics bot (Discord; its own, not Skynet's) | bot token, `stacks/dmz/comics-agent/secret.sops.env` (Ali) | `#comics`, Ali alone; `comics-tools` reads what Ali said with it, and posts the agent's news |
 | `comics-tools`' Komga API key and Uchiyomi API token | made by Ali under his accounts, `stacks/dmz/comics-agent/tools.sops.env` | Komga's scans; Uchiyomi read + write + admin |
 | the comics agent's Codex login | Ali's ChatGPT subscription (device code), in `/opt/appdata/comics-agent/home` | its model (ADR-0017) |
 | the arena's lanes | Claude Code's token (`CLAUDE_CODE_OAUTH_TOKEN`, `stacks/dmz/arena/secret.sops.env`, Ali) and Codex's login (device code, `/opt/appdata/arena/codex`) | Ali's Claude and ChatGPT plans, headless (ADR-0018) |
