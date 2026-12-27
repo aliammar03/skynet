@@ -19,7 +19,8 @@
   `stacks/admin/exporters`).
 - **Access log** (the `access_log` snippet, as on caddy-apps): one JSON line per request on stdout,
   so in VictoriaLogs (`CONTAINER_NAME:=caddy-admin`): host, method, status, duration, size, and the
-  URI's first path segment only; no headers, query or client address.
+  URI's first path segment only; no headers, query or client address. A failed request's own line is
+  cut the same way, but keeps the client's address.
 - **Data:** `/opt/appdata/caddy-admin/{data,config}`: certs and ACME account. Re-issuable; no backup
   needed.
 - **Secrets:** `secret.sops.env`: `CLOUDFLARE_API_TOKEN` (Zone → DNS → Edit, `aliammar.net` only).
