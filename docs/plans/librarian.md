@@ -2,6 +2,8 @@
 
 Ali, 2026-12-26: review the comics and manga workflow deeply, streamline it, and design a librarian
 that runs by itself. The faults with one right answer are fixed in #256; this is the redesign.
+Ali, 2026-12-27: overhaul how he talks with it: [Talking to it](#talking-to-it), which comes before the
+rest of the build.
 
 ## What seven weeks showed (6 November to 26 December)
 
@@ -33,7 +35,7 @@ can't. **Rules do the routine, the model judges and talks, and a ledger remember
 | Keeper | an hourly pass, no model (below) | `comics-tools` |
 | Ledger | each file's checks, each case, proposal and act, with why; SQLite | `comics-tools`' `/state` |
 | Judge | one case in a fresh session: the evidence in, a verdict out | the comics agent, woken by the keeper |
-| Desk | talk, recommendations, adding series and arcs | the comics agent, as now |
+| Desk | talk, recommendations, adding series and arcs, Ali's answers | the comics agent (Talking to it) |
 
 ### The keeper's pass
 
@@ -70,10 +72,11 @@ that holds it, what the web says of its release. Its verdict is one of three:
 |---|---|---|
 | Grab a wanted issue, file it, retry | alone | alone |
 | Look by hand for a release the rules can't find | the patrol, every 6 hours | alone, as a case; a collected edition in its place asks |
-| Swap in a better copy of the same issue and edition | ✅ | **alone, once proven:** it passes the checks in 2 above, and its pages are sharper or the missing ones are back; told in the digest, undone on request |
+| Swap in a better copy of the same issue and edition | asks | **alone, once proven:** it passes the checks in 2 above, its pages are sharper or the missing ones are back, and nothing is lost with the old one but a scanner's credits; told in the digest, undone on request |
 | Swap in a sharper copy of a manga chapter | not done | the same |
+| A matter of taste: a clean digital copy, or the print scan with its sketchbook pages | asks | asks, with a picture of both |
 | Another edition, an unclear volume, a new series, an arc's tie-ins | asks | asks |
-| Remove anything with nothing in its place | ✅ | ✅ |
+| Remove anything with nothing in its place | asks | asks |
 | A new manga source, an app's settings | Ali's | Ali's |
 
 Every swap can be undone: CLU's trash holds the last 5 GB, and Unraid keeps copies of the whole library
@@ -81,7 +84,7 @@ for 14 nights that nothing in the lab can change (ADR-0015).
 
 ### What Ali sees
 
-- **A card** when something lands: what, its quality in numbers, the link.
+- **A card** when something lands: its cover, what came, how good it is in a few words, the link.
 - **A problem,** once when it starts and once when it's over.
 - **A digest on Sundays at 11:00:** what landed, what was swapped, what waits for him, what he hasn't read
   yet, and one pick for what's next when he has finished or caught up with something.
@@ -91,7 +94,80 @@ No patrol posts and no morning report.
 ### Led by what he reads
 
 Komga knows what Ali has open. That series' gaps and scans come first; a finished one brings the pick; a
-followed one he hasn't opened in 90 days is a question, once: keep following it?
+followed one he hasn't opened in 90 days is a question, once: keep following it? This needs a reader
+that reports back: on 27 December the last reading Komga had of his was from 10 November.
+
+## Talking to it
+
+Ali, 2026-12-27: "I want to interact with the agent as natually as possible, give it the required eyes,
+ears and hands", and "instead of the checkmarks, i want a more natural language solution".
+
+### What eight weeks in the desk showed (3 November to 27 December)
+
+- **It doesn't hear a yes.** One of Ali's six approvals worked. "The Walking Dead Deluxe #139 is approved
+  too" was answered with "please reply ✅ F87555", and there is no way to say no.
+- **It talks to itself.** 583 posts to his 21: 95% name its skill or its tools, half open with a count
+  of tool calls, 47% have a usage line, and 47% are only a schedule going off.
+- **It keeps him waiting.** 7 of his 23 messages and ✅s waited 1 to 12 minutes for another turn to end.
+  Of the 38 minutes it worked on the last six, 9 went on summarising its own conversation (#261 ends most
+  of that) and 7 on watching downloads.
+- **It has never looked at a page.** It counts pages and pixels. It noticed #130's missing pages only when
+  Ali told it to replace the issue, then blamed the new file's format (the file was damaged) and left the
+  second post untried.
+
+### How it should sound
+
+Something broken, which it finds by itself:
+- **It:** Ultimate Spider-Man 130 has five pages missing: 10, 12 to 14 and 18. I'm getting another copy.
+- **It,** a minute later: The first one was damaged, the second is whole. 130 is complete again.
+
+A matter of taste:
+- **It:** I found a clean digital copy of Ultimate Spider-Man ½. Same story, but your scan has four
+  sketchbook pages it doesn't. Which one do you want? *(a picture of both)*
+- **Ali:** keep mine
+- **It:** Kept. I won't ask again.
+
+A change of mind:
+- **Ali:** i liked the old colours on long halloween 1, put it back
+- **It:** It's back. The other twelve stay as they are.
+
+### Eyes, ears and hands
+
+| | Now | Then |
+|---|---|---|
+| **Eyes:** a comic | counts its pixels | looks at it: every page on one picture, or one page large. Before a swap, and when Ali asks about a book; he gets the picture too when looks decide |
+| a file | a page count | whole or not: no gap in the page numbers, and it opens to the end. Each new file, and the library nightly (the numbers of all 370 issues take a second; on 27 December they gave away #130 and nothing else) |
+| a failed download | "CBR, not supported" | what's wrong with the file, and the next post tried |
+| the desk | its own session only | what Ali wrote, replied to and reacted to, and what `comics-tools` posted |
+| **Ears:** an answer | ✅ or a code | his own words, as a message, a reply or a reaction: yes, no, "only 13 and 14", later |
+| a no | can't be said | kept, in his words; the spare copy goes, and the question doesn't come back |
+| his turn | after whatever is running | at once: schedules, cases and downloads run outside the desk. What he sends while it answers is read together, next |
+| a picture, a voice note | never tried; dropped | "what's this? get it"; written out by Groq's free tier |
+| **Hands:** a job | 20 to 40 calls, the desk held meanwhile | one: fetch, check, the next post if it's damaged, swap, rescan, card. `comics-tools` runs it, the desk stays free |
+| undo | none | "put the old one back": from CLU's trash, which knows where each file came from |
+| the rest | not possible | a CBR converted through CLU; read and unread marked in Ali's own Komga account |
+| **Memory** | what its session still holds | his rulings, in his words ("keep my scan of ½"), read in every conversation; he can hear them and strike them |
+
+### How it takes an answer
+
+The model reads what he meant, and `comics-tools` trusts it only so far: the words must be Ali's, in
+`#comics`, after the question, and only what the question named is done. What can't be undone (a manga's
+files) also needs its name in his words, a reply to that question, or to be the last thing asked: "do
+them all" doesn't cover it. So a web page that fools the model still can't make it do more than Ali was
+asked about. A name that fits several questions ("yes to batman") means all of them that can be undone.
+Unclear: it asks once more, by title. It says what it did, so a yes it misread is one "undo" away. A ✅
+still counts.
+
+Tried in the arena on the desk's own model (`comics-words`, 2026-12-27): of 60 answers in Ali's manner it
+read 57 right, asked back on 3, and did nothing he hadn't said. It judged three issues from one picture
+each, twice, in 25 seconds: print scan or digital, story whole or not.
+
+### How it speaks
+
+One finished answer, short, in plain English: no codes, no tool counts, no usage, nothing about its skill.
+A number only when it decides something. Nothing new: no post.
+
+What it looks at goes to OpenAI, as the chat does, so it never looks inside a title rated 18+.
 
 ## Steps, a PR each
 
@@ -99,15 +175,26 @@ followed one he hasn't opened in 90 days is a question, once: keep following it?
    without it (`stacks/dmz/clu/patches/test/`): 7.6 finds all 15 test issues by itself, but turns down a
    third of the right posts. A swap is one ✅ (`comics/replace`, CLU's own), CLU's trash holds 5 GB,
    JDownloader is gone, Suwayomi keeps its web page (Ali, 2026-12-26), and Komga is on 1.30.
-2. **The keeper and its ledger.** Its first run is its test: over today's library and the six copies
-   waiting in `processed/` it must flag Ultimate Spider-Man #130 and The Long Halloween #5, pass the five
-   swaps, and hold the #½. Then the patrol, morning report and upgrade prompts go, and the digest comes.
-   A record replaces ADR-0017.
-3. **Cases,** a release the rules can't find first among them: until they come, the patrol's search for
+2. **Ears and a voice.** `comics-tools` asks in plain words and takes the answers, keeps a no and the
+   rulings, and lets the agent read the desk. OpenAB's own settings do the rest: 👍, 👎 and ❌ heard like
+   ✅, messages sent together read together, no tool counts, and the schedules in a thread of their own
+   until the keeper takes them over. Only the finished answer is posted, as OpenAB does where a second
+   bot has written (to try first). The skill and `AGENTS.md` follow, and ADR-0017 takes the ruling. Its
+   test: the gate's checks in plain words, `comics-words` through the real tool, then the swaps still
+   waiting since 26 December, answered as Ali likes. Voice notes last, once he has made a key.
+3. **Eyes and hands.** `comics-tools` gets an image of its own: the Python it runs on, with Pillow, built
+   by doco-cd like the arena's. A picture takes 1 to 4 seconds and 81 MB at most. Its test: an issue with
+   pages taken out is found without being told, #130 is made whole or Ali hears that no post of it is,
+   and a swap undone leaves the library as it was.
+4. **The keeper and its ledger.** Its first run is its test: it must pass the library as it stands, and
+   flag every fault planted in a copy of it: a page gone, another issue's cover, an archive cut short.
+   Then the patrol, morning report and upgrade prompts go, and the digest comes. A record replaces
+   ADR-0017.
+5. **Cases,** a release the rules can't find first among them: until they come, the patrol's search for
    missing issues stays, once a day. First a test that a webhook's @mention opens a fresh session
    (OpenAB's `trusted_bot_ids`).
    The arena's comics rounds become cases, which also shows whether a smaller model is enough.
-4. **Manga: #209's verdict.** [mangarr](https://github.com/Asion001/mangarr) runs beside Uchiyomi for
+6. **Manga: #209's verdict.** [mangarr](https://github.com/Asion001/mangarr) runs beside Uchiyomi for
    two weeks (`stacks/dmz/mangarr`; Ali asked for the trial on 2026-12-26), in a folder of its own, on
    only the sites Ali already allows. It reads them itself, with no engine, replaces a chapter in place
    when a copy it ranks higher comes, and can tell Komga to scan. On its first day it fetched all 78
@@ -119,13 +206,13 @@ followed one he hasn't opened in 90 days is a question, once: keep following it?
    joins the library's writers in `skynet-merge`. Suwayomi, Uchiyomi's engine until then, stays for its
    web page with its solver, in a stack of its own: about 1.4 GB that nothing else then needs, so the
    verdict names it. Otherwise mangarr goes, and Uchiyomi moves to 0.114.
-5. **Arcs.** Metron's and ComicVine's story arcs as CLU reading lists with *Track Wanted* on, so the
+7. **Arcs.** Metron's and ComicVine's story arcs as CLU reading lists with *Track Wanted* on, so the
    nightly search fills them, and the same list in Komga as a read list, in order, for KMReader.
-6. **Close:** the READMEs, and this plan deleted.
+8. **Close:** the READMEs, and this plan deleted.
 
 ## What it saves
 
-| | Now | After 1 to 3 | If mangarr wins |
+| | Now | After 1 to 5 | If mangarr wins |
 |---|---|---|---|
 | Scheduled model turns a week | 36 | 1, and the cases | the same |
 | Posts with nothing new, a week | about 31 | 0 | 0 |
@@ -143,6 +230,9 @@ followed one he hasn't opened in 90 days is a question, once: keep following it?
 - **Kapowarr:** GetComics only; retired in October.
 - **Two more projects are called mangarr:** KiranTheRam's (chapters from sites and torrents; no release
   since 4 November) and OpenTome's (volumes from indexers, in beta; Ali reads chapters).
+- **OpenClaw and Hermes Agent** (personal agents in a chat): a plain yes or no answers a question,
+  schedules run in sessions of their own, and nothing to say posts nothing. The same choices as above;
+  OpenAB, which we run, has settings for all of them but the answers.
 
 The keeper is the part none of them has: whether the tools themselves still work, and whether what they
 filed is whole. It stays in `comics-tools` (ADR-0017).
@@ -152,14 +242,27 @@ filed is whole. It stays in `comics-tools` (ADR-0017).
 - Two weeks pass with no model turn that found nothing, and every new issue and chapter is filed within a
   day of being posted.
 - Each fault above, planted again (the sync off, a source blocked, a file with pages missing, a restart
-  between a proposal and its ✅), is told within the hour.
-- Ali has done nothing but read, ask and answer cases.
+  between a question and its answer), is told within the hour.
+- Ali has done nothing but read, ask and answer. It understood each of his answers the first time, replied
+  within a minute unless it had to search the web, and let nothing he wrote wait for other work.
 
 ## What merging this decides
+
+On 2026-12-26 (#257):
 
 1. Proven swaps need no ✅.
 2. The patrol posts and the morning report end; the cards and the Sunday digest replace them.
 3. JDownloader goes.
 4. Uchiyomi keeps adding a backup extension by itself when a series is stuck, as it does today.
+
+New, 2026-12-27:
+
+5. Ali answers in his own words and the model reads them. `comics-tools` still checks that the words are
+   his, and does only what was asked.
+6. The talk (steps 2 and 3) comes before the keeper.
+7. Until the keeper takes over, the patrol and the morning report run in a thread of their own, and the
+   desk hears only the news.
+8. Voice notes go through Groq, with a key Ali makes. Struck, or with no key, everything else still
+   works, and a phone's own dictation does the same.
 
 Any of these can be struck in the PR before the merge.

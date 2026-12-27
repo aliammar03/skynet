@@ -41,6 +41,8 @@ each kind of thing lives; work in flight is in `docs/plans/`.
   origin`, `git switch <branch>` (not checked out in your worktree), `nix shell nixpkgs#sops -c sops
   <file>` with the exact lines to set, `git add <file>`, `git commit -m "…"`, `git push origin
   <branch>`, `git switch main`. Never a step in prose ("put it in, then commit and push").
+- **English only,** the one language Ali speaks: chat, PRs, docs, code, test data, and every agent or
+  app that talks to him. What comes in another language reaches him translated.
 - Docs state current truth, tersely. No incident stories in docs.
 - Work of several PRs starts as a plan, `docs/plans/<slug>.md`, in a PR of its own: Ali's merge
   approves it, its PRs follow, and the last one deletes it. A plan marked outline is fleshed out in
