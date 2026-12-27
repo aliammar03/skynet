@@ -5,15 +5,15 @@
 # The tests themselves are the Skynet agent's working files (/opt/appdata/arena/work/tests), not git.
 # The lanes hold no app key and reach no app: their only networks are their world's and the internet.
 # No door: nothing reaches the stack from outside.
-x-python: &python
-  image: docker.io/library/python:3.15.2-alpine3.24@sha256:20a82dbc2783112ddb91d1534603f802d222a3e63e593cd002eb2ac534e70211
+x-common: &common
   restart: unless-stopped
   environment:
     TZ: Asia/Karachi
   mem_limit: 256m
 
 x-world: &world
-  <<: *python
+  <<: *common
+  build: ../comics-agent/tools # comics-tools' image: Python, with Pillow
   command: [python3, -I, /arena/engine/world.py]
   # A test's frozen files (the comics test's library): sparse, a few MB however big they say they are.
   # Explicit modes, so a restart keeps them writable (runbooks/new-stack.md → tmpfs).
@@ -42,7 +42,8 @@ x-lane: &lane
 
 services:
   arena:
-    <<: *python
+    <<: *common
+    image: docker.io/library/python:3.15.2-alpine3.24@sha256:20a82dbc2783112ddb91d1534603f802d222a3e63e593cd002eb2ac534e70211
     container_name: arena
     command: [python3, -I, /arena/engine/arena.py]
     volumes:

@@ -1,0 +1,2 @@
+# comics-tools' image (Dockerfile): the wheel for its Python on Alpine, x86-64.
+pillow==13.0.0 --hash=sha256:e892354a424b1e82a78ba16785822bdd40de06f19446a3d4a28047df1a4f8932

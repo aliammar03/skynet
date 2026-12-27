@@ -13,8 +13,10 @@ than a gap.
 - **The year in a post is the cover year,** often the next year for an issue on sale late in the
   year: search with the cover year (`cover_date` in `wanted`).
 - **Decimal issues** are written several ways (½, 0.5, 000.5): match them by value.
-- **Prove it before you file it.** A post with no year, a bare abbreviation or sparse ComicInfo proves
-  nothing: `inspect` it against the issue (pages, ComicInfo). Unproven is a gap, not a fill.
+- **English only.** A post named FRENCH, SWEDiSH or ITA is never it.
+- **Prove it.** A post with no year, a bare abbreviation or sparse ComicInfo proves nothing. Once it's in,
+  look at it: its cover against the issue's own (the web has it), and its credits page. Unproven is a
+  gap, not a fill.
 
 ## Is it the right edition?
 
@@ -34,14 +36,17 @@ Digital, always; among digital copies, the bigger file.
   same release.
 - **Scans** of print copies ("c2c") vary by a few pixels from page to page. An issue that exists only
   as scans: the cleanest scan.
-- `inspect` samples the cover, page 2, the middle and the last page: judge by the interior pages.
+- `inspect` samples the cover, page 2, the middle and the last page: judge by the interior pages. Look at
+  one of them, large, when that doesn't settle it: a scan has paper in it, grain, a shadow at the spine,
+  a page a little askew.
 
 ## Damaged and failed posts
 
-- A post damaged at upload fails on every server ("articles were malformed", "cannot be completed"):
-  take another post. A REPOST of the same release is often the complete one.
-- A post that failed once (`sab/history?failed=1`) fails again.
-- CBR is fine: CLU converts it to CBZ when it files.
+- `comics/get` takes the next post itself when one won't download, is damaged or lacks pages, and
+  remembers those that were no good.
+- A post damaged at upload fails on every server ("articles were malformed", "cannot be completed"). A
+  REPOST of the same release is often the complete one.
+- CBR is fine: CLU converts it to CBZ as it comes. One still a CBR in `processed/` is damaged.
 
 ## GetComics
 

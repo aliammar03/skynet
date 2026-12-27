@@ -85,7 +85,7 @@
     `verify_xff_header` 0, the Easynews server above with 20 connections and 5 articles per request;
     in `sabnzbd.ini` while it's stopped (its API refuses these two), `local_ranges =
     10.10.100.35/32,` and `inet_exposure = 3`.
-- **Patches:** `patches/apply.py` fixes fifteen things in CLU v7.6 at each start, before CLU's
+- **Patches:** `patches/apply.py` fixes sixteen things in CLU v7.6 at each start, before CLU's
   entrypoint (its `clu-patch:` lines in the log). By name:
   - `bigger-post-wins-ties`: among results with the same score the bigger post wins (CLU takes the
     first: All Star Superman #1 came as a scan);
@@ -105,11 +105,16 @@
     `Ultimate.Spider-Man.064-000`) is read with spaces, a decimal issue (`001.5`) keeping its dot, and
     a trailing "REPOST" is ignored. CLU matches none of them;
   - `other-editions`: another edition of an issue (a director's cut, a preview, a `digital-mobile` or DC
-    W.I.P. reformat, a noir or facsimile edition) is never the issue, unless the series is that
-    edition: with the regular post absent CLU takes The Last Ronin #1's Director's Cut;
+    W.I.P. reformat, a noir or facsimile edition), or one in another language, is never the issue,
+    unless the series is that edition: with the regular post absent CLU takes The Last Ronin #1's
+    Director's Cut, and it scores a French copy as high as the English one;
   - `failover`: when SABnzbd fails a post (articles missing or damaged), CLU grabs the next-best accepted
     one, until one completes or none is left, and never takes a failed post again (kept, as title and
     size, in `/config/skynet_failed_posts.json`);
+  - `damaged-posts`: a finished download is read to its end before it's unpacked and filed, and one that's
+    damaged is a failed post, so the next is taken. SABnzbd calls it complete (what was posted was
+    damaged already), CLU can't unpack it, and the issue stays missing with a broken file in
+    `processed/`;
   - `retry-failed-downloads`: a download that failed outright leaves its issue to the next nightly
     search: CLU holds every queued issue off for seven days. One that completed but wasn't filed is
     still held, CLU's guard against fetching it again every night;
@@ -124,22 +129,22 @@
     deleted;
   - `half-issues`: a half issue is one number however it's written (Metron's "½", a download's "000.5",
     "1/2"), and is filed as `#000.5`, which sorts before #1. CLU never pairs "½" with ".5";
-  - `issue-dates`: a read-only route, `GET /api/skynet/issue-dates`, lists each filed issue's file with
-    Metron's cover date and the day it went on sale: an issue's ComicInfo holds only the cover month,
-    and no route of CLU's gives the day for a series it doesn't follow. comics-tools' `comics/dates`
-    sets Komga's release dates from it;
+  - `issue-dates`: a read-only route, `GET /api/skynet/issue-dates`, lists each filed issue's file with its
+    series and number, Metron's cover date and the day it went on sale: an issue's ComicInfo holds only
+    the cover month, and no route of CLU's gives the day for a series it doesn't follow. comics-tools sets
+    Komga's release dates from it (`comics/dates`), and finds which issue a broken file is;
   - `trash-in-order`: a full trash gives up first what went into it first. CLU goes by each file's own
     date, so a comic from October, swapped out a minute ago, would go before others trashed weeks back,
     and `comics/undo` couldn't bring it back.
 
   A fix whose text CLU's code no longer has (after an update) is left out with a `clu-patch:` line,
-  and that whole file runs as shipped, so one moved line in `usenet.py` drops its four fixes. The test
+  and that whole file runs as shipped, so one moved line in `usenet.py` drops its five fixes. The test
   fails on that, in CI too, so an update merges only once `apply.py` fits it. On a CLU update or a
   change to `apply.py`, from ops: `patches/test/run.sh --each`. It runs, with no network:
   - CLU's matcher on `test/posts.json`: 517 real posts for 15 issues that tripped it, each labelled. It
     has to find all 15, always the best copy, recognise 44 of the 49 right posts and take no wrong one;
   - its filing match on file names like ones that stuck;
-  - CLU whole, on a made-up library: its nightly search, a post that fails, its filing, its search
+  - CLU whole, on a made-up library: its nightly search, a post that fails or is damaged, its filing, its search
     window, and the swap of a library file and its undoing, which `comics/replace` and `comics/undo`
     lean on;
   - then all of it again with each fix left out in turn. One that no test misses is CLU's own now: drop

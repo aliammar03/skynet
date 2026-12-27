@@ -56,3 +56,8 @@ Ali's rulings since:
   back from Discord, and does only what he asked for himself or was asked about by name. What can't be
   undone is always asked first. A no is kept, and an undo is his for the asking. Its schedules run in a
   thread of their own, and the desk hears only the news.
+- 2026-12-27: a copy proven better goes in without his word: whole, in colour if his was, nothing of his
+  lost with the old one but a scanner's credits, and his wasn't whole, was less sharp, or was a second copy
+  of another issue. `comics-tools` proves it, by looking at both page by page, which takes Pillow beside
+  the standard library, in an image of its own. What it or the agent looks at is never rated 18+: the
+  agent's looks go to OpenAI.

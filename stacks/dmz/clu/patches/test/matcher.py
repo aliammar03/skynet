@@ -2,7 +2,8 @@
 
 Run by run.sh inside CLU's image after apply.py, offline: CLU's indexers are replaced by one that
 answers every query with the issue's posts, and its own search scores them and picks one. Two
-passes: with every post, and with the right ones removed (any pick there is a wrong download).
+passes: with every post, and with the right ones removed (any pick there is a wrong download). Then
+the same issue in other languages, named as Usenet names them: only the English ones may count.
 Exits 1 when the numbers are worse than our fixes make them (WANT).
 """
 
@@ -73,9 +74,19 @@ for case in cases:
         wrong_grabs += 1
         notes.append(f"  right post absent, takes: {case['case']}: {case['posts'][pick]['title']}")
 
+english = ["Absolute Batman 002 (2024) (Digital) (Zone-Empire)", "Absolute Batman 002 - The Russian Connection (2024) (Digital) (Zone-Empire)",
+           "Absolute Batman 002 (2024) ENGLISH"]
+others = ["Absolute.Batman.002.2024.GERMAN.HYBRiD.COMiC", "Absolute Batman 002 (2024) (French) (Digital)", "Absolute Batman 002 (2024) (ITA)",
+          "Absolute Batman 002 [2024] [Spanish]", "Absolute.Batman.T02.2024.FRENCH.HYBRiD.COMiC.CBZ"]
+issue = {"series": "Absolute Batman", "issue": "2", "cover_date": "2024-11-01", "store_date": None, "volume": 1, "volume_year": 2024, "publisher": "DC Comics", "aliases": []}
+accepted, _ = search(issue, [(i, {"title": t, "size": 50_000_000}) for i, t in enumerate(english + others)])
+languages = accepted == set(range(len(english)))
+if not languages:
+    notes.append(f"  other languages: took {[(english + others)[i] for i in sorted(accepted)]}")
+
 n = len(cases)
 print(f"issue found {got}/{n} · best copy {best}/{n} · wrong picks {wrong} · right posts recognised "
       f"{found}/{total} · wrong posts accepted {wrong_accepted} · wrong grabs, right post absent {wrong_grabs}/{n}")
 print("\n".join(notes))
 sys.exit(0 if best >= WANT["best copy"] and found >= WANT["right posts recognised"]
-         and not wrong + wrong_accepted + wrong_grabs else 1)
+         and not wrong + wrong_accepted + wrong_grabs and languages else 1)

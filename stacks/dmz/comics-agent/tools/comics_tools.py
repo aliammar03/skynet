@@ -1,11 +1,14 @@
-"""comics-tools (ADR-0017): the comics agent's hands, and its ears.
+"""comics-tools (ADR-0017): the comics agent's hands, its ears and its eyes.
 
 A fixed list of verbs over CLU, SABnzbd, Komga, Uchiyomi and the desk, for the agent in `comics-agent`,
 which reaches this on the stack's `backend` and holds no key: every key is here. `GET /` lists the verbs;
-anything else is refused. Grabs are capped at 360 an hour. A file of the library is replaced or removed
-on Ali's word alone: the agent reads what he meant, and this reads his words back from Discord, checks
-that he asked for it or was asked about it by name, and does that much. Answers carry no URL (an
-indexer's NZB link holds its API key) and no key. Python's standard library only.
+anything else is refused. Grabs are capped at 360 an hour. A file of the library is removed, or replaced
+by another edition or a copy that lacks some of it, on Ali's word alone: the agent reads what he meant,
+and this reads his words back from Discord, checks that he asked for it or was asked about it by name,
+and does that much. A copy proven better goes in without him (`weigh`). What takes time runs here while
+the agent talks: comics fetched, checked and put in place, and the library looked over each morning.
+Answers carry no URL (an indexer's NZB link holds its API key) and no key. Python's standard library, and
+eyes.py beside this file, whose pictures take Pillow (./Dockerfile).
 """
 import collections
 import concurrent.futures
@@ -16,6 +19,7 @@ import re
 import secrets
 import socket
 import struct
+import sys
 import threading
 import time
 import unicodedata
@@ -23,6 +27,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # which `python3 -I` leaves out
+import eyes  # noqa: E402
 
 E = os.environ
 CLU, SAB = "http://clu:5577", "http://sabnzbd:8080"
@@ -34,10 +41,10 @@ AUTH = {
     DISCORD: {"Authorization": "Bot " + E.get("DISCORD_BOT_TOKEN", ""), "User-Agent": "DiscordBot (https://github.com/aliammar03/skynet, 1)"},
 }
 GRABS_PER_HOUR = 360
-LOCK, SWAPS = threading.Lock(), threading.Lock()
+LOCK, SWAPS, LOOKING = threading.Lock(), threading.Lock(), threading.Lock()  # LOOKING: one picture at a time, for its memory
 SERIES, RESULTS, QUESTIONS, RULINGS, SPENT, GRABS, ME = {}, {}, {}, [], set(), collections.deque(), {}
 URLS = re.compile(r"\b(?:https?|nntps?)://[^\s\"'<>]+")
-IMAGES = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".jxl")
+IMAGES = eyes.IMAGES
 
 
 class Refused(Exception):
@@ -46,12 +53,19 @@ class Refused(Exception):
         self.status = status
 
 
-def call(method, url, body=None, timeout=120, raw=False):
+def call(method, url, body=None, timeout=120, raw=False, pictures=()):
     base = next((b for b in AUTH if url.startswith(b)), None)
     headers = {"User-Agent": "comics-tools/1.0 (a home library)", **AUTH.get(base, {})}
+    data = None if body is None else json.dumps(body).encode()
     if body is not None:  # Uchiyomi refuses a JSON content type without a body
         headers["Content-Type"] = "application/json"
-    req = urllib.request.Request(url, None if body is None else json.dumps(body).encode(), headers, method=method)
+    if pictures:  # Discord's way: the message as one part of a form, each file as another
+        edge = secrets.token_hex(16)
+        part = lambda head, content: f"--{edge}\r\nContent-Disposition: form-data; {head}\r\n\r\n".encode() + content + b"\r\n"  # noqa: E731
+        data = part('name="payload_json"\r\nContent-Type: application/json', data) + b"".join(
+            part(f'name="files[{i}]"; filename="{i + 1}.jpg"\r\nContent-Type: image/jpeg', p) for i, p in enumerate(pictures)) + f"--{edge}--\r\n".encode()
+        headers["Content-Type"] = f"multipart/form-data; boundary={edge}"
+    req = urllib.request.Request(url, data, headers, method=method)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             data = r.read()
@@ -146,16 +160,6 @@ def comics_set_aliases(a):
     return call("PUT", f"{CLU}/api/series/{int(sid)}/search-aliases", {"aliases": ",".join(n.replace(",", " ") for n in names)})
 
 
-@verb("POST", "/comics/check", "series_id → CLU searches and grabs that series' missing issues (op_id; see /comics/op)")
-def comics_check(a):
-    return call("POST", f"{CLU}/api/series/{int(need(a, 'series_id')[0])}/check-missing")
-
-
-@verb("GET", "/comics/op", "id (op_id) → a CLU operation's progress; null when it has finished")
-def comics_op(a):
-    return call("GET", f"{CLU}/api/operation/{q(need(a, 'id')[0])}").get("operation")
-
-
 @verb("POST", "/comics/skip", "series_id, issues: [numbers], [undo] → CLU skips those issues (off the wanted list: an arc's edges), or wants them again")
 def comics_skip(a):
     sid, issues = int(need(a, "series_id")[0]), [str(n) for n in need(a, "issues")[0]]
@@ -166,10 +170,12 @@ def comics_skip(a):
 
 @verb("POST", "/comics/follow", "series_id, follow: true|false → whether CLU's nightly search looks for the series' new and missing issues")
 def comics_follow(a):
-    sid, follow = int(need(a, "series_id")[0]), a.get("follow")
-    if follow not in (True, False, "true", "false"):
+    sid, follow = int(need(a, "series_id")[0]), yes(a, "follow")
+    if follow is None:
         raise Refused(400, "follow: true or false")
-    return call("POST", f"{CLU}/api/series/{sid}/monitored", {"enabled": follow in (True, "true")})
+    r = call("POST", f"{CLU}/api/series/{sid}/monitored", {"enabled": follow})
+    JOBS["until"] = [s for s in JOBS["until"] if s != sid]
+    return r
 
 
 def collection(sid):
@@ -197,7 +203,7 @@ def comics_series(a):
             "issues": {n: (v.get("file_path") if v.get("found") else None) for n, v in st.items()}}
 
 
-@verb("POST", "/comics/search", "series, issue, [year (cover year)], [volume], [limit 25] → Usenet posts, scored by CLU (ids)")
+@verb("POST", "/comics/search", "series, issue, [year (cover year)], [volume], [limit 25] → Usenet posts, scored by CLU (ids, for comics/get's `posts`)")
 def comics_search(a):
     series, issue = need(a, "series", "issue")
     r = call("POST", f"{CLU}/api/usenet/search", {"series": series, "issue": str(issue), "issue_year": a.get("year"),
@@ -215,11 +221,8 @@ def comics_search(a):
     return {"total": len(ranked), "errors": r.get("errors"), "results": out}
 
 
-@verb("POST", "/comics/grab", "result (an id from search) → SABnzbd downloads it for CLU, which files it if wanted")
-def comics_grab(a):
-    x = RESULTS.get(need(a, "result")[0])
-    if not x:
-        raise Refused(404, "no such result; search again")
+def grab(x):
+    """A post (one of RESULTS) to SABnzbd for CLU, named as the issue; the id of its download in CLU."""
     with LOCK:
         now = time.time()
         while GRABS and GRABS[0] < now - 3600:
@@ -228,16 +231,17 @@ def comics_grab(a):
             raise Refused(429, f"{GRABS_PER_HOUR} grabs in the last hour; wait")
         GRABS.append(now)
     name = re.sub(r"[/\\#]", " ", f"{x['series']} {x['issue']}").strip() + ".cbz"
-    return call("POST", f"{CLU}/api/usenet/grab", {"nzb_url": x["nzb_url"], "filename": name, "series": x["series"], "issue": x["issue"]})
+    return call("POST", f"{CLU}/api/usenet/grab", {"nzb_url": x["nzb_url"], "filename": name, "series": x["series"], "issue": x["issue"]})["download_id"]
 
 
-@verb("GET", "/comics/downloads", "→ CLU's latest Usenet downloads (each with the post it took), and the files waiting in processed/ to be filed")
+@verb("GET", "/comics/downloads", "→ CLU's latest Usenet downloads (each with the post it took), and the files waiting in processed/: to be filed, or strays; `spoken_for`: a job's or a question's")
 def comics_downloads(a):
     d = call("GET", f"{CLU}/api/usenet/downloads")["downloads"][-int(a.get("limit") or 30):]
     keys = ("filename", "series", "issue", "status", "stage", "percent", "error")
     # skynet_post: the post's title and size, kept by our fix `failover` in CLU; the release a report names.
     return {"downloads": [{**{k: x.get(k) for k in keys}, "post": (x.get("skynet_post") or [None])[0]} for x in d],
-            "processed": sorted(os.listdir("/downloads/processed")), "temp": sorted(os.listdir("/downloads/temp"))}
+            "processed": sorted(set(os.listdir(PROCESSED)) - (mine := {os.path.basename(p) for p in spoken_for()})), "spoken_for": sorted(mine),
+            "temp": sorted(os.listdir(TEMP))}
 
 
 @verb("POST", "/comics/file", "→ CLU files what waits in processed/ now, for issues it still wants")
@@ -256,16 +260,24 @@ def comics_cover(a):
     return {"success": bool(r.get("success")), "cover": r.get("thumbnail_path") or f"{folder}/folder.png"}
 
 
+PROCESSED = "/downloads/processed"  # where CLU leaves what it has unpacked and named: a wanted issue goes on into the library
 KOMGA_CLU = "/books/Comics/clu/"  # CLU's library (/data here) as Komga sees it
+
+
+def komga_books(what, value):
+    """Komga's books in a library (libraryId) or a series (seriesId)."""
+    return call("POST", f"{KOMGA}/api/v1/books/list?unpaged=true", {"condition": {what: {"operator": "is", "value": value}}})["content"]
+
+
+def komga_comics():
+    return komga_books("libraryId", next(x["id"] for x in call("GET", f"{KOMGA}/api/v1/libraries") if x["name"] == "Comics"))
 
 
 @verb("POST", "/comics/dates", "→ each filed issue's release date in Komga set to the day it went on sale (Metron's, through CLU) and locked; an issue Metron has no such day for keeps its cover month, and a date already locked (set before, or by hand) stays")
 def comics_dates(a):
     days = {d["path"]: d["store_date"] for d in call("GET", f"{CLU}/api/skynet/issue-dates") if d.get("store_date")}
-    lib = next(x["id"] for x in call("GET", f"{KOMGA}/api/v1/libraries") if x["name"] == "Comics")
-    books = call("POST", f"{KOMGA}/api/v1/books/list?unpaged=true", {"condition": {"libraryId": {"operator": "is", "value": lib}}})["content"]
     out = collections.Counter()
-    for b in books:
+    for b in komga_comics():
         day = days.get("/data/" + b["url"][len(KOMGA_CLU):]) if b["url"].startswith(KOMGA_CLU) else None
         if b["metadata"].get("releaseDateLock"):
             out["locked"] += 1
@@ -317,14 +329,14 @@ def dims(head):
     return None
 
 
-@verb("GET", "/comics/inspect", "path (a file from series or downloads, or a chapter in manga/status' folder) → format, pages, page sizes, ComicInfo")
+@verb("GET", "/comics/inspect", "path (a file from series or downloads, or a chapter in manga/status' folder) → format, pages, those missing from their numbering, page sizes, ComicInfo")
 def comics_inspect(a):
     path = inside(need(a, "path")[0])
     out = {"path": path, "mb": round(os.path.getsize(path) / 1e6, 1)}
     with open(path, "rb") as f:
         magic = f.read(4)
     if magic[:2] != b"PK":
-        return {**out, "format": "rar" if magic == b"Rar!" else magic.hex(), "note": "not a CBZ; CLU converts CBR to CBZ when it files"}
+        return {**out, "format": "rar" if magic == b"Rar!" else magic.hex(), "note": "not a CBZ: CLU converts every CBR as it comes, so one that's still one is damaged"}
     with zipfile.ZipFile(path) as z:
         names = [n for n in z.namelist() if not n.endswith("/")]
         pages = sorted(n for n in names if n.lower().endswith(IMAGES))
@@ -336,8 +348,80 @@ def comics_inspect(a):
         info = next((n for n in names if n.lower().endswith("comicinfo.xml")), None)
         tags = "Series|Number|Volume|Year|Month|Title|Format|Notes|PageCount|Publisher|ScanInformation"
         ci = dict(re.findall(rf"<({tags})>([^<]*)</", z.read(info).decode("utf-8", "replace"))) if info else None
-    return {**out, "format": "zip", "pages": len(pages), "page_sizes": sizes, "other_files": [n for n in names if n not in pages][:10],
+        gone = eyes.numbered(z)[1]
+    return {**out, "format": "zip", "pages": len(pages), "missing_pages": eyes.together(eyes.runs(gone)) or None, "page_sizes": sizes, "other_files": [n for n in names if n not in pages][:10],
             "comicinfo": ci}
+
+
+def on_shelf(path):
+    """The series in Komga that a file or a folder of the library is, or None."""
+    at = path.replace("/data/", KOMGA_CLU, 1) if path.startswith("/data/") else path.replace("/manga/", "/books/Manga/", 1)
+    return next((s for s in call("GET", f"{KOMGA}/api/v1/series?unpaged=true")["content"] if (at + "/").startswith(s["url"] + "/")), None)
+
+
+def closed(path):
+    """Why nobody looks inside a comic (what's looked at goes to OpenAI, or to Discord), or None: it's rated 18+, by Komga or
+    in its own ComicInfo; or it's a manga Komga has no rating for, since many are."""
+    age, said = ((on_shelf(path) or {}).get("metadata") or {}).get("ageRating"), ""
+    if os.path.isfile(path):
+        with zipfile.ZipFile(path) as z:
+            info = next((n for n in z.namelist() if n.lower().endswith("comicinfo.xml")), None)
+            said = (re.findall(r"<AgeRating>([^<]*)", z.read(info).decode("utf-8", "replace")) or [""])[0] if info else ""
+    if (age or 0) >= 18 or re.search(r"18\+|adult|explicit", said, re.I):
+        return "it's rated 18+: nobody looks inside it"
+    if path.startswith("/manga/") and age is None:
+        return "Komga has no age rating for that manga, and many are 18+: nobody looks inside it"
+    return None
+
+
+def looked(path, page=None, other=None):
+    """A picture (JPEG) of a comic: every page, one page large, or two copies one above the other; of a folder, its covers."""
+    paths = [inside(p) for p in (path, other) if p]
+    for p in paths:
+        if why := closed(p):
+            raise Refused(403, why)
+    try:
+        with LOOKING:
+            if os.path.isdir(paths[0]):
+                files = sorted((f for f in os.listdir(paths[0]) if f.lower().endswith(".cbz")), key=eyes.natural)
+                im = eyes.shelf([(f"{paths[0]}/{f}", (re.search(r"#0*([^#]+)\.cbz$", f, re.I) or [f, f[:-4]])[1]) for f in files]) if files else None
+            else:
+                im = eyes.one(paths[0], int(page)) if page not in (None, "") else eyes.both(*paths) if other else eyes.sheet(paths[0])
+            if im is None:
+                raise Refused(404, "no comic there" if os.path.isdir(paths[0]) else f"no page {page} in it: it may be missing (look at the whole comic)")
+            return eyes.jpeg(im)
+    except zipfile.BadZipFile as e:
+        raise Refused(409, f"damaged, it can't be opened: {e}") from None
+
+
+@verb("GET", "/comics/look", "path (a comic in the library or in processed/) → a picture of every page, numbered as the file numbers them, a missing one an empty frame; page: one page, large; with: another copy of it → both, the pages only one of them has framed; path of a series' folder → its issues' covers. JPEG: curl -sf -o /tmp/look.jpg, then open that with view_image. Not for a title rated 18+")
+def comics_look(a):
+    return looked(need(a, "path")[0], a.get("page"), a.get("with"))
+
+
+def picture(p):
+    """What goes with a post for Ali."""
+    if p.get("poster"):
+        return call("GET", f"{KOMGA}/api/v1/series/{q(p['poster'])}/thumbnail", raw="bytes")
+    if p.get("covers"):
+        im = covers_of([inside(x) for x in p["covers"]])
+        if not im:
+            raise Refused(403, "those are rated 18+, or manga without a rating: poster, a series' Komga id, shows what Komga shows")
+        return im
+    if p.get("with"):
+        old, new = inside(need(p, "path")[0]), inside(p["with"])
+        if why := closed(old) or closed(new):
+            raise Refused(403, why)
+        with LOOKING:
+            return eyes.jpeg(eyes.beside(old, new))
+    return looked(need(p, "path")[0], p.get("page"))
+
+
+def covers_of(paths):
+    """The covers of up to ten comics side by side, none of a title rated 18+; or None."""
+    paths = [p for p in paths[:10] if not closed(p)]
+    with LOOKING:
+        return eyes.jpeg(eyes.covers(paths)) if paths and eyes.Image else None
 
 
 IDLE = 24  # hours an unpacked issue sits untouched before it's put back: before that, Ali may be editing it
@@ -396,6 +480,15 @@ def clu_name(sid):
     return call("GET", f"{CLU}/api/series/{int(sid)}/search-aliases")["series_name"]
 
 
+def yes(a, key):
+    """A true or false the agent gives, or None."""
+    if a.get(key) in (None, ""):
+        return None
+    if a[key] not in (True, False, "true", "false"):
+        raise Refused(400, f"{key}: true or false")
+    return a[key] in (True, "true")
+
+
 HIS = "message_id + thread_id (from the sender context, when Ali asked for it himself)"
 
 
@@ -404,7 +497,9 @@ def comics_trash(a):
     parts, about, files, strays = [], [], [], []
     for path in a.get("paths") or []:
         real = inside(path)
-        if real.startswith("/downloads/processed/"):  # a stray CLU won't file: nobody's asked
+        if real.startswith(PROCESSED + "/"):  # a stray CLU won't file: nobody's asked
+            if real in spoken_for():
+                raise Refused(409, f"{os.path.basename(real)} is no stray: a job is at it, or Ali has been asked about it (/comics/jobs, /desk)")
             strays.append(real)
         else:
             about.append(series_of(real))
@@ -484,8 +579,8 @@ def damaged(path):
     try:
         with zipfile.ZipFile(path) as z:
             return z.testzip()
-    except (zipfile.BadZipFile, OSError) as e:
-        return str(e)
+    except Exception as e:  # noqa: BLE001 - an archive cut short fails in many ways
+        return str(e) or type(e).__name__
 
 
 def brief(path):
@@ -495,26 +590,32 @@ def brief(path):
     i = comics_inspect({"path": path})
     px = sorted(filter(None, (i.get("page_sizes") or {}).values()))
     w, h = px[len(px) // 2] if px else ("?", "?")
-    return f"{i.get('pages', '?')} pages of {w}×{h}, {i['mb']} MB"
+    gone = f", without {i['missing_pages']}" if i.get("missing_pages") else ""
+    return f"{i.get('pages', '?')} pages of {w}×{h}{gone}, {i['mb']} MB"
 
 
 @verb("POST", "/comics/replace", f"series_id, swaps: [{{issue, path (a better copy waiting in /downloads/processed)}}], [{HIS}] → done, if he asked for it; else a question for him (/answer). The swap: the new file in the old one's place, tagged, the old one in CLU's trash, the issue never missing, Komga told")
 def comics_replace(a):
     sid, swaps = need(a, "series_id", "swaps")
-    st, series, parts, olds = collection(int(sid))["issue_status"], clu_name(sid), [], []
+    return swap(int(sid), swaps, a)
+
+
+def swap(sid, swaps, a, proven=False):
+    """Better copies for the library files of a series: `propose` does it or asks. `proven`: `weigh` found nothing lost."""
+    st, series, parts, olds = collection(sid)["issue_status"], clu_name(sid), [], []
     for s in swaps:
         n, new = str(need(s, "issue")[0]), inside(need(s, "path")[0])
         old = (st.get(n) or {}).get("file_path")
         if not old:
             raise Refused(404, f"#{n} has no file in the library: POST /comics/file files the copy")
-        if not (new.startswith("/downloads/processed/") and new.lower().endswith(".cbz") and os.path.isfile(new)):
+        if not (new.startswith(PROCESSED + "/") and new.lower().endswith(".cbz") and os.path.isfile(new)):
             raise Refused(400, f"#{n}: path must be a .cbz waiting in /downloads/processed")
         if damaged(new):
-            raise Refused(409, f"#{n}: the new copy is damaged ({damaged(new)}): grab another post")
+            raise Refused(409, f"#{n}: the new copy is damaged ({damaged(new)}): take another post")
         olds.append(old)
         parts.append({"name": n, "said": f"{brief(old)} → {brief(new)}", "steps": [["clu-replace", series, n, old, new]], "target": f"replace {old}"})
     final = too_much(olds)
-    return propose(a, series, "a better copy in place of yours" + (", the old ones gone for good: more than CLU's trash holds" if final else ""), parts, final)
+    return propose(a, series, "a better copy in place of yours" + (", the old ones gone for good: more than CLU's trash holds" if final else ""), parts, final, proven)
 
 
 def clu_replace(series, n, old, new):
@@ -535,7 +636,7 @@ def clu_replace(series, n, old, new):
 
 # --- the desk: what Ali says ------------------------------------------------------------------------
 
-STATE = "/state/desk.json"  # in a folder of comics-tools' own, which the agent can't reach
+STATE, WRITTEN = "/state/desk.json", {}  # in a folder of comics-tools' own, which the agent can't reach
 WEEK = 7 * 86400
 SIGNS = {"✅": "yes", "👍": "yes", "❌": "no", "👎": "no"}  # the reactions config.toml passes on to the agent
 TONES = re.compile("[\U0001f3fb-\U0001f3ff\ufe0f]")  # a hand's skin tones
@@ -561,26 +662,32 @@ def step(s):
         return {"error": str(e)}
 
 
-def look_again():
+def look_again(deep=True):
     """Komga and Uchiyomi read their folders, after a change to the library."""
     try:
-        rescan({"deep": 1})
+        rescan({"deep": 1} if deep else {})
         return "done"
     except (Refused, OSError, KeyError) as e:
         return f"failed ({e}): POST /rescan with deep"
 
 
+def write(path, what):
+    """To disk, whole or not at all, when it has changed. With no folder (the arena's world) it stays in memory."""
+    text = json.dumps(what, ensure_ascii=False)
+    if WRITTEN.get(path) != text and os.path.isdir(os.path.dirname(path)):
+        with open(path + ".new", "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(path + ".new", path)
+        WRITTEN[path] = text
+
+
 def keep():
-    """What waits, his rulings and the messages that said yes, to disk; the caller holds LOCK. With no folder (the
-    arena's world) they stay in memory."""
-    if os.path.isdir(os.path.dirname(STATE)):
-        with open(STATE + ".new", "w", encoding="utf-8") as f:
-            json.dump({"questions": QUESTIONS, "rulings": RULINGS, "spent": [i for i in SPENT if when(i) > time.time() - WEEK]}, f, ensure_ascii=False)
-        os.replace(STATE + ".new", STATE)
+    """What waits, his rulings and the messages that said yes, to disk; the caller holds LOCK."""
+    write(STATE, {"questions": QUESTIONS, "rulings": RULINGS, "spent": [i for i in SPENT if when(i) > time.time() - WEEK]})
 
 
 def remember():
-    """What keep() kept, at the start."""
+    """What keep() and keep_jobs() kept, at the start."""
     try:
         with open(STATE, encoding="utf-8") as f:
             kept = json.load(f)
@@ -589,10 +696,15 @@ def remember():
         SPENT.update(kept["spent"])
     except (OSError, ValueError, KeyError) as e:  # none yet, or unreadable: the agent asks again
         print(f"no questions or rulings read: {e}", flush=True)
+    try:
+        with open(JOBS_AT, encoding="utf-8") as f:
+            JOBS.update(json.load(f))
+    except (OSError, ValueError) as e:  # none yet, or unreadable: the morning's look finds again what's broken
+        print(f"no jobs read: {e}", flush=True)
 
 
-def chat(path, body=None):
-    return call("GET" if body is None else "POST", f"{DISCORD}/channels/{path}", body)
+def chat(path, body=None, pictures=()):
+    return call("GET" if body is None else "POST", f"{DISCORD}/channels/{path}", body, **({"pictures": pictures} if pictures else {}))
 
 
 def in_comics(channel):
@@ -696,6 +808,11 @@ def covers(h, about, names):
     return not given or all(of(n) in given for n in names if n is not None)
 
 
+def his_word(h, about, names):
+    """Whether what `heard` read is Ali asking for this himself, in the last week."""
+    return bool(h) and h["sign"] != "no" and when(h["id"]) > time.time() - WEEK and covers(h, about, names)
+
+
 def asks(post, p):
     """Whether a post of the agent's, made since, asked Ali about a question: by the series' name; for what can't
     be undone by its whole name, and saying so."""
@@ -721,7 +838,8 @@ def unsettled(p, h, alone):
 
 
 def view(code, p):
-    return {"question": code, "about": p["about"], "what": p["what"], "parts": {x["name"] or "all of it": x["said"] for x in p["parts"]},
+    copies = {x["name"]: {"path": s[3], "with": s[4]} for x in p["parts"] for s in x["steps"] if s[0] == "clu-replace"}  # for comics/look
+    return {"question": code, "about": p["about"], "what": p["what"], "parts": {x["name"] or "all of it": x["said"] for x in p["parts"]}, **({"both copies": copies} if copies else {}),
             "can be undone": not p["final"], "asked": pkt(when(p["messages"][0])) if p["messages"] else "not yet",
             "days left": round((p["until"] - time.time()) / 86400, 1)}
 
@@ -762,16 +880,22 @@ def rule(h, about, keeps=()):
         return RULINGS[-1]["n"]
 
 
-def propose(a, about, what, parts, final=False):
-    """Files of the library replaced or removed: now, when Ali asked for it himself and it can be undone; else as a
-    question, which the agent puts to him in its own words. Kept a week, across restarts."""
+def lift(h, targets):
+    """What he asks for himself, he's no longer said no to; the caller holds LOCK."""
+    for r in RULINGS:
+        r["keeps"] = [t for t in r["keeps"] if r["at"] > when(h["id"]) or t not in targets]
+
+
+def propose(a, about, what, parts, final=False, proven=False):
+    """Files of the library replaced or removed: now, when it can be undone and Ali asked for it himself, or it's a swap
+    with nothing to lose (`proven`, which only a job says, never the agent); else as a question, which the agent puts to
+    him in its own words. Kept a week, across restarts. What he said no to stays as it is, proven or not."""
     h = heard(a) if a.get("message_id") else None
-    his = bool(h) and h["sign"] != "no" and when(h["id"]) > time.time() - WEEK and covers(h, about, [x["name"] for x in parts])
-    now, out = his and not final, {}
+    his = his_word(h, about, [x["name"] for x in parts])
+    now, out = (his or proven) and not final, {}
     with LOCK:
-        if his:  # his own word lifts an earlier no
-            for r in RULINGS:
-                r["keeps"] = [t for t in r["keeps"] if r["at"] > when(h["id"]) or t not in {x["target"] for x in parts}]
+        if his:
+            lift(h, {x["target"] for x in parts})
         noes = {t: r for r in RULINGS for t in r["keeps"]}
         if no := [x for x in parts if x["target"] in noes]:
             out["he said no"] = [{"part": x["name"] or "all of it", "on": pkt(noes[x["target"]]["at"]), "words": noes[x["target"]]["words"]} for x in no]
@@ -814,19 +938,28 @@ def desk(a):
     return {**out, "messages": [shown(m) for m in page[:int(a.get("limit") or 12)][::-1]]}
 
 
-@verb("POST", "/desk", "text, [thread_id: the thread he asked in] → posted there for Ali, in your words: news, or a question another verb gave you. From the back room only: in the desk, your answer is the post")
+@verb("POST", "/desk", "text and/or picture, [thread_id: the thread he asked in] → posted there for Ali, in your words: news, or a question another verb gave you. picture: {covers: [comic files]}, {poster: a series' Komga id}, {path, [page]} or {path, with: another copy of it}. In the desk, your answer is the post: only a picture goes this way from there, and comes before it")
 def desk_post(a):
-    text, at = need(a, "text")[0], in_comics(a["thread_id"]) if a.get("thread_id") else E["COMICS_DESK"]
+    text, at = str(a.get("text") or "").strip(), in_comics(a["thread_id"]) if a.get("thread_id") else E["COMICS_DESK"]
     if at == E.get("COMICS_BACK"):
         raise Refused(400, "Ali doesn't read the back room: give the thread he asked in, or none for the desk")
     if any(c in text for c in list(QUESTIONS)):
         raise Refused(400, "leave the question's id out: it means nothing to Ali")
+    pictures = [picture(a["picture"])] if a.get("picture") else []
+    if not text and not pictures:
+        raise Refused(400, "missing: text or picture")
+    return post(at, text, pictures)
+
+
+def post(at, text, pictures=()):
+    """A post for Ali, in as many messages as its length takes, the pictures with the last; a question it asks is kept as asked."""
     chunks = [""]
     for line in re.findall(r"[^\n]{1,1900}\n?|\n", text):  # Discord takes 2,000 characters a message
         if len(chunks[-1]) + len(line) > 1950:
             chunks.append("")
         chunks[-1] += line
-    ids = [chat(f"{q(at)}/messages", {"content": c, "allowed_mentions": {"parse": []}})["id"] for c in chunks if c.strip()]
+    chunks = [c for c in chunks if c.strip()] or [""]
+    ids = [chat(f"{q(at)}/messages", {"content": c, "allowed_mentions": {"parse": []}}, pictures if c is chunks[-1] else ())["id"] for c in chunks]
     with LOCK:
         for p in open_questions().values():
             if asks({"id": ids[0], "author": {"id": me()}, "content": text}, p):
@@ -1224,6 +1357,81 @@ def library_reading(a):
                         "reading": s["booksInProgressCount"]} for s in series]}
 
 
+@verb("POST", "/library/read", f"komga_id (a series, from library/find), read: true|false, [issues: [numbers]; else all of it], {HIS} → marked in Ali's own Komga account, on his word")
+def library_read(a):
+    sid, read = need(a, "komga_id")[0], yes(a, "read")
+    if read is None:
+        raise Refused(400, "read: true or false")
+    s = call("GET", f"{KOMGA}/api/v1/series/{q(sid)}")
+    name = s["metadata"].get("title") or s["name"]
+    if not his_word(heard(a), name, [None]):
+        raise Refused(403, f"neither his words nor the post they answer name {name}: ask him")
+    if not a.get("issues"):
+        call("POST" if read else "DELETE", f"{KOMGA}/api/v1/series/{q(sid)}/read-progress")
+        return {"series": name, "marked": "read" if read else "unread", "issues": "all of it"}
+    want, found = {num(n) for n in a["issues"]}, []
+    for b in komga_books("seriesId", sid):
+        if num(b["metadata"]["number"]) in want:
+            call("PATCH" if read else "DELETE", f"{KOMGA}/api/v1/books/{q(b['id'])}/read-progress", {"completed": True} if read else None)
+            found.append(b["metadata"]["number"])
+    if not found:
+        raise Refused(404, "none of those is in the series")
+    return {"series": name, "marked": "read" if read else "unread", "issues": found}
+
+
+def unsound(path, through=True):
+    """What's wrong with a comic's file: {"damaged": why} (`through`: read to its end), {"gone": [pages missing]}, or {}."""
+    with open(path, "rb"):  # not there, or the share is away: that's no damage
+        pass
+    if through and (why := damaged(path)):
+        return {"damaged": why}
+    try:
+        gone = eyes.missing(path)
+    except Exception as e:  # noqa: BLE001 - the same
+        return {"damaged": str(e) or type(e).__name__}
+    return {"gone": gone} if gone else {}
+
+
+def count(n):
+    return "no one two three four five six seven eight nine ten".split()[n] if n < 11 else str(n)
+
+
+def ails(wrong):
+    """What `unsound` found, in words: "is damaged", or "has five pages missing: 10, 12 to 14 and 18"."""
+    gone = wrong.get("gone")
+    return f"has {count(len(gone))} page{'s' * (len(gone) > 1)} missing: {eyes.together(eyes.runs(gone))}" if gone else "is damaged"
+
+
+def unwhole(root):
+    """The files under a folder that aren't whole, by how their pages are numbered, and how many there are."""
+    found, there = {}, 0
+    for folder, _, files in os.walk(root):
+        for path in (os.path.join(folder, f) for f in files if f.lower().endswith(".cbz")):
+            there += 1
+            if w := attempt(unsound, path, False):
+                found[path] = w
+    return found, there
+
+
+def unwhole_comics():
+    """The same for CLU's library, with the files CLU's own scan, which reads each to its end, found damaged."""
+    found, there = unwhole("/data")
+    for x in call("GET", f"{CLU}/api/problem-files?source=integrity")["problems"]:
+        if x["path"].startswith("/data/") and os.path.isfile(x["path"]):
+            found[x["path"]] = {"damaged": x.get("error_message") or "CLU can't read it"}
+    return found, there
+
+
+@verb("GET", "/library/whole", "→ every comic's and chapter's pages counted now, in seconds: the files that aren't whole (pages missing, or damaged), and for each since when and when a copy was last sought. Each morning at 9 the same look tells Ali of a new one and gets another copy; a chapter is yours to mend")
+def library_whole(a):
+    out = {}
+    for kind, (found, there) in (("comics", unwhole_comics()), ("manga", unwhole("/manga"))):
+        out[kind] = {"files": there, "not whole": [{"path": p, "wrong": ails(w),
+                     **({"known since": pkt(k["since"]), "last sought": pkt(k["sought"]) if k["sought"] else "not yet"} if (k := JOBS["broken"].get(p)) else {})}
+                     for p, w in sorted(found.items())]}
+    return out
+
+
 # --- both -----------------------------------------------------------------------------------------
 
 @verb("POST", "/rescan", "[deep=1] → Komga and Uchiyomi scan their libraries, and Uchiyomi stops following series no source can update (CLU's); deep: Uchiyomi's Rescan everything too (after a trash or swap)")
@@ -1259,6 +1467,604 @@ def unfollow_sourceless():
         call("POST", f"{UCHIYOMI}/api/admin/series/bulk/auto-update",
              {"seriesIds": [s["id"] for s in found[i:i + 500]], "autoUpdate": False})
     return [s.get("name") for s in found]
+
+
+# --- the job: comics fetched, checked and put in their place while the agent talks ------------------
+
+JOBS_AT, TEMP = "/state/jobs.json", "/downloads/temp"
+# The jobs; the posts that were no good, by title and size, and why; the library's files that aren't whole: what's wrong,
+# since when, when a copy was last sought; the series CLU follows only until what he asked for is in; when the library was
+# last looked over.
+JOBS = {"jobs": {}, "bad": {}, "broken": {}, "until": [], "looked": 0}
+TICK = 10  # seconds between a job's steps
+SETTLED = 20  # a file unchanged for this long is all there
+QUIET = 180  # CLU is done with a series this long after its last download
+LOST = 900  # a finished download that hasn't shown up by now won't
+PATIENCE = 6 * 3600  # one still going by now is stuck
+HALT = 1800  # he hears of what's here once nothing more of a job has come for this long
+MORNING = 4 * 3600  # the look over the library, 09:00 in Pakistan: seconds into the UTC day
+SHARPER = 1.15  # pages so much wider are a sharper copy
+OPEN = ("next", "clu", "coming")  # where an issue is while it's fetched; then ready, and in the end in, swapped, asked, kept, none or stuck
+WAKE = threading.Event()  # a new job doesn't wait for the next step
+
+
+def keep_jobs():
+    with LOCK:
+        for i in [i for i, j in JOBS["jobs"].items() if j.get("ended", time.time()) < time.time() - WEEK]:
+            del JOBS["jobs"][i]
+        write(JOBS_AT, JOBS)
+
+
+def running():
+    return [j for j in list(JOBS["jobs"].values()) if j["state"] != "done"]
+
+
+def waiting():
+    """What's in processed/, and when each file was written."""
+    out = {}
+    for f in os.scandir(PROCESSED):
+        try:
+            if f.is_file():
+                out[f.name] = f.stat().st_mtime
+        except OSError:  # CLU has just filed it
+            pass
+    return out
+
+
+def fresh(it):
+    """The files that came into processed/ for an issue since its post was taken."""
+    n = num(it["n"])
+    new = [f for f, at in waiting().items() if it["there"].get(f) != at and (n in numbers(f) if isinstance(n, float) else n in plain(f))]
+    return [f for f in new if named(it["series"], f)] or new
+
+
+def spoken_for():
+    """The files in processed/ that are no strays: a job's, or a copy Ali has been asked about."""
+    with LOCK:
+        asked = {s[4] for p in open_questions().values() for x in p["parts"] for s in x["steps"] if s[0] == "clu-replace"}
+    return asked | {f"{PROCESSED}/{f}" for j in running() for it in j["items"] if it["state"] in ("clu", "coming", "ready") for f in fresh(it)}
+
+
+def kept(old):
+    """His no to another copy of a file, or None."""
+    with LOCK:
+        return next((r for r in RULINGS if f"replace {old}" in r["keeps"]), None)
+
+
+def barred(sid, n, old):
+    """Why an issue isn't fetched, or None."""
+    if any(it["sid"] == sid and it["n"] == n and it["state"] in (*OPEN, "ready") for j in running() for it in j["items"]):
+        return "on its way already"
+    with LOCK:
+        if any(x["target"] == f"replace {old}" for p in open_questions().values() for x in p["parts"]):
+            return "Ali has been asked about a copy of it"
+    no = kept(old)
+    return f"he said no to another copy on {pkt(no['at'])}: “{no['words']}”" if no else None
+
+
+def issue(sid, series, title, n, day, old, picks=(), **more):
+    """An issue of a job. `picks`: the posts to take, best first, by title and size; a copy he has gives way to those alone,
+    when there are any."""
+    return {"sid": sid, "series": series, "title": title, "n": n, "year": (day.get("cover_date") or "")[:4] or None, "old": old, "state": "next",
+            "picks": list(picks), "searched": bool(old and picks), "tried": {}, "there": {}, "his": False, **more}
+
+
+def start(items, **about):
+    """A new job. What he didn't ask for joins one like it that's still fetching: he hears of both in one post."""
+    with LOCK:
+        like = [j for j in running() if j["state"] == "fetching" and not any(j.get(k) for k in ("his", "name", "quiet"))]
+        if like and not any(about.values()):
+            like[0]["items"] += items
+            for it in items:  # CLU searches a series of its own accord once a job
+                like[0].get("clu", {}).pop(str(it["sid"]), None)
+        else:
+            JOBS["jobs"][secrets.token_hex(3)] = {"made": time.time(), "state": "fetching", "items": items, **about}
+    keep_jobs()
+    WAKE.set()
+
+
+@verb("POST", "/comics/get", f"series_id (from find), [issues: [numbers]; else every one on sale that he lacks], [posts: {{number: [ids from search, best first]}}: yours, before CLU's choice], [wrong: what he has under that number is another comic, so the right one won't look like it: the number it really is if he has that one too, else true], [follow: false: these issues only; else CLU follows a new series from here on]; for an arc series: [{{series_id, issues}}, …] and name; [{HIS}] → fetched, checked and put in place while you talk: the next post when one fails, is damaged or lacks pages; an issue he lacks is filed, for one he has the copy goes in if it's proven better, else he's asked, with a picture. The card is posted by itself, where he asked or in the desk. Answers at once, with what it left out and why")
+def comics_get(a):
+    h, follow, items, left, followed = heard(a) if a.get("message_id") else None, yes(a, "follow"), [], {}, []
+    days = {d["path"]: d for d in call("GET", f"{CLU}/api/skynet/issue-dates")}
+    for w in a.get("series") or [a]:
+        sid, was = int(need(w, "series_id")[0]), "there"
+        try:
+            c = collection(sid)
+        except Refused as e:
+            if e.status != 404:  # 404: CLU has no folder for it yet
+                raise
+            comics_subscribe({"series_id": sid})
+            c, was = collection(sid), "new"
+        st, series, sale = c["issue_status"], clu_name(sid), on_sale(sid)
+        found = {n: v["file_path"] for n, v in st.items() if v.get("file_path")}
+        asked = [next((k for k in st if num(k) == num(n)), str(n)) for n in w.get("issues") or w.get("posts") or ()]
+        if not sale and was == "there" and not (asked and all(n in found for n in asked)):  # it doesn't follow it, or nothing's out
+            comics_follow({"series_id": sid, "follow": True})
+            sale, was = on_sale(sid), "unfollowed" if found else "new"
+        skipped = {n for n in c["manual_status"] if n not in found}
+        lacks = [n for n in sale if n not in found and n not in skipped]
+        if not asked and skipped:
+            left[f"{series} {listed([{'n': n} for n in skipped])}"] = "skipped before; name them in `issues` to have them"
+        born = (SERIES.get(sid) or {}).get("year_began")
+        title = os.path.basename(os.path.dirname(next(iter(found.values())))) if found else f"{series} ({born})" if born else series
+        picks, taken, wrong = {num(n): p for n, p in (w.get("posts") or {}).items()}, [], str(w.get("wrong") or "")
+        really = next((n for n in found if wrong.lower() != "true" and num(n) == num(wrong)), None)
+        for n in asked or lacks:
+            old, his = found.get(n), his_word(h, series, [n])
+            if his and old:
+                with LOCK:
+                    lift(h, {f"replace {old}"})
+                    keep()
+            if why := barred(sid, n, old) or (None if old or n in sale else "not on sale yet" if n in st else "CLU knows no such issue"):
+                left[f"{series} {n}"] = why
+                continue
+            taken.append(n)
+            items.append(issue(sid, series, title, n, (days.get(old) if old else sale[n]) or {}, old, [mark(RESULTS[r]) for r in picks.get(num(n)) or () if r in RESULTS],
+                               his=his, wrong=wrong.lower() not in ("", "false"), really=[really, found[really]] if really and found[really] != old else None, hurt=(JOBS["broken"].get(old) or {}).get("wrong")))
+        if back := [n for n in taken if n in skipped]:
+            comics_skip({"series_id": sid, "issues": back, "undo": True})
+        stays = was == "there" and bool(found) or (was != "unfollowed" if follow is None else follow)  # what he follows and has does, whatever he wants now
+        if stays and not taken and was != "there":
+            followed.append(title)
+        elif not stays and not taken:
+            comics_follow({"series_id": sid, "follow": False})
+        elif not stays:
+            if rest := [n for n in lacks if n not in taken]:  # which CLU would take along
+                comics_skip({"series_id": sid, "issues": rest})
+            JOBS["until"] = sorted({*JOBS["until"], sid})
+    if not items and followed:
+        return {"getting": {}, **({"left out": left} if left else {}), "follows": followed, "next": "nothing of it is on sale that he lacks: what comes out, CLU gets"}
+    if not items:
+        raise Refused(409, "nothing to get: " + ("; ".join(f"{k}: {v}" for k, v in left.items()) or "he lacks nothing of it that's on sale"))
+    start(items, name=a.get("name"), at=h and h["at"], his=bool(h))
+    coming = collections.defaultdict(list)
+    for it in items:
+        coming[it["title"]].append(it["n"])
+    return {"getting": coming, **({"left out": left} if left else {}), "next": "say what's coming; the rest comes by itself" if h else "no post of yours: he hears what came, or is asked, by itself"}
+
+
+def on_sale(sid):
+    """A series' issues on sale, by number. CLU lists those only of a series it follows."""
+    return {str(i["number"]): i for i in call("GET", f"{CLU}/api/wanted")["issues"] if i["series_id"] == sid}
+
+
+def let_go():
+    """CLU stops following a series he wanted only so much of, once that's in."""
+    for sid in list(JOBS["until"]):
+        if not comics_wanted({"series_id": sid}):
+            comics_follow({"series_id": sid, "follow": False})
+
+
+def mark(post):
+    """A post by its title and size, as CLU's own list of downloads keeps it."""
+    title, size = post if isinstance(post, list) else (post["title"], post.get("size"))
+    return f"{title}|{size or 0}"
+
+
+def work():
+    """The jobs' own thread, for as long as comics-tools runs."""
+    while True:
+        try:
+            tend()
+        except Exception as e:  # noqa: BLE001 - whatever it was, the jobs go on
+            print(f"jobs: {type(e).__name__}: {scrub(str(e))[:300]}", flush=True)
+        WAKE.wait(TICK)
+        WAKE.clear()
+
+
+def tend():
+    """A step of every job; and each morning, the look over the library."""
+    for j in running():
+        if j.get("after", 0) > time.time():
+            continue
+        try:
+            fetch(j) if fetching(j) else finish(j)
+            j.pop("waits", None)
+        except Exception as e:  # noqa: BLE001 - CLU, Komga or Discord is away: the same step again in a minute
+            j.update(after=time.time() + 60, waits=f"{type(e).__name__}: {scrub(str(e))[:200]}")
+            print(f"jobs: {j['waits']}", flush=True)
+        keep_jobs()
+    if JOBS["looked"] < (time.time() - MORNING) // 86400 * 86400 + MORNING and JOBS.get("again", 0) < time.time():
+        JOBS["again"] = time.time() + 600  # should it fail
+        look_over()
+        keep_jobs()
+
+
+def fetching(j):
+    """Whether a job still waits for issues. What's here goes on without the ones that hang: those are a job of their own."""
+    with LOCK:  # against `start`, which adds to one that does
+        if j["state"] == "fetching":
+            late, now = [it for it in j["items"] if it["state"] in OPEN], time.time()
+            if j.get("late") != len(late):
+                j.update(late=len(late), moved=now)
+            if late and len(late) < len(j["items"]) and now - j["moved"] > HALT:
+                JOBS["jobs"][secrets.token_hex(3)] = {**j, "items": late, "clu": dict(j.get("clu") or {})}
+                j["items"], late = [it for it in j["items"] if it["state"] not in OPEN], []
+            if not late:
+                j["state"] = "settling"
+        return j["state"] == "fetching"
+
+
+def fetch(j):
+    """A step of every issue that hasn't come: CLU fetches what he lacks, this what he has or the agent has picked."""
+    taken, clus = {d["download_id"]: d for d in call("GET", f"{CLU}/api/usenet/downloads")["downloads"]}, collections.defaultdict(list)
+    for it in [it for it in j["items"] if it["state"] in OPEN and it.get("after", 0) <= time.time()]:
+        if it["state"] == "coming":
+            trying([it], lambda it=it: arrive(it, taken))
+        elif it["state"] == "next" and (it["old"] or it["picks"]):
+            trying([it], lambda it=it: seek(it))
+        else:
+            clus[it["sid"]].append(it)
+    for sid, its in clus.items():
+        trying(its, lambda sid=sid, its=its: clu_fetches(j, sid, its, taken))
+
+
+def trying(its, do):
+    """A step of some issues; one that fails waits, longer each time, and in the end is stuck."""
+    try:
+        do()
+        for it in its:
+            it.pop("fails", None)
+    except Exception as e:  # noqa: BLE001 - whatever it was, the other issues go on
+        print(f"jobs: {type(e).__name__}: {scrub(str(e))[:300]}", flush=True)
+        for it in its:
+            it["fails"] = it.get("fails", 0) + 1
+            it["after"] = time.time() + min(30 * 2 ** it["fails"], 1800)
+            if it["fails"] > 6:
+                it.update(state="stuck", why=scrub(str(e))[:200])
+
+
+def clu_fetches(j, sid, its, taken):
+    """Issues he lacks: CLU's own search takes them, from Usenet with the next post when one fails, then from GetComics, and
+    files them."""
+    now, at = time.time(), j.setdefault("clu", {})
+    if str(sid) not in at:
+        try:
+            at[str(sid)] = {"op": call("POST", f"{CLU}/api/series/{sid}/check-missing")["op_id"], "since": now, "busy": now}
+        except Refused as e:
+            if e.status != 409:  # 409: it's at that series already; once that's done
+                raise
+            return
+    c, st = at[str(sid)], collection(sid)["issue_status"]
+    of = lambda it: [d for d in taken.values() if num(d.get("issue")) == num(it["n"]) and plain(d.get("series")) == plain(it["series"])]  # noqa: E731
+    for it in its:
+        it["state"] = "clu"
+        if path := (st.get(it["n"]) or {}).get("file_path"):
+            it["post"] = next((d["skynet_post"] for d in reversed(of(it)) if d["status"] == "complete" and d.get("skynet_post")), None)
+            filed(it, path)
+    if not (left := [it for it in its if it["state"] == "clu"]):
+        return
+    busy = (call("GET", f"{CLU}/api/operation/{q(c['op'])}").get("operation") or {}).get("status") == "running" \
+        or any(d["status"] in ("downloading", "queued") for it in left for d in of(it)) \
+        or any(d.get("status") in ("queued", "in_progress", "retry_pending") for d in call("GET", f"{CLU}/download_status_all").values()) \
+        or bool(os.listdir(TEMP))  # its search, SABnzbd, GetComics, or a file being unpacked
+    if busy and now - c["since"] > PATIENCE:
+        for it in left:
+            it.update(state="stuck", why="CLU is still at it after six hours")
+    elif busy:
+        c["busy"] = now
+    elif now - c["busy"] >= QUIET and not c.get("filed"):  # what came and wasn't taken for one it wants, once more
+        comics_file({})
+        c.update(filed=True, busy=now)
+    elif now - c["busy"] >= QUIET:
+        for it in left:
+            it.update(state="none", tried={d["download_id"]: why_failed(d) for d in of(it) if d["status"] == "failed"})
+
+
+def why_failed(d):
+    return "damaged" if "damaged" in (d.get("error") or "") else "failed"
+
+
+def filed(it, path):
+    """An issue CLU has filed is done when it's whole; else another copy is sought, and this one stays until that comes."""
+    wrong = unsound(path)
+    it.update(path=path, title=os.path.basename(os.path.dirname(path)), state="in")
+    if wrong:
+        if it.get("post"):
+            JOBS["bad"][mark(it["post"])] = "damaged" if "damaged" in wrong else "short"
+        it.update(old=path, hurt=wrong, filed=True, state="next", picks=[], searched=False)
+
+
+def seek(it):
+    """The next post of an issue, taken: the picks in their order, then what CLU finds right. With none left, that's its end."""
+    known = {mark(p): p for p in list(RESULTS.values())}
+    left = lambda: [m for m in it["picks"] if m not in JOBS["bad"] and m not in it["tried"]]  # noqa: E731
+    if not it["searched"] and not left() or any(m not in known for m in left()):  # the second: forgotten in a restart
+        r = comics_search({"series": it["series"], "issue": it["n"], "year": it["year"], "limit": 500})
+        known = {mark(p): p for p in (RESULTS[x["id"]] for x in r["results"])}
+        right = [] if it["searched"] else [m for m, p in known.items() if p.get("decision") == "ACCEPT" and m not in it["picks"]]
+        if r["errors"] and not right and not any(m in known for m in it["picks"]):
+            raise Refused(502, f"the search failed: {r['errors']}")
+        it.update(picks=[m for m in it["picks"] if m in known] + right, searched=True)
+    if not left():
+        return it.update(state="none", tried={**{m: JOBS["bad"][m] for m in it["picks"] if m in JOBS["bad"]}, **it["tried"]})
+    p = known[left()[0]]
+    it.update(post=[p["title"], p.get("size") or 0], there=waiting(), since=time.time())
+    it.update(download=grab({**p, "series": it["series"], "issue": it["n"]}), state="coming")
+
+
+def arrive(it, taken):
+    """A post on its way: downloaded, then unpacked and named by CLU, which files it if he lacks the issue."""
+    now, d = time.time(), taken.get(it["download"])
+    if d and d["status"] == "failed":
+        return spoiled(it, why_failed(d))
+    if d and not d["status"].startswith("complete"):
+        it["percent"] = d.get("percent")
+        return it.update(state="stuck", why="still downloading after six hours") if now - it["since"] > PATIENCE else None
+    it.setdefault("down", now)  # or CLU has restarted and forgotten it: what SABnzbd had finished still comes
+    if not it["old"]:
+        if path := (collection(it["sid"])["issue_status"].get(it["n"]) or {}).get("file_path"):
+            return filed(it, path)
+    elif new := [f"{PROCESSED}/{f}" for f in fresh(it) if f.lower().endswith(".cbz") and now - waiting().get(f, now) >= SETTLED]:
+        return weigh(it, max(new, key=os.path.getsize))
+    if now - it["down"] > LOST:
+        if not it["old"] and (strays := fresh(it)):
+            return it.update(state="stuck", why=f"it's in processed/ as {strays[0]}, which CLU doesn't take for this issue")
+        spoiled(it, "failed" if d else None)
+
+
+def spoiled(it, why, new=None):
+    """That post was no good: its file goes to CLU's trash, and the next one is up. What was wrong with it stays known; one that
+    only wouldn't download may be tried again another day. With no `why`, CLU lost it: the same one again."""
+    if why:
+        it["tried"][mark(it["post"])] = why
+        if why != "failed":
+            JOBS["bad"][mark(it["post"])] = why
+    if new:
+        step(["clu-file", new])
+    for k in ("down", "download", "percent"):
+        it.pop(k, None)
+    it["state"] = "next"
+
+
+def weigh(it, new):
+    """A copy that came for an issue he has, against his. Proven better, it goes in by itself: it's whole, every page of his is
+    in it but a scanner's credits, in colour if his are, and his wasn't whole, or its pages are sharper, or he asked for it. The
+    same again, or another comic: no good. Anything else is his to say. When his is the wrong comic the new one can't look like
+    it, and goes in when he said so, or when all of his is in another issue he has."""
+    old, bad = it["old"], unsound(new)
+    if bad:
+        return spoiled(it, "damaged" if "damaged" in bad else "short", new)
+    c = against(old, new)
+    if it.get("wrong"):
+        if c and c["share"] >= 0.5:  # that very comic again
+            return spoiled(it, "wrong", new)
+        second = against(old, it["really"][1]) if it.get("really") else None
+        it["really"] = it["really"] if second and not second["lost"] else None
+        return it.update(state="ready", new=new, hurt=None, proven=it["his"] or bool(it["really"]))
+    hurt = it.get("hurt") or unsound(old)
+    if not c:  # his doesn't open at all: nothing to lose
+        c = {"share": 1, "lost": [], "won": [], "wider": 1, "twin": False, "other": None}
+    if hurt and c["share"] < 0.5:
+        return spoiled(it, "wrong", new)
+    if c["twin"] and not c["other"] and not hurt and not c["won"] and c["wider"] < SHARPER:
+        return spoiled(it, "same", new)
+    better = not c["lost"] and not c["other"] and (c["wider"] >= SHARPER or c["wider"] >= 0.9 and it["his"] or bool(hurt) and c["wider"] >= 0.5)
+    it.update(state="ready", new=new, hurt=hurt, proven=better, beside={"alike": c["share"] >= 0.5, "lost": len(c["lost"]), "won": len(c["won"]), "wider": c["wider"], "other": c["other"]})
+
+
+def against(old, new):
+    """Two comics side by side (eyes.compare); None when the old one doesn't open."""
+    try:
+        with LOOKING:
+            return eyes.compare(old, new)
+    except zipfile.BadZipFile:
+        return None
+
+
+def finish(j):
+    """Every issue has come or won't: the copies go in or are asked about, Komga is told, and the card is posted."""
+    if j["state"] == "settling":
+        settle(j)
+        for folder, sid in {os.path.dirname(it["path"]): it["sid"] for it in j["items"] if it["state"] in ("in", "swapped")}.items():
+            if not os.path.exists(f"{folder}/folder.png"):
+                attempt(comics_cover, {"series_id": sid})
+        attempt(let_go)
+        if any(it["state"] == "in" for it in j["items"]):  # a swap has had it done
+            look_again(deep=False)
+        j.update(state="shelving", since=time.time())
+    came = [it for it in j["items"] if it["state"] in ("in", "swapped")]
+    if came and time.time() - j["since"] < 300:  # Komga is still reading: five minutes at most
+        there = {b["url"] for b in komga_comics()}
+        if any(KOMGA_CLU + it["path"].removeprefix("/data/") not in there for it in came):
+            return
+    if came:
+        attempt(comics_dates, {})
+    text, files = card(j)
+    if text:
+        cover = attempt(covers_of, files) if files else None
+        post(j.get("at") or E["COMICS_DESK"], text, [cover] if cover else [])
+    for it in j["items"]:
+        if it["state"] == "swapped":
+            JOBS["broken"].pop(it["old"], None)
+        elif it.get("hurt"):  # looked for again in a week; he knows
+            JOBS["broken"].setdefault(it["old"], {"wrong": it["hurt"], "since": time.time()}).update(told=True, sought=time.time())
+    j.update(state="done", ended=time.time(), told=text)
+
+
+def attempt(do, *a):
+    """A step nothing waits for: when it fails, the rest goes on, and the next patrol or morning does it."""
+    try:
+        return do(*a)
+    except Exception as e:  # noqa: BLE001 - whatever it was
+        print(f"jobs: {do.__name__}: {scrub(str(e))[:300]}", flush=True)
+
+
+def settle(j):
+    """What's proven goes in; the rest is a question, with both copies on a picture."""
+    ready = [it for it in j["items"] if it["state"] == "ready"]
+    for it in [it for it in ready if kept(it["old"])]:  # he has said no meanwhile
+        step(["clu-file", it["new"]])
+        it["state"] = "kept"
+    ready = [it for it in ready if it["state"] == "ready"]
+    for sid, proven in dict.fromkeys((it["sid"], it["proven"]) for it in ready):
+        its = [it for it in ready if (it["sid"], it["proven"]) == (sid, proven)]
+        for path in {f"{PROCESSED}/{f}" for it in its for f in waiting() if num(it["n"]) in numbers(f) and named(it["series"], f)} - {it["new"] for it in ready}:
+            step(["clu-file", path])  # an older copy of the same issue, which CLU could take for this one
+        try:
+            r = swap(sid, [{"issue": it["n"], "path": it["new"]} for it in its], {}, proven)
+        except Refused as e:  # a file has changed meanwhile
+            for it in its:
+                it.update(state="stuck", why=str(e)[:200])
+            continue
+        done = {d["part"]: d["result"] for d in r.get("done") or []}
+        for it in its:
+            result = done.get(it["n"])
+            if result is None:
+                it["state"] = "asked"
+            elif isinstance(result, dict) and "error" in result:
+                it.update(state="stuck", why=str(result["error"])[:200])
+            else:
+                it.update(state="swapped", path=it["old"])
+        if asked := [it for it in its if it["state"] == "asked"]:
+            attempt(ask, j, asked, r.get("can be undone") is False)  # else GET /desk has it as not asked yet, and the agent asks
+
+
+def ask(j, its, final):
+    """A question about copies that aren't plainly better, with a picture of each beside his. No page numbers in it: his yes
+    is to the numbers in the post it answers."""
+    name, pictures = f"**{its[0]['title']}**", []
+
+    def but(it):
+        if it.get("wrong"):
+            return "What you have under that number looks like another comic"
+        b = it["beside"]
+        if not b["alike"]:
+            return "It's laid out unlike yours"
+        if b["other"]:
+            return f"It's {b['other']}, yours isn't"
+        if b["lost"]:
+            return f"{count(b['lost']).capitalize()} of your pages {'is' if b['lost'] == 1 else 'are'}n't in it"
+        if b["wider"] < 0.9:
+            return "Its pages are smaller than yours"
+        return "It has every page of yours" + (f" and {count(b['won'])} more" if b["won"] else "")
+    for it in its[:4]:
+        if not closed(it["old"]):
+            with LOOKING:
+                pictures.append(eyes.jpeg(eyes.beside(it["old"], it["new"])))
+    if len(its) == 1 and its[0].get("wrong"):
+        text = f"What you have as {name} {listed(its)} looks like another comic. I found the right one{quality(its)}. Do you want it in its place, or keep yours?"
+    elif len(its) == 1:
+        text = f"I found another copy of {name} {listed(its)}{quality(its)}. {but(its[0])}. Do you want it, or keep yours?"
+    else:
+        text = f"I found other copies of {name}:\n" + "".join(f"- {listed([it])}{quality([it])}. {but(it)}.\n" for it in its) + "Do you want them, or keep yours?"
+    post(j.get("at") or E["COMICS_DESK"], text + (" Yours would be gone for good: that's more than I can keep." if final else ""), pictures)
+
+
+def listed(its):
+    """Issues in words: "13 to 15 and ½"."""
+    ns = [num(it["n"]) for it in its]
+    return eyes.together(eyes.runs(int(n) for n in ns if isinstance(n, float) and n == int(n)) + ["½" if n == 0.5 else it["n"] for n, it in zip(ns, its) if not isinstance(n, float) or n != int(n)])
+
+
+def quality(its):
+    """", digital" or ", a print scan", when the posts say so of all of them."""
+    kinds = {"digital" if re.search(r"digital|webrip|web-dl", title, re.I) else "scan" if re.search(r"c2c|\bscan", title, re.I) else "" for title in ((it.get("post") or [""])[0] for it in its)}
+    return "" if len(kinds) > 1 or kinds == {""} else (", all" * (len(its) > 1) or ",") + (" digital" if kinds == {"digital"} else " print scans" if len(its) > 1 else " a print scan")
+
+
+BAD = {"damaged": "was damaged", "short": "lacked pages too", "failed": "wouldn't download", "wrong": "was another comic", "same": "was the same as yours"}
+
+
+def card(j):
+    """What a finished job has to say, and the comics whose covers go with it; "" when it's nothing worth hearing."""
+    paragraphs, files, quiet = [], [], j.get("quiet")
+    for sid in dict.fromkeys(it["sid"] for it in j["items"]):
+        its, said = [it for it in j["items"] if it["sid"] == sid], []
+        be = lambda some, one="is", more="are": one if len(some) == 1 else more  # noqa: E731
+        came = [it for it in its if it["state"] == "in" or it.get("filed")]
+        of = lambda state, test=lambda it: True, its=its, came=came: [it for it in its if it not in came and it["state"] == state and test(it)]  # noqa: E731
+        if came:
+            said.append(f"{listed(came)} {be(came)} in{quality(came)}.")
+        for it in [it for it in came if it["state"] in ("none", "stuck")]:
+            said.append(f"The only copy of {listed([it])} I could get {ails(it['hurt'])}. I'll look for a whole one every week.")
+        if mended := of("swapped", lambda it: it["hurt"]):
+            said.append(f"{listed(mended)} {be(mended)} complete again." + (went(list(mended[0]["tried"].values())) if len(mended) == 1 else ""))
+        for it in of("swapped", lambda it: it.get("wrong")):
+            said.append(f"{listed([it])} was {'a second copy of ' + listed([{'n': it['really'][0]}]) if it.get('really') else 'another comic'}. The right one is in{quality([it])}.")
+        if better := of("swapped", lambda it: not it["hurt"] and not it.get("wrong")):
+            sharper = all(it["beside"]["wider"] >= SHARPER for it in better)
+            said.append(f"{listed(better)}: {be(better, 'a ', '')}{'sharper' if sharper else 'new'} {be(better, 'copy is', 'copies are')} in{quality(better)}.")
+        if lacked := of("none", lambda it: not it["old"]):
+            said.append(f"{listed(lacked)} {be(lacked)} nowhere to be found right now. I'll keep looking.")
+        for it in of("none", lambda it: it.get("hurt")) if not quiet else ():
+            said.append(f"{listed([it])}: I can't get you a whole copy right now, {nowhere(list(it['tried'].values()))}. I'll look again every week and tell you when there's one.")
+        if astray := of("none", lambda it: it.get("wrong")):
+            said.append(f"{listed(astray)}: what you have {be(astray, 'is another comic', 'are other comics')}, and I can't find the right {be(astray, 'one', 'ones')} right now.")
+        if same := of("none", lambda it: it["old"] and not it.get("hurt") and not it.get("wrong")) if j.get("his") else []:
+            said.append(f"{listed(same)}: I found nothing better than what you have.")
+        if stuck := of("stuck") if not quiet else []:
+            said.append(f"{listed(stuck)} {be(stuck)} taking longer than {be(stuck, 'it', 'they')} should. I'm on it.")
+        got = [it["path"] for it in its if it["state"] == "swapped" or it in came]
+        files += got
+        if said:
+            home = attempt(on_shelf, os.path.dirname(got[0])) if got else None
+            link = f" [Read it](<https://komga.aliammar.net/series/{home['id']}>)" if home else ""
+            paragraphs.append(f"**{its[0]['title']}** {' '.join(said)}{link}")
+    if j.get("name") and paragraphs:
+        whole = all(it["state"] in ("in", "swapped") for it in j["items"])
+        paragraphs = [f"**{j['name']}**{' is in.' if whole else ':'}", *(f"- {p}" for p in paragraphs)]
+    return "\n".join(paragraphs), files
+
+
+def went(tried):
+    """How the copies before it went."""
+    if len(tried) == 1:
+        return f" The first copy I got {BAD[tried[0]]}, the second is whole."
+    return f" The first {count(len(tried))} copies I got were no good, the next one is whole." if tried else ""
+
+
+def nowhere(tried):
+    if len(tried) == 1:
+        return f"the only other one posted {BAD[tried[0]].replace('was ', 'is ').replace('lacked', 'lacks')}"
+    return f"the {count(len(tried))} others posted are no good either" if tried else "nobody has posted another one"
+
+
+def look_over():
+    """The morning's look: a comic that isn't whole is told once, and another copy sought: now, then every week without a word
+    until there is one. What he said no to stays as it is."""
+    found, there = unwhole_comics()
+    if not there:  # Unraid is away
+        return
+    attempt(let_go)
+    now, known, days = time.time(), JOBS["broken"], {d["path"]: d for d in call("GET", f"{CLU}/api/skynet/issue-dates")}
+    for path in [p for p, k in known.items() if k["wrong"] != found.get(p)]:  # whole again, gone, or broken some other way
+        del known[path]
+    news, mend = [], {True: [], False: []}
+    for path, wrong in sorted(found.items()):
+        k, day = known.setdefault(path, {"wrong": wrong, "since": now, "sought": 0}), days.get(path)
+        n = day and str(day["number"])
+        why = barred(day["series_id"], n, path) if day else "CLU doesn't know which issue it is"
+        title = os.path.basename(os.path.dirname(path))
+        if not why and k["sought"] < now - WEEK + 3600 and len(mend[True]) + len(mend[False]) < 20:
+            k["sought"] = now
+            mend[bool(k.get("told"))].append(issue(day["series_id"], clu_name(day["series_id"]), title, n, day, path, hurt=wrong))
+        if not k.get("told") and not (why or "").startswith("he said no"):
+            name = f"**{title}** {listed([{'n': n}])}" if day else f"**{os.path.basename(path)[:-4]}**"
+            news.append((k, f"{name} {ails(wrong)}", k["sought"] == now or why == "on its way already"))
+    for quiet, items in mend.items():
+        if items:
+            start(items, quiet=quiet)
+    if news:
+        more = f"\n…and {len(news) - 10} more" if len(news) > 10 else ""
+        text = f"{news[0][1]}. " if len(news) == 1 else "These comics aren't whole:\n" + "\n".join(f"- {s}" for _, s, _ in news[:10]) + more + "\n"
+        post(E["COMICS_DESK"], (text + (f"I'm getting {'another copy' if len(news) == 1 else 'other copies'}." if any(m for _, _, m in news) else "")).rstrip())
+        for k, _, _ in news:
+            k["told"] = True
+    JOBS["looked"] = now
+
+
+@verb("GET", "/comics/jobs", "→ what comics/get is fetching and how each issue stands, and what ended in the last week and how (what the card said is `told`). `stuck` is yours to sort out")
+def comics_jobs(a):
+    def stands(it):
+        words = {"next": "looking for a post", "clu": "CLU is searching and downloading", "coming": "downloaded, being unpacked" if it.get("down") else f"downloading, {it.get('percent') or 0}%",
+                 "ready": "here, waiting for the others", "in": "in the library", "swapped": "in, in place of the old copy", "asked": "here; Ali has been asked", "kept": "he said no to another copy",
+                 "none": "no good post", "stuck": f"stuck: {it.get('why')}"}
+        return {"is": words[it["state"]], **({"post": it["post"][0]} if it.get("post") else {}), **({"tried": [BAD[x] for x in it["tried"].values()]} if it["tried"] else {})}
+    return [{"since": pkt(j["made"]), "ended": pkt(j["ended"]) if j.get("ended") else None, "asked by": "Ali" if j.get("his") else "you, or the morning's look",
+             **({"waits": j["waits"]} if j.get("waits") else {}), "issues": {f"{it['title']} {it['n']}": stands(it) for it in j["items"]}, "told": j.get("told")}
+            for j in sorted(list(JOBS["jobs"].values()), key=lambda j: -j["made"])]
 
 
 @verb("GET", "/", "→ this list")
@@ -1298,9 +2104,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             status, body = e.status, {"error": str(e)}
         except Exception as e:  # noqa: BLE001 - the agent reads the reason
             status, body = 500, {"error": f"{type(e).__name__}: {e}"}
-        data = scrub(json.dumps(body, ensure_ascii=False, default=str)).encode()
+        data = body if isinstance(body, bytes) else scrub(json.dumps(body, ensure_ascii=False, default=str)).encode()
         self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Type", "image/jpeg" if isinstance(body, bytes) else "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -1319,4 +2125,5 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     remember()
+    threading.Thread(target=work, daemon=True).start()
     http.server.ThreadingHTTPServer(("0.0.0.0", 8080), Handler).serve_forever()

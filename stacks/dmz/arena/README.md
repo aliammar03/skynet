@@ -14,7 +14,8 @@
     and once the arena has used its weekly cap, until that week resets. Nothing runs on a deploy or a
     boot until the agent starts it.
   - `world-codex`, `world-claude` (`engine/world.py`): a lane's world, answering under the tests' tool
-    names (its aliases on the lane's network: `comics-tools`); the runner loads it on `admin`.
+    names (its aliases on the lane's network: `comics-tools`), in comics-tools' own image, which the
+    comics tests run; the runner loads it on `admin`.
   - `arena-codex`, `arena-claude` (`engine/harness.sh`): the CLIs, headless, in OpenAB's images of the
     comics agent's build with Python 3, jq and sqlite3 added (`lanes/`, built by doco-cd): Codex 0.166
     on Ali's ChatGPT Plus (Terra, Sol, Luna; Astra left out for its usage), with the comics agent's own
@@ -136,6 +137,9 @@ recommendation round sees any book posted.
   and comics-tools come from the test's own folder, so a change to either is tried here first. Checked on
   what became of the library (what he said, and no more) and on how it was told: no id, no tool, short,
   one answer, and nothing when there's no news.
+- `comics-eyes` (2026-12-27): `comics-talk`'s world with comics that can be looked at (`draw.py` draws them:
+  covers, panels, a scan's paper, a sketchbook, pages gone) and `comics/get`'s own job at work in it. Does
+  the agent look before it says how a comic looks, hand the fetching over, and leave it at that?
 
 ## A lane
 
