@@ -44,9 +44,9 @@ outside the lab: `runbooks/survival-kit.md`.
 | scan-uchiyomi | Ali's Uchiyomi API token, read + write (`stacks/dmz/scan-uchiyomi/secret.sops.env`) | Uchiyomi's library scans |
 | the comics bot (Discord; its own, not Skynet's) | bot token, `stacks/dmz/comics-agent/secret.sops.env` (Ali) | `#comics`, Ali alone; `comics-tools` reads what Ali said with it, and posts the agent's news |
 | `comics-tools`' Komga API key and Uchiyomi API token | made by Ali under his accounts, `stacks/dmz/comics-agent/tools.sops.env` | Komga's scans; Uchiyomi read + write + admin |
-| the comics agent's Codex login | Ali's ChatGPT subscription (device code), in `/opt/appdata/comics-agent/home` | its model (ADR-0017) |
+| the comics agent's Codex login | Ali's ChatGPT subscription (device code), in `/opt/appdata/comics-agent/home` | its model (ADR-0017); the account's apps and plugins are off (`agent/requirements.toml`) |
 | Antigravity CLI on ops (`agy`) | Ali's Google sign-in, in a file in skynet's home | its models, on Ali's Google plan; Google's consent also asks for Google Cloud access. Its sessions run as `skynet`, with what the agent holds (ADR-0025) |
-| the arena's lanes | Claude Code's token (`CLAUDE_CODE_OAUTH_TOKEN`, `stacks/dmz/arena/secret.sops.env`, Ali) and Codex's login (device code, `/opt/appdata/arena/codex`) | Ali's Claude and ChatGPT plans, headless (ADR-0018) |
+| the arena's lanes | Claude Code's token (`CLAUDE_CODE_OAUTH_TOKEN`, `stacks/dmz/arena/secret.sops.env`, Ali) and Codex's login (device code, `/opt/appdata/arena/codex`) | Ali's Claude and ChatGPT plans, headless (ADR-0018); the ChatGPT account's apps and plugins are off, as for the comics agent |
 
 ## Planned
 
