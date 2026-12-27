@@ -6,7 +6,7 @@
 services:
   scan-uchiyomi:
     container_name: scan-uchiyomi
-    image: docker.io/curlimages/curl:8.23.0@sha256:6b46ee7c652d53ef17ddf1428b1a365a66d913d21c54df42e2e46d5bd321bb46
+    image: docker.io/curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
     entrypoint: ["/bin/sh", "-c"]
     # $$: read at run time, not by compose.
     command: ['curl -fsS -m 60 -X POST -o /dev/null -H "Authorization: Bearer $$UCHIYOMI_TOKEN" https://uchiyomi.aliammar.net/api/refresh']
