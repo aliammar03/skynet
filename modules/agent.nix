@@ -50,10 +50,17 @@ let
     wt=${repo}/.claude/worktrees/$name
     if [ -d "$wt" ]; then
       cd "$wt" || exit 1
-      # Claude keeps a directory's conversations in ~/.claude/projects/<its path, with / and . as ->.
-      if ls ${home}/.claude/projects/"$(printf %s "$wt" | tr /. --)"/*.jsonl >/dev/null 2>&1; then
-        exec claude --continue $flags
-      fi
+      # Claude saves a conversation in ~/.claude/projects/<its folder's path, with / and . as ->: this
+      # worktree's while it runs, but /exit from a --worktree session (below) moves it to the repo's,
+      # where its worktree-state lines name the worktree. Continue the newest that holds a reply.
+      saved() { printf %s "${home}/.claude/projects/$(printf %s "$1" | tr /. --)"; }
+      last=$(
+        {
+          ls "$(saved "$wt")"/*.jsonl
+          grep -lE "^\{\"type\":\"worktree-state\",.*\"worktreePath\":\"$wt\"" "$(saved ${repo})"/*.jsonl
+        } 2>/dev/null | xargs -r grep -l '"type":"assistant"' | xargs -r ls -t | head -n 1
+      )
+      [ -n "$last" ] && exec claude --resume "$(basename "$last" .jsonl)" $flags
       exec claude $flags
     fi
     cd ${repo} && ${pkgs.git}/bin/git fetch -q origin
