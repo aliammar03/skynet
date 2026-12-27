@@ -1,5 +1,5 @@
-"""CLU whole, offline, on a made-up library: its nightly search, a post that fails, its filing, its search
-window, and the swap of a library file and its undoing. Each check names the fix it fails without (run.sh --each).
+"""CLU whole, offline, on a made-up library: its nightly search, a post that fails or comes damaged, its filing,
+its search window, and the swap of a library file and its undoing. Each check names the fix it fails without (run.sh --each).
 
 Run by run.sh inside CLU's image after apply.py. The app starts as it does in the container, with an
 empty database; the indexers answer from posts.json by word, as Newznab does; the download client is
@@ -11,9 +11,11 @@ import logging
 import os
 import re
 import sqlite3
+import struct
 import sys
 import types
 import zipfile
+import zlib
 
 os.makedirs("/config", exist_ok=True)
 os.chdir("/app")
@@ -181,15 +183,61 @@ Client.grabs.clear()
 stamps = db.get_wanted_queue_stamps(4)
 check("retry-failed-downloads", "with none left, the issue is searched again next night", not stamps.get("1"), stamps)
 
-# --- filing ---------------------------------------------------------------------------------------
+# --- a post that was damaged before it was posted: the client calls it complete -----------------------
+
+
+def page(n):
+    return b"\xff\xd8\xff\xe0" + bytes([n]) * 4000
 
 
 def comic(path, info=None, pages=3):
     with zipfile.ZipFile(path, "w") as z:
         for n in range(pages):
-            z.writestr(f"{n:03}.jpg", b"\xff\xd8\xff\xe0" + bytes([n]) * 4000)
+            z.writestr(f"{n:03}.jpg", page(n))
         if info:
             z.writestr("ComicInfo.xml", "<ComicInfo>" + "".join(f"<{k}>{v}</{k}>" for k, v in info.items()) + "</ComicInfo>")
+
+
+def rar(path, pages=3):
+    """A RAR (4, its files stored as they are), byte by byte: nothing in CLU's image writes one."""
+    def block(kind, flags, body, data=b""):
+        head = struct.pack("<BHH", kind, flags, 7 + len(body)) + body
+        return struct.pack("<H", zlib.crc32(head) & 0xFFFF) + head + data
+    out = b"Rar!\x1a\x07\0" + block(0x73, 0, bytes(6))
+    for n in range(pages):
+        name, data = b"%03d.jpg" % n, page(n)
+        out += block(0x74, 0x8000, struct.pack("<IIBIIBBHI", len(data), len(data), 3, zlib.crc32(data), 0x5B9B8000, 20, 0x30, len(name), 0o100644) + name, data)
+    with open(path, "wb") as f:
+        f.write(out + block(0x7B, 0x4000, b""))
+
+
+def spoil(path):
+    """One byte of its last page changed."""
+    data = bytearray(open(path, "rb").read())
+    data[data.rindex(page(2)) + 2000] ^= 1
+    open(path, "wb").write(data)
+
+
+usenet._request_wanted_sweep = lambda *a: None
+usenet._statuses_for = lambda _: {str(i + 1): types.SimpleNamespace(status="complete", percent=100, stage="", storage_path=f"/tmp/usenet/{i + 1}")
+                                  for i in range(len(Client.grabs))}
+for i, (make, name, broken) in enumerate(((rar, "a.cbr", True), (comic, "b.cbz", True), (rar, "c.cbr", False))):
+    os.makedirs(f"/tmp/usenet/{i + 1}", exist_ok=True)
+    make(f"/tmp/usenet/{i + 1}/{name}")
+    if broken:
+        spoil(f"/tmp/usenet/{i + 1}/{name}")
+app.scheduled_getcomics_download(only_series_id=1)
+for _ in range(8):
+    poll()
+got = [(d["status"], d["error"]) for d in usenet.get_usenet_downloads()[-len(Client.grabs):]]
+there = sorted(os.listdir("/downloads/temp"))
+check("damaged-posts", "a damaged post has failed, whatever the client says, and the next is taken until one is whole",
+      [s for s, _ in got] == ["failed", "failed", "complete"] and all("damaged" in e for _, e in got[:2]) and there == ["c.cbr"], (got, there))
+check("damaged-posts", "nothing of a damaged one is left lying", not os.path.exists("/tmp/usenet/1/a.cbr") and not os.path.exists("/tmp/usenet/2/b.cbz"))
+for f in there:
+    os.remove(f"/downloads/temp/{f}")
+
+# --- filing ---------------------------------------------------------------------------------------
 
 
 # A release tagged by its scanner: its Volume is ComicVine's series id, which reads as a year.
@@ -207,7 +255,8 @@ check("half-issues", "and counts as in the library", bool(got.get("found")), got
 web.get("/api/series/1/check-collection")
 got = {d["number"]: d for d in web.get("/api/skynet/issue-dates").get_json() or []} if \
     web.get("/api/skynet/issue-dates").status_code == 200 else {}
-check("issue-dates", "a filed issue's dates are given with its file", (got.get("5") or {}).get("cover_date") == "1987-01-01", got)
+check("issue-dates", "a filed issue's dates and series are given with its file",
+      ((got.get("5") or {}).get("cover_date"), (got.get("5") or {}).get("series_id")) == ("1987-01-01", 1), got)
 
 # --- a swap (CLU's own; comics-tools' comics/replace leans on it) -----------------------------------
 

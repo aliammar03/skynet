@@ -1,4 +1,4 @@
-"""Fifteen fixes to CLU v7.6 until CLU ships its own (stacks/dmz/clu/README.md → Patches).
+"""Sixteen fixes to CLU v7.6 until CLU ships its own (stacks/dmz/clu/README.md → Patches).
 
 The container runs this as root before CLU's entrypoint. Each fix replaces one exact piece of
 CLU's code. A file is rewritten only when all its fixes apply and the result compiles; when CLU's
@@ -226,6 +226,73 @@ FAILOVER_SKIP_FAILED = (
     '            decision = "REJECT"\n',
 )
 
+# A post can be damaged before it was posted: every article of it comes, so the client calls it complete.
+# CLU can't unpack such a CBR, moves it on as it is, and files it for a wanted issue as a comic that
+# doesn't open. Each finished download is tested whole first; a damaged one has failed, and the next post
+# is taken (failover). The nightly search and comics-tools' own grabs both go through here.
+DAMAGED_POSTS_HELPER = (
+    "damaged-posts",
+    "def _poll_loop():\n",
+    '''def _skynet_damaged(storage_path):
+    """Skynet patch: what's wrong with a finished download, or None: the comic in it can't be unpacked whole.
+    A damaged one is removed, as the client removes what failed; a download of several counts as damaged only
+    when none of them is whole."""
+    import subprocess
+    import zipfile
+
+    from helpers import archive_extract_timeout, run_archive_tool, sniff_archive_format
+
+    found = [storage_path] if os.path.isfile(storage_path or "") else [
+        os.path.join(root, f) for root, _, files in os.walk(storage_path or "") for f in files
+    ]
+    comics = [p for p in found if os.path.splitext(p)[1].lower() in _COMIC_EXTS - {".pdf", ".cbt"}]
+    wrong = {}
+    for path in comics:
+        if sniff_archive_format(path):  # a RAR or a 7z, whatever its name says: whole if any tool can read it all
+            said = []
+            for tool in (["unrar", "t", "-p-", "-y"], ["7z", "t", "-y"], ["lsar", "-t"]):
+                try:
+                    said.append(run_archive_tool([*tool, path], archive_extract_timeout(path)).returncode)
+                except (OSError, subprocess.TimeoutExpired):
+                    continue
+            if said and 0 not in said:
+                wrong[path] = "its archive can't be unpacked whole"
+            continue
+        try:
+            with zipfile.ZipFile(path) as z:
+                bad = z.testzip()
+            if bad:
+                wrong[path] = f"{os.path.basename(bad)} in it is broken"
+        except (zipfile.BadZipFile, EOFError) as e:
+            wrong[path] = str(e)
+        except Exception as e:  # not a fault of the post: a mount, a kind of zip Python can't read
+            app_logger.warning(f"Skynet patch: could not test {path}: {e}")
+    if not wrong or len(wrong) < len(comics):
+        return None
+    for path in wrong:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+    return next(iter(wrong.values()))
+
+
+def _poll_loop():
+''',
+)
+DAMAGED_POSTS = (
+    "damaged-posts",
+    '            if status.status == "complete":\n'
+    '                imported = _import_completed(status.storage_path, job["filename"])\n',
+    '            if status.status == "complete":\n'
+    "                broken = _skynet_damaged(status.storage_path)  # Skynet patch: complete, and damaged\n"
+    "                if broken:\n"
+    '                    _set_status(download_id, "failed", error=f"The post is damaged: {broken}")\n'
+    "                    _skynet_try_next(download_id)\n"
+    "                    continue\n"
+    '                imported = _import_completed(status.storage_path, job["filename"])\n',
+)
+
 # A series' search aliases are searched on Usenet too, not only used to score: Metron's
 # "TMNT: The Last Ronin" is posted as "Teenage Mutant Ninja Turtles - The Last Ronin", and CLU
 # found nothing for #2-#5 under the short name.
@@ -407,18 +474,23 @@ RETRY_FAILED = (
 )
 
 # Another edition of an issue is not the issue, whatever it scores: a director's cut, a preview, a
-# mobile or work-in-progress reformat, a noir or facsimile edition. They join CLU's own list of what
-# never is (a fan edit, a bootleg), read after the series' name, so a series that is such an edition
-# keeps its posts. With the regular post absent CLU took The Last Ronin #1's Director's Cut and a
-# preview of Absolute Batman #1.
+# mobile or work-in-progress reformat, a noir or facsimile edition, or one in another language than
+# English. They join CLU's own list of what never is (a fan edit, a bootleg), read after the series'
+# name, so a series that is such an edition keeps its posts. With the regular post absent CLU took The
+# Last Ronin #1's Director's Cut and a preview of Absolute Batman #1; "Absolute Batman 002 (2024)
+# (French)" scored as high as the English one. A language counts where a release says it, at the end
+# or before its format: a story called The Russian Connection is no translation.
 OTHER_EDITIONS = (
     "other-editions",
     "|\\bbootleg\\b|\\bcustom\\s+omnibus\\b',\n"
     "    re.IGNORECASE)\n",
     "|\\bbootleg\\b|\\bcustom\\s+omnibus\\b'\n"
-    "    # Skynet patch: nor is another edition of the issue.\n"
+    "    # Skynet patch: nor is another edition of the issue, or one in another language.\n"
     "    r\"|\\bdirector'?s\\s+cut\\b|\\bpreview\\s+edition\\b|\\bdigital-mobile\\b|\\bw\\.\\s?i\\.\\s?p\\.\"\n"
-    "    r'|\\bnoir\\s+edition\\b|\\bfacsimile\\b',\n"
+    "    r'|\\bnoir\\s+edition\\b|\\bfacsimile\\b'\n"
+    "    r'|\\b(?:german|french|spanish|italian|ita|portuguese|brazilian|dutch|polish|russian|czech|hungarian|turkish|swedish'\n"
+    "    r'|danish|norwegian|finnish|greek|romanian|croatian|serbian|bulgarian|ukrainian|japanese|korean|chinese)'\n"
+    "    r'(?=[\\W_]*(?:$|retail|hybrid|comic|manga|e-?book|digital|web|scan|c2c|bd\\b))',\n"
     "    re.IGNORECASE)\n",
 )
 
@@ -452,7 +524,7 @@ ISSUE_DATES = (
     "def check_series_collection(series_id):\n",
     '''@series_bp.route("/api/skynet/issue-dates", methods=["GET"])
 def skynet_issue_dates():
-    """Skynet patch: each filed issue's file, with Metron's cover date and store (on-sale) date."""
+    """Skynet patch: each filed issue's file and series, with Metron's cover date and store (on-sale) date."""
     from core.database import get_db_connection
 
     conn = get_db_connection()
@@ -460,12 +532,12 @@ def skynet_issue_dates():
         return jsonify({"error": "database unavailable"}), 503
     try:
         rows = conn.execute(
-            "SELECT cs.file_path, i.number, i.cover_date, i.store_date FROM collection_status cs"
+            "SELECT cs.file_path, i.number, i.cover_date, i.store_date, i.series_id FROM collection_status cs"
             " JOIN issues i ON i.id = cs.issue_id WHERE cs.found = 1 AND cs.file_path IS NOT NULL"
         ).fetchall()
     finally:
         conn.close()
-    return jsonify([{"path": r[0], "number": r[1], "cover_date": r[2], "store_date": r[3]} for r in rows])
+    return jsonify([{"path": r[0], "number": r[1], "cover_date": r[2], "store_date": r[3], "series_id": r[4]} for r in rows])
 
 
 @series_bp.route("/api/series/<int:series_id>/check-collection", methods=["GET"])
@@ -490,6 +562,8 @@ FIXES = {
         FAILOVER_REMEMBER,
         FAILOVER_ON_FAILED,
         FAILOVER_SKIP_FAILED,
+        DAMAGED_POSTS_HELPER,
+        DAMAGED_POSTS,
         ALIASES_SEARCHED,
         POST_NAMES_HELPER,
         POST_NAMES,

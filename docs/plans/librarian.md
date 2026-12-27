@@ -171,7 +171,7 @@ What it looks at goes to OpenAI, as the chat does, so it never looks inside a ti
 
 ## Steps, a PR each
 
-1. **CLU 7.6, and the trim:** done. Fourteen of our eighteen fixes stay, each with a test that fails
+1. **CLU 7.6, and the trim:** done. Sixteen fixes of ours are in it, each with a test that fails
    without it (`stacks/dmz/clu/patches/test/`): 7.6 finds all 15 test issues by itself, but turns down a
    third of the right posts. A swap is one step (`comics/replace`, CLU's own), CLU's trash holds 5 GB,
    JDownloader is gone, Suwayomi keeps its web page (Ali, 2026-12-26), and Komga is on 1.30.
@@ -180,9 +180,11 @@ What it looks at goes to OpenAI, as the chat does, so it never looks inside a ti
    keeps a no and his rulings, and undoes a swap or a removal: moved here from step 3, since a yes can be
    misread from the first day. The desk gets finished answers and news only; the schedules run in the
    back room until the keeper takes them over. Voice notes come once Ali has made a key.
-3. **Eyes and hands.** `comics-tools` gets an image of its own: the Python it runs on, with Pillow, built
-   by doco-cd like the arena's. A picture takes 1 to 4 seconds and 81 MB at most. Its test: an issue with
-   pages taken out is found without being told, and #130 is made whole or Ali hears that no post of it is.
+3. **Eyes and hands:** done (`stacks/dmz/comics-agent/README.md` → A comic comes in). `comics-tools`, in an
+   image of its own with Pillow, fetches comics by itself (`comics/get`): it tests every file, takes the
+   next post when one is no good, lays a copy beside his, swaps in what's proven better, asks about the
+   rest with a picture, and posts the card. Each morning it looks over every comic, tells Ali of one that
+   isn't whole and gets another copy. The agent looks at pages, and at what Ali sends.
 4. **The keeper and its ledger.** Its first run is its test: it must pass the library as it stands, and
    flag every fault planted in a copy of it: a page gone, another issue's cover, an archive cut short.
    Then the patrol, morning report and upgrade prompts go, and the digest comes. A record replaces
