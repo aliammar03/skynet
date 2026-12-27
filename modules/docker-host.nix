@@ -216,7 +216,7 @@ in
     };
     # Host networking, so the NixOS firewall governs its ports (a published port would bypass it).
     virtualisation.oci-containers.containers.doco-cd = {
-      image = "ghcr.io/kimdre/doco-cd:0.131.0@sha256:33761af0adb58696bf7892604a4a319cee6164aa5cb17e5b4b4f5c8cb248a603";
+      image = "ghcr.io/kimdre/doco-cd:0.145.1@sha256:33a8660fdc6670fcbdb101020d80b4a852b0ee86febc0ba9bba2ba0dcfd21173";
       dependsOn = [ "apprise" ];
       extraOptions = [
         "--network=host"
