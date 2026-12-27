@@ -139,7 +139,7 @@ A change of mind:
 | a file | a page count | whole or not: no gap in the page numbers, and it opens to the end. Each new file, and the library nightly (the numbers of all 370 issues take a second; on 27 December they gave away #130 and nothing else) |
 | a failed download | "CBR, not supported" | what's wrong with the file, and the next post tried |
 | the desk | its own session only | what Ali wrote, replied to and reacted to, and what `comics-tools` posted |
-| **Ears:** an answer | ✅ or a code | his own words, in any language, as a message, a reply or a reaction: yes, no, "only 13 and 14", later |
+| **Ears:** an answer | ✅ or a code | his own words, as a message, a reply or a reaction: yes, no, "only 13 and 14", later |
 | a no | can't be said | kept, in his words; the spare copy goes, and the question doesn't come back |
 | his turn | after whatever is running | at once: schedules, cases and downloads run outside the desk. What he sends while it answers is read together, next |
 | a picture, a voice note | never tried; dropped | "what's this? get it"; written out by Groq's free tier |
@@ -154,16 +154,17 @@ The model reads what he meant, and `comics-tools` trusts it only so far: the wor
 `#comics`, after the question, and only what the question named is done. What can't be undone (a manga's
 files) also needs its name in his words, a reply to that question, or to be the last thing asked: "do
 them all" doesn't cover it. So a web page that fools the model still can't make it do more than Ali was
-asked about. Unclear: it asks once more, by title. It says what it did, so a yes it misread is one "undo"
-away. A ✅ still counts.
+asked about. A name that fits several questions ("yes to batman") means all of them that can be undone.
+Unclear: it asks once more, by title. It says what it did, so a yes it misread is one "undo" away. A ✅
+still counts.
 
-Tried in the arena on the desk's own model (`comics-words`, 2026-12-27): of 60 answers in Ali's manner, in
-English and Roman Urdu, it read 58 right, asked back on 2, and did nothing he hadn't said. It judged
-three issues from one picture each, in 26 seconds: print scan or digital, story whole or not.
+Tried in the arena on the desk's own model (`comics-words`, 2026-12-27): of 60 answers in Ali's manner it
+read 57 right, asked back on 3, and did nothing he hadn't said. It judged three issues from one picture
+each, twice, in 25 seconds: print scan or digital, story whole or not.
 
 ### How it speaks
 
-One finished answer, short, in plain words: no codes, no tool counts, no usage, nothing about its skill.
+One finished answer, short, in plain English: no codes, no tool counts, no usage, nothing about its skill.
 A number only when it decides something. Nothing new: no post.
 
 What it looks at goes to OpenAI, as the chat does, so it never looks inside a title rated 18+.
