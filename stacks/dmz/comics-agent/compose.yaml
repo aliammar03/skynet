@@ -75,7 +75,7 @@ services:
       clu_backend: {}
       # mangarr, by name, the same (ADR-0026).
       door-mangarr: {}
-      # Komga through caddy-apps (its edge alias), Discord, and Metron's cover pictures.
+      # Komga through caddy-apps (its edge alias), Discord, and what it reads on the web.
       edge: {}
     healthcheck:
       test: [CMD, python3, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=5)"]

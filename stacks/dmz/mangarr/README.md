@@ -16,8 +16,9 @@
   A chapter carries a ComicInfo; a series, a `cover.jpg`, which Komga shows until Komf brings one. No
   `series.json` (`compose.yaml`): Komga would put its title, summary and genres over Komf's.
   - Uchiyomi's chapters (to 2026-12-27) are among them, byte for byte: all of 20th Century Boys, Goodnight
-    Punpun, Omniscient Reader’s Viewpoint, Pokémon Adventures and Vagabond so far. mangarr knows them as
-    files without a site, and doesn't follow them, so no other copy takes their place by itself.
+    Punpun, Pokémon Adventures and Vagabond so far, and Omniscient Reader’s Viewpoint but for #125 to #315.
+    mangarr knows them as files without a site, and doesn't follow them, so only the official translation
+    takes their place by itself.
   - One Piece's #1200.5 is a file beside its own chapters: no site of its lists it.
 - **Which copy it takes:** the first of the series' sites that has the chapter, in the series' own
   order; there, the profile's group before another (TCB; Asura for webtoons), then the earliest. A copy
@@ -27,6 +28,12 @@
   takes the file's place, and the old one stays in the recycle bin for a week. It ranks by this order
   alone, never by how sharp the pages are: the comics agent compares them when it adds a series, and sets
   the order.
+- **The official translation** takes the fans' place once it's out at full size. Of a weekly manga it's there
+  with the chapter, but small (784 px, on Shueisha's own site too), so the profile passes it over for the
+  fans'; the book's pages (1200 px) are at Weeb Central some weeks after the volume is out in English. They
+  take the place of the chapter's old ones there, at the same address, and the chapter gets a mark in the
+  series' list (`/series/<id>/full-chapter-list`). `comics-tools` reads the marks each day, and has mangarr fetch
+  what has become official (`official` in `stacks/dmz/comics-agent/tools/comics_tools.py`).
 - **Setup (once, the agent's, as root on docker-dmz through its API, `/api/v1/…` on port 8787 of the
   container's own address; ADR-0026):**
   - the 19 other sites it ships on, off: `PUT catalogs`, each as `"2:<id>": {"enabled": false}`;
@@ -53,6 +60,10 @@
 - After a burst of downloads (some 30 chapters), Atsumaru answers with its page lists shuffled.
   mangarr notices, by a chapter whose order it knows, and takes the next site; it never asks for that
   copy again.
+- It goes by a chapter's address: pages a site has changed behind one it doesn't see, nor asks for again when
+  its own copy came from there. To a link made new (`POST series/<id>/sources/<link>/replace` with the same
+  address) all of a site's copies are new; it then fetches every chapter it follows whose copy came by the
+  old one.
 - MangaFire answers it with 404 and OniSaga is behind Cloudflare, which it would need a solver for:
   both are off.
 - A site that doesn't answer is asked again for ever, and the chapter waits. A copy that fails three times

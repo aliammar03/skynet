@@ -16,11 +16,13 @@ and pages of the chapters you name.
 - **The same numbers?** Chapter 40 must be the same chapter everywhere: a site that counts volumes as
   chapters, or by posting order, shows in its `first`, `last` and `chapters`, and in how many pages the
   same number has. Leave that site out altogether: its copy would be filed as another chapter.
-- **The sharpest real pages first:** the most pixels; at the same pixels, the bigger file (one site can
+- **The official translation first, once it's out:** Ali reads the fans' while a chapter is new, and wants
+  the official one in the long run. Weeb Central's copy says which chapters it has that in (`official`):
+  with any, it goes first, unless another site's official pages are sharper. What isn't official yet comes
+  from the fans all the same: mangarr passes small pages over for the next site's.
+- **Then the sharpest real pages:** the most pixels; at the same pixels, the bigger file (one site can
   re-encode another's pages smaller). A copy far bigger than every other is enlarged, no sharper.
-- **Then the translation:** one translator over a patchwork; English unless Ali says otherwise. When
-  the official translation and the sharper pages are on different sites, take the sharper pages and say
-  so.
+- **One translator** over a patchwork; English unless Ali says otherwise.
 - **The others after it,** best first, also when they have only some of the chapters.
 
 Add it with all of them in that order, and say in a line what's coming, from which site and why that one.
@@ -32,8 +34,13 @@ Comics go through CLU, never here.
   site his copy of each is from, and every other site's. "On its way, after this: …" is a site that
   doesn't answer for now: mangarr keeps asking.
 - `manga/fill` fetches what's lacking, from every site in order, the copies it had given up on too.
+- **The official translation comes by itself:** a chapter that was the fans' when he got it gives way to Weeb
+  Central's official copy once that's there, some weeks after its volume is out in English. `manga/status`
+  says which aren't in it yet. Where it was out already, `manga/fill` it from there. He'd rather keep a
+  series in the fans': take Weeb Central off its sites (`manga/sources`).
 - **A better copy of a chapter he has:** `manga/fill` with its `numbers` and the `source` that has it. His
-  old one is kept for a week. No site's copy takes that one's place by itself any more.
+  old one is kept for a week. No site's copy takes that one's place by itself any more, but for the official
+  translation.
 - `manga/sources` changes the sites, or their order: name all it's to have. The chapters it follows are
   fetched again where the new first one has them, so for a few chapters `manga/fill` with a `source` is
   the lighter way.

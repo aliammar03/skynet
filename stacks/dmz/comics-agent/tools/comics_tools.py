@@ -722,7 +722,7 @@ def noted(since=0):
     return [x for x in out if x["at"] >= since]
 
 
-@verb("GET", "/ledger", "[q: a series], [days; else with q all there is, without it 7] → what came, was swapped, taken out or put back, and when, the latest first")
+@verb("GET", "/ledger", "[q: a series], [days; else with q all there is, without it 7] → what came, was swapped (official: for the official translation), taken out or put back, and when, the latest first")
 def ledger(a):
     since = time.time() - float(a["days"]) * DAY if a.get("days") else 0 if a.get("q") else time.time() - WEEK
     return [{"on": pkt(x["at"]), "what": x["what"], "series": x["series"], **({"issues": listed([{"n": n} for n in x["issues"]])} if x["issues"] else {})}
@@ -1184,7 +1184,10 @@ def copy_on(link, title):
         r = by.setdefault(c.get("scanlator") or "?", [c["number"], c["number"]])
         r[:] = [min(r[0], c["number"]), max(r[1], c["number"])]
     nums = {c["number"] for c in listed_there}
-    return {**out, **{k: d["details"].get(k) for k in ("author", "status")}, "chapters": len(nums), "first": min(nums, default=None), "last": max(nums, default=None), "translators": by}
+    out |= {**{k: d["details"].get(k) for k in ("author", "status")}, "chapters": len(nums), "first": min(nums, default=None), "last": max(nums, default=None), "translators": by}
+    if link["sourceName"] == WEEB and (there := attempt(published, link["url"])) is not None:
+        out["official"] = listed([{"n": number(n)} for n in sorted({c["number"] for c in listed_there if c["url"] in there})]) or "none"
+    return out
 
 
 def pages_on(link, title, sample):
@@ -1217,7 +1220,7 @@ def pages_on(link, title, sample):
     return out
 
 
-@verb("GET", "/manga/compare", "q, [numbers: chapters to sample, comma-separated; default the run's middle and last] → `works` (as manga/search), and each site's nearest copy side by side: the work (title, author, status), its chapters and who translates which, and two pages of each sampled chapter read straight from the site (pixel size, KB); nothing is added")
+@verb("GET", "/manga/compare", "q, [numbers: chapters to sample, comma-separated; default the run's middle and last] → `works` (as manga/search), and each site's nearest copy side by side: the work (title, author, status), its chapters and who translates which (official: those Weeb Central has in the official translation), and two pages of each sampled chapter read straight from the site (pixel size, KB); nothing is added")
 def manga_compare(a):
     term, known, sample = need(a, "q")[0], sites(), sorted(named_numbers(a["numbers"])) if a.get("numbers") else []
     near, away = nearest(term)
@@ -1255,6 +1258,28 @@ def said(chapters):
 
 def busy(c):
     return (c.get("job") or {}).get("status") in ACTIVE
+
+
+WEEB = "WeebCentral"  # the site that says which of its chapters are in the publisher's own translation
+
+
+def published(at):
+    """The chapters of a series (by its address there) that Weeb Central has in the official translation, by their addresses. Some
+    weeks after a volume is out in English, its pages take the place of what was there, at the same address, and the chapter gets
+    its mark: mangarr goes by addresses, and sees nothing of it."""
+    series = re.search(r"/series/(\w+)", at)[1]
+    page = call("GET", f"https://weebcentral.com/series/{series}/full-chapter-list", timeout=60, raw=True)
+    marks = {row.partition('"')[0]: re.search(r"/chapter-badge(-official)?\.svg", row) for row in re.split(r'href="[^"]*(?=/chapters/\w)', page)[1:]}
+    if not marks or None in marks.values():
+        raise Refused(502, "Weeb Central no longer says which of its chapters are official, or says it otherwise")
+    return {chapter for chapter, mark in marks.items() if mark[1]}
+
+
+def in_official(s, chapters):
+    """A series' link at Weeb Central, if it has one, and those of these chapters it has in the official translation."""
+    link = next((x for x in s["sources"] if x["sourceName"] == WEEB), None)
+    there = published(link["mangaUrl"]) if link else ()
+    return link, [c for c in chapters if any(r["seriesSourceId"] == link["id"] and r["chapterUrl"] in there for r in c["releases"])] if link else []
 
 
 def wanted(c):
@@ -1295,6 +1320,40 @@ def in_order(s, wanted):
     ids = {(x["sourceId"], x["mangaUrl"]): x["id"] for x in s["sources"]}
     first = [ids[w] for w in wanted if w in ids]
     mangarr("PUT", f"series/{s['id']}/sources/order", {"linkIds": first + [i for i in ids.values() if i not in first]})
+
+
+def came_by(c, link):
+    """Whether a chapter's file came by this link of the series."""
+    return bool(c.get("file")) and any(r["seriesSourceId"] == link["id"] and r["id"] == c["file"].get("releaseId") for r in c["releases"])
+
+
+def anew(s, link, picked):
+    """A site's link to a series, made new, with these chapters listed again. mangarr asks no address again that its own copy came
+    from, though the pages behind it may be others by now; to a new link they're all new. What came by the old one is no longer
+    followed: each would be fetched again."""
+    sid, chapters = s["id"], chapters_of(s["id"])
+    if any(busy(c) for c in chapters):  # by the old link, maybe: they'd fail
+        raise Refused(409, "mangarr is still fetching chapters of it: again when that has ended")
+    mangarr("PUT", "chapters/monitor", {"chapterIds": [c["id"] for c in chapters if came_by(c, link)], "monitored": False})
+    link = mangarr("POST", f"series/{sid}/sources/{link['id']}/replace", {**{k: link[k] for k in ("moduleId", "sourceId", "sourceName", "lang", "title")}, "url": link["mangaUrl"]})
+    for _ in range(60):
+        if {c["id"] for c in picked} <= {c["id"] for c in chapters_of(sid) if any(r["seriesSourceId"] == link["id"] for r in c["releases"])}:
+            return link
+        time.sleep(2)
+    raise Refused(504, f"{link['sourceName']} doesn't answer: again in a few minutes")
+
+
+def take_from(s, link, picked):
+    """mangarr looks for these chapters at one of the series' sites, whatever their order, also in place of those he has."""
+    if any(came_by(c, link) for c in picked):
+        link, s = anew(s, link, picked), manga_of(s["id"])
+    # no longer followed, each: else the first site's copy would take its place again
+    mangarr("PUT", "chapters/monitor", {"chapterIds": [c["id"] for c in picked], "monitored": False})
+    in_order(s, [(link["sourceId"], link["mangaUrl"])])
+    try:
+        search(s["id"], picked, link["id"])
+    finally:
+        in_order(s, [(x["sourceId"], x["mangaUrl"]) for x in s["sources"]])
 
 
 @verb("POST", "/manga/add", "anilist (its number, from `works`; \"none\" if AniList hasn't it, and then a title), sources: [[source, source_id], …] (every site that has this work, best first: the first that has a chapter gives it, the others stand in), [chapters: [numbers] for an arc, or \"new\" for what comes out from now on; else all], [follow: false], [thread_id: where he asked, for its card] → mangarr adds the series, downloads it, and follows its new chapters; you're woken when that has ended")
@@ -1411,7 +1470,7 @@ def why_not(c, site=None, ruled=()):
     """Why a chapter that's asked for isn't here (from that `site`; `ruled`: `given_up`)."""
     if c.get("file"):  # not the copy that was asked for
         why = next((f"; {site}'s: {ruled[r['seriesSourceId'], r['chapterUrl']]}" for r in c["releases"] if r["sourceName"] == site and (r["seriesSourceId"], r["chapterUrl"]) in ruled), "")
-        return (f"the copy there is {c['file']['sourceName']}'s" if c["file"]["sourceName"] else "his old copy is still there") + why
+        return ("his old copy is still there" if c["file"]["sourceName"] in ("", site) else f"the copy there is {c['file']['sourceName']}'s") + why
     job = c.get("job") or {}
     if busy(c):
         return "on its way" + (f", after this: {job['error']}" if job.get("error") else "")
@@ -1420,7 +1479,7 @@ def why_not(c, site=None, ruled=()):
     return "no site has a copy that will do" if all(r["blocklisted"] or r["removed"] for r in c["releases"]) else "not fetched yet"
 
 
-@verb("GET", "/manga/status", "series_id (from library), [numbers: comma-separated] → which chapters he has, which it lacks and why, which nobody asked for, its sites in order, its folder here (for look and inspect); with numbers, each of those: which site his copy is from, its translator and its pages' width, and every site's copy")
+@verb("GET", "/manga/status", "series_id (from library), [numbers: comma-separated] → which chapters he has, which it lacks and why, which nobody asked for, which aren't in the official translation yet, its sites in order, its folder here (for look and inspect); with numbers, each of those: which site his copy is from, its translator and its pages' width, and every site's copy")
 def manga_status(a):
     sid = need(a, "series_id")[0]
     s, chapters, lacks = manga_of(sid), chapters_of(sid), {}
@@ -1429,6 +1488,7 @@ def manga_status(a):
             lacks.setdefault(why_not(c), []).append(c)
     out = {"name": s["title"], "following": s["monitorNew"] == "all", "folder": f"{MANGA}/{s['path']}", "has": said([c for c in chapters if c.get("file")]),
            "lacks": [{"chapters": said(cs), "why": why} for why, cs in lacks.items()], "nobody asked for": said([c for c in chapters if not c.get("file") and not wanted(c) and not busy(c)]),
+           **({"not in the official translation yet": said(fans)} if (fans := [c for c in chapters if c.get("file") and CHANGES["official"].get(str(s["id"]), {}).get(str(c["id"])) is False]) else {}),
            "sites": [{"source": x["sourceName"], "source_id": x["mangaUrl"], "title": x["title"], "chapters": x["chapters"], **({"failing": x["lastError"]} if x["consecutiveFailures"] else {})}
                      for x in s["sources"]]}
     if not a.get("numbers"):
@@ -1457,10 +1517,10 @@ def manga_fill(a):
     if none := ns - {c["numberSort"] for c in picked}:
         out["no site lists"] = listed([{"n": number(n)} for n in sorted(none)])
     if source:
-        link = next((x["id"] for x in s["sources"] if x["sourceName"] == source), None)
+        link = next((x for x in s["sources"] if x["sourceName"] == source), None)
         if not link:
             raise Refused(400, f"source: one of its sites ({', '.join(x['sourceName'] for x in s['sources'])}); manga/sources gives it another")
-        if away := [c for c in picked if not any(r["seriesSourceId"] == link and not r["removed"] for r in c["releases"])]:
+        if away := [c for c in picked if not any(r["seriesSourceId"] == link["id"] and not r["removed"] for r in c["releases"])]:
             out[f"not on {source}"] = said(away)
             picked = [c for c in picked if c not in away]
     elif here := [c for c in picked if c.get("file")]:
@@ -1468,16 +1528,11 @@ def manga_fill(a):
         picked = [c for c in picked if c not in here]
     if not picked:
         return {**out, "note": "nothing to fetch"}
-    if source:  # no longer followed, each: else the first site's copy would take its place again
-        mangarr("PUT", "chapters/monitor", {"chapterIds": [c["id"] for c in picked], "monitored": False})
-        in_order(s, [(x["sourceId"], x["mangaUrl"]) for x in s["sources"] if x["id"] == link])
-        try:
-            search(sid, picked, link)
-        finally:
-            in_order(s, [(x["sourceId"], x["mangaUrl"]) for x in s["sources"]])
+    if source:
+        take_from(s, link, picked)
     else:
         search(sid, picked)
-    return begun(a, s, {number(c["numberSort"]): source for c in picked}, **out, fetching=said(picked))
+    return begun(a, s, {number(c["numberSort"]): source for c in picked}, picked, **out, fetching=said(picked))
 
 
 @verb("POST", "/manga/sources", "series_id, sources: [[source, source_id], …], best first → the sites it comes from, these and no others: the first that has a chapter gives it, the others stand in. A chapter that's followed is fetched again where a better one has it")
@@ -2312,10 +2367,11 @@ FAILED = re.compile("⚠\ufe0f?+(?! _Session expired)")  # how OpenAB begins its
 # (`given`), what it has seen to, when and how often (`heard`), when the kind is next looked for (`at`), and what couldn't be,
 # since when and why (`blind`). Besides: every file of the library, with its size; the posts made here, which answer nobody; the
 # manga chapters the agent has asked for, by series, and the thread Ali asked in; what he's told by day: chapters that came, and
-# `lines`; when a missing issue was last sought; the posts a comic with small pages has been offered; when the agent last came
-# for its news, how often it was rung since, when it may be again, and when it was in the last day.
+# `lines`; when a missing issue was last sought; the posts a comic with small pages has been offered; of each manga's
+# chapters, by their numbers in mangarr, whether the official translation is seen to; when the agent last came for its news, how
+# often it was rung since, when it may be again, and when it was in the last day.
 CHANGES = {"seen": {}, "due": {}, "given": {}, "heard": {}, "at": {}, "blind": {}, "files": {}, "posts": [], "going": {}, "cards": {}, "lines": [],
-           "sought": {}, "offered": {}, "came": 0, "rings": 0, "next": 0, "rung": []}
+           "sought": {}, "offered": {}, "official": {}, "came": 0, "rings": 0, "next": 0, "rung": []}
 NEWS = {}
 
 
@@ -2500,7 +2556,7 @@ def arrivals():
 def downloads():
     """The manga chapters the agent asked for, once mangarr is done with a series'; looked at every minute till then. What failed
     isn't urgent (`ring`): trying it again would fail again."""
-    out = {}
+    out, came = {}, False
     for sid, g in list(CHANGES["going"].items()):
         ended = attempt(brought, sid, g)
         if ended is None:
@@ -2509,12 +2565,13 @@ def downloads():
             if CHANGES["going"].get(sid) is not g:  # more of it was asked for just now
                 continue
             del CHANGES["going"][sid]
-        if ended:
+        came = came or bool(ended)
+        if ended and not (g.get("quiet") and not ended.keys() & {"failed", "not whole"}):
             out[f"{sid} {g['since']:.0f}"] = ended
     if CHANGES["going"]:
         CHANGES["at"]["downloads"] = time.time() + 60
-    if out:
-        look_again()  # for the card's link, and its wiki
+    if came:
+        look_again()  # for the card's link, and its wiki; and a file that has changed can't be read before
     return out
 
 
@@ -2537,7 +2594,7 @@ def brought(sid, g):
         g.update(left=len(left), moved=time.time())
     if left and time.time() - g["moved"] < 3 * HOUR:  # by then its site is down, which mangarr waits for without an end
         return None
-    came = [c for c in mine if c.get("file") and ns.get(number(c["numberSort"])) in (None, c["file"]["sourceName"])]
+    came = [c for c in mine if c.get("file") and ns.get(number(c["numberSort"])) in (None, c["file"]["sourceName"]) and (c["file"].get("releaseId") or 0) not in g.get("were", ())]
     wrong = [c for c in mine if c not in came]
     if wrong and not left and not g.get("ended"):  # mangarr can call a download done a moment before its file is there
         g["ended"] = True
@@ -2550,23 +2607,24 @@ def brought(sid, g):
     broken = {p: w for p in sorted(paths, key=eyes.natural) if os.path.exists(p) and (w := attempt(unsound, p, False))}
     for what, had in (("came", False), ("swapped", True)):
         if some := [number(c["numberSort"]) for c in came if (f"{g['folder']}/{c['file']['relativePath']}" in CHANGES["files"]) == had]:
-            note(what, os.path.basename(g["folder"]), some)
+            note("official" if had and g.get("quiet") else what, os.path.basename(g["folder"]), some)
     CHANGES["files"].update({p: os.path.getsize(p) for p in paths if os.path.exists(p)})  # whose card is the agent's
-    return {"series": g["series"], "series_id": sid, "folder": g["folder"], "got": f"{len(came)} of {len(ns or mine)}", **({"chapters that came": said(came)} if came else {}),
+    return {"series": g["series"], "series_id": sid, "folder": g["folder"], **({"sent for by itself": "the official translation, in place of the fans'"} if g.get("quiet") else {}), "got": f"{len(came)} of {len(ns or mine)}", **({"chapters that came": said(came)} if came else {}),
             **({"failed": why} if (why := [{"chapters": listed(its), "why": w} for w, its in lost.items() if its]) else {}),
             **({"not whole": {os.path.basename(p): ails(w) for p, w in broken.items()}} if broken else {}), **({"asked in": g["asked in"]} if g["asked in"] else {})}
 
 
-def begun(a, s, numbers, sought=True, **more):
+def begun(a, s, numbers, were=(), sought=True, quiet=False, **more):
     """The chapters the agent has asked for of a series, each with the one site it's to come from, if any (`numbers`; None: all the
-    series is to have), and the thread Ali asked in, if he did: `downloads` looks after them, and has them searched for first when
-    they aren't yet (`sought`)."""
+    series is to have), as they `were`, and the thread Ali asked in, if he did: `downloads` looks after them, and has them searched
+    for first when they aren't yet (`sought`). `quiet`: it didn't ask, and hears only of what fails."""
     sid = str(s["id"])
     with LOCK:
         was = CHANGES["going"].get(sid)
         told = [d.get("asked in") for d in (CHANGES["due"].get("downloads") or {}).values() if d["series_id"] == sid]  # else it's more of what the agent is at
         CHANGES["going"][sid] = {"series": s["title"], "folder": f"{MANGA}/{s['path']}", "since": time.time(), "sought": sought and (not was or was["sought"]),
                                  "numbers": None if numbers is None or was and was["numbers"] is None else {**(was["numbers"] if was else {}), **numbers},
+                                 "were": [*(was or {}).get("were", ()), *(c["file"]["releaseId"] for c in were if (c.get("file") or {}).get("releaseId"))], "quiet": quiet,
                                  "asked in": str(a["thread_id"]) if a.get("thread_id") else was["asked in"] if was else next(filter(None, told), None)}
         CHANGES["at"]["downloads"] = 0
     return {"series_id": s["id"], "series": s["title"], **more, "next": "you're woken when it has ended: its card waits till then"}
@@ -2605,6 +2663,35 @@ def unlinked():
 def finished():
     """The series Ali has read all there is of."""
     return {s["id"]: {"series": s["name"], "books": s["books"]} for s in library_reading({})["series"] if s["books"] and s["read"] == s["books"]}
+
+
+@news("official", DAY)
+def official():
+    """No news to tell but of what fails (`downloads`): a chapter that was still the fans' when he got it gives way to the official
+    translation once Weeb Central has it. One that was official by then may be there from elsewhere on purpose, and stays."""
+    wrong, series = None, [str(s["id"]) for s in mangarr("GET", "series")]
+    for sid in [sid for sid in series if sid not in CHANGES["going"]]:
+        try:
+            s, has = manga_of(sid), [c for c in chapters_of(sid) if c.get("file")]
+            link, there = in_official(s, has)
+            if not link:
+                continue
+            there = {str(c["id"]): c for c in there}
+            with LOCK:
+                known = CHANGES["official"].setdefault(sid, {})
+                for c in has:
+                    known.setdefault(str(c["id"]), str(c["id"]) in there)
+            if new := {k: c for k, c in there.items() if not known[k]}:
+                take_from(s, link, new.values())
+                begun({}, s, {number(c["numberSort"]): WEEB for c in new.values()}, new.values(), quiet=True)
+                with LOCK:
+                    known.update(dict.fromkeys(new, True))
+        except Exception as e:  # noqa: BLE001 - whatever it was: the others all the same
+            wrong = e
+    CHANGES["official"] = {sid: known for sid, known in CHANGES["official"].items() if sid in series}
+    if wrong:
+        raise wrong
+    return {}
 
 
 @news("sharper", WEEK)
