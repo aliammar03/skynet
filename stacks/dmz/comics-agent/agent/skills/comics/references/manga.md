@@ -35,9 +35,10 @@ Comics go through CLU, never here.
   doesn't answer for now: mangarr keeps asking.
 - `manga/fill` fetches what's lacking, from every site in order, the copies it had given up on too.
 - **The official translation comes by itself:** a chapter that was the fans' when he got it gives way to Weeb
-  Central's official copy once that's there, some weeks after its volume is out in English. `manga/status`
-  says which aren't in it yet. Where it was out already, `manga/fill` it from there. He'd rather keep a
-  series in the fans': take Weeb Central off its sites (`manga/sources`).
+  Central's official copy once that's there, some weeks after its volume is out in English: for a weekly
+  manga that's a year and a half or so after the chapter. `manga/status` says which aren't in it yet. Where
+  it was out already, `manga/fill` it from there. He'd rather keep a series in the fans': take Weeb Central
+  off its sites (`manga/sources`).
 - **A better copy of a chapter he has:** `manga/fill` with its `numbers` and the `source` that has it. His
   old one is kept for a week. No site's copy takes that one's place by itself any more, but for the official
   translation.

@@ -30,10 +30,11 @@
   the order.
 - **The official translation** takes the fans' place once it's out at full size. Of a weekly manga it's out
   within days, but small (784 px, on Shueisha's own site too), and the profile passes that over for the
-  fans'; the book's pages (1200 px) are at Weeb Central some weeks after the volume is out in English. They
-  take the place of the chapter's old ones there, at the same address, and the chapter gets a mark in the
-  series' list (`/series/<id>/full-chapter-list`). `comics-tools` reads the marks each day, and has mangarr fetch
-  what has become official (`official` in `stacks/dmz/comics-agent/tools/comics_tools.py`).
+  fans'; the book's pages (1200 px) are at Weeb Central some weeks after the volume is out in English (for
+  One Piece, 16 to 20 months after the chapter). They take the place of the chapter's old ones there, at the
+  same address, and the chapter gets a mark in the series' list (`/series/<id>/full-chapter-list`).
+  `comics-tools` reads the marks each day, and has mangarr fetch what has become official (`official` in
+  `stacks/dmz/comics-agent/tools/comics_tools.py`).
 - **Setup (once, the agent's, as root on docker-dmz through its API, `/api/v1/…` on port 8787 of the
   container's own address; ADR-0026):**
   - the 19 other sites it ships on, off: `PUT catalogs`, each as `"2:<id>": {"enabled": false}`;
