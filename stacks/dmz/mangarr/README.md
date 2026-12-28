@@ -24,7 +24,8 @@
   order; there, the group the series' profile puts first, then the earliest. A copy mostly narrower than
   the profile wants is passed over while another site has the chapter; where every site's is, the last
   site's is kept. A copy that ranks higher and comes later takes the file's place, and the old one stays in
-  the recycle bin for a week. It ranks by this order alone, never by how sharp the pages are: the comics
+  the recycle bin for a week; in Komga a read chapter stays read, and one only begun goes back to its first
+  page if the new copy has another number of them. It ranks by this order alone, never by how sharp the pages are: the comics
   agent compares them when it adds a series, and sets the order.
 - **Its profiles** are `comics-tools`' (`PROFILES` in `stacks/dmz/comics-agent/tools/comics_tools.py`): it makes
   them, picks one when it adds a series, and puts them back each day, so a change made on mangarr's page
