@@ -130,9 +130,10 @@
   - `half-issues`: a half issue is one number however it's written (Metron's "½", a download's "000.5",
     "1/2"), and is filed as `#000.5`, which sorts before #1. CLU never pairs "½" with ".5";
   - `issue-dates`: a read-only route, `GET /api/skynet/issue-dates`, lists each filed issue's file with its
-    series and number, Metron's cover date and the day it went on sale: an issue's ComicInfo holds only
-    the cover month, and no route of CLU's gives the day for a series it doesn't follow. comics-tools sets
-    Komga's release dates from it (`comics/dates`), and finds which issue a broken file is;
+    series and number, Metron's cover date, the day it went on sale and Metron's cover picture: an issue's
+    ComicInfo holds only the cover month, and no route of CLU's gives the others for a series it doesn't
+    follow. comics-tools sets Komga's release dates from it (`comics/dates`), checks a new comic's cover
+    against it, and finds which issue a broken file is;
   - `trash-in-order`: a full trash gives up first what went into it first. CLU goes by each file's own
     date, so a comic from October, swapped out a minute ago, would go before others trashed weeks back,
     and `comics/undo` couldn't bring it back.

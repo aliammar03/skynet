@@ -38,7 +38,8 @@ def numbered(z):
     """How a comic's pages are numbered: ({page: the numbers it stands for, (first, last)}, the numbers no page stands for).
 
     Most pages are named alike, and the number that runs is theirs ("Batman 001-004.jpg": 4). A page can stand for two: it's
-    named so ("006-007", or "0607" among pages of two digits), or it's wider than tall beside a hole. The others (a cover, a
+    named so ("006-007", or "0607" among pages of two digits), or it's wider than tall beside a hole, in a comic where every such
+    page has one: where one hasn't, they're numbered as one each, and the hole is a page that's gone. The others (a cover, a
     scanner's credit page) have no number. ({}, []) when most aren't named alike."""
     names = pages(z)
     stem = {n: os.path.splitext(n)[0] for n in names}
@@ -67,15 +68,14 @@ def numbered(z):
         else:
             there |= {int(x) for x in digits[n]}  # "005b", named unlike the others: it may be page 5
     there |= {i for two in number.values() for i in two}
-    gone = []
-    for hole in range(min(single, default=0), max((b for _, b in number.values()), default=0)):
-        if hole in there:
-            continue
-        wide = next((n for n, (a, b) in number.items() if a == b and a in (hole - 1, hole + 1) and double(z, n)), None)
-        if wide:
-            number[wide] = tuple(sorted((number[wide][0], hole)))
-        else:
-            gone.append(hole)
+    gone = [i for i in range(min(single, default=0), max((b for _, b in number.values()), default=0)) if i not in there]
+    wide = {a: n for n, (a, b) in number.items() if a == b and double(z, n)} if gone else {}
+    if all({a - 1, a + 1} & {*gone} for a in wide if a > min(single)):  # a cover can go round the comic
+        for hole in list(gone):
+            at = next((a for a in (hole - 1, hole + 1) if a in wide), None)
+            if at is not None:
+                number[wide.pop(at)] = min(at, hole), max(at, hole)
+                gone.remove(hole)
     return number, gone
 
 
@@ -157,6 +157,20 @@ def hues(old, new, same):
     with zipfile.ZipFile(old) as a, zipfile.ZipFile(new) as b:
         some = [(hue(opened(a, x, (240, 360))[0]), hue(opened(b, y, (240, 360))[0])) for x, y in same[::max(len(same) // 8, 1)][:9]]
     return statistics.median([(y + 0.005) / (x + 0.005) for x, y in some] or [1])
+
+
+def wears(path, picture):
+    """Whether a comic wears this cover, on its first page or, behind a scanner's own, its second. One that wraps round the comic
+    counts by its halves too: the picture is the front alone. And how many pages the comic has."""
+    def faces(im):
+        w, h = im.size
+        return looks(im) + (looks(im.crop((w // 2, 0, w, h))) + looks(im.crop((0, 0, w // 2, h))) if w > h else [])
+    im = Image.open(io.BytesIO(picture))
+    im.draft("L", (240, 360))
+    cover = faces(im.convert("L"))
+    with zipfile.ZipFile(path) as z:
+        names = pages(z)
+        return any(alike(cover, faces(opened(z, n, (240, 360), "L")[0])) >= SAME for n in names[:2]), len(names)
 
 
 def halves(path):

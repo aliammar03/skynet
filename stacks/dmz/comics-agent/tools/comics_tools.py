@@ -1,4 +1,4 @@
-"""comics-tools (ADR-0017): the comics agent's hands, its ears and its eyes.
+"""comics-tools (ADR-0027): the comics agent's hands, its ears and its eyes.
 
 A fixed list of verbs over CLU, SABnzbd, Komga, mangarr and the desk, for the agent in `comics-agent`,
 which reaches this on the stack's `backend` and holds no key: every key is here. `GET /` lists the verbs;
@@ -14,6 +14,8 @@ eyes.py beside this file, whose pictures take Pillow (./Dockerfile).
 """
 import collections
 import concurrent.futures
+import contextlib
+import datetime
 import http.server
 import json
 import os
@@ -587,6 +589,7 @@ def comics_undo(a):
                     call("POST", f"{CLU}/api/trash/restore", {"name": i["name"]})
                     break
             raise Refused(409, f"not put back, the library is as it was: {e}") from None
+    note("put back", series_of(path), [issue])
     rule(h, f"{series_of(path)} {issue or ''}".strip(), [f"replace {path}"])
     return {"back": path, "the other copy": "in CLU's trash" if there else None, "rescan": look_again()}
 
@@ -695,6 +698,35 @@ def write(path, what):
             f.write(text)
         os.replace(path + ".new", path)
         WRITTEN[path] = text
+
+
+LEDGER = "/state/ledger.jsonl"  # what came, was swapped, taken out or put back: a line each, for good
+
+
+def note(what, series, issues):
+    """A line in the ledger. Without it the library is no worse off, so nothing fails for it."""
+    try:
+        with LOCK, open(LEDGER, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"at": round(time.time()), "what": what, "series": series, "issues": [n for n in issues if n]}, ensure_ascii=False) + "\n")
+    except OSError as e:
+        print(f"ledger: {e}", flush=True)
+
+
+def noted(since=0):
+    """The ledger's lines from a time on, oldest first; one cut short by a power cut is left out."""
+    out = []
+    with contextlib.suppress(FileNotFoundError), open(LEDGER, encoding="utf-8") as f:
+        for line in f:
+            with contextlib.suppress(ValueError):
+                out.append(json.loads(line))
+    return [x for x in out if x["at"] >= since]
+
+
+@verb("GET", "/ledger", "[q: a series], [days; else with q all there is, without it 7] → what came, was swapped, taken out or put back, and when, the latest first")
+def ledger(a):
+    since = time.time() - float(a["days"]) * DAY if a.get("days") else 0 if a.get("q") else time.time() - WEEK
+    return [{"on": pkt(x["at"]), "what": x["what"], "series": x["series"], **({"issues": listed([{"n": n} for n in x["issues"]])} if x["issues"] else {})}
+            for x in noted(since)[::-1] if plain(a.get("q") or "") in plain(x["series"])][:200]
 
 
 def keep():
@@ -893,8 +925,16 @@ def take(code, only=None, yes=None):
     return mine
 
 
-def carry_out(parts):
-    return [{"part": x["name"] or "all of it", "result": r[0] if len(r) == 1 else r} for x in parts for r in [[step(s) for s in x["steps"]]]]
+def carry_out(about, parts):
+    out, did = [], {}
+    for x in parts:
+        r = [step(s) for s in x["steps"]]
+        out.append({"part": x["name"] or "all of it", "result": r[0] if len(r) == 1 else r})
+        if not any(isinstance(y, dict) and "error" in y for y in r):
+            did.setdefault("swapped" if x["steps"][0][0] == "clu-replace" else "taken out", []).append(x["name"])
+    for what, names in did.items():
+        note(what, about, names)
+    return out
 
 
 def rule(h, about, keeps=()):
@@ -941,7 +981,7 @@ def propose(a, about, what, parts, final=False, proven=False):
             out.update(view(code, QUESTIONS[code]), next=f"nothing is done, and Ali hasn't seen this: ask him, in your own words, as a question that names {about}"
                        + (" in full, how much goes, and that it's for good" if final else ""))
         keep()
-    return {**out, "done": carry_out(parts), "rescan": look_again()} if now else out
+    return {**out, "done": carry_out(about, parts), "rescan": look_again()} if now else out
 
 
 @verb("GET", "/desk", "[thread_id], [limit 12] → what waits for Ali's answer, his rulings, and the latest messages there (oldest first): who, when, what it answers, his reactions. The desk is where he talks to you; other posts of yours land there too")
@@ -1013,7 +1053,7 @@ def answer(a):
         why = unsettled(p, h, alone) if p else "no such question waits: GET /desk"
         parts = [] if why else take(code, only, h["id"])
         if parts:
-            out["done"].append({"about": p["about"], "results": carry_out(parts)})
+            out["done"].append({"about": p["about"], "results": carry_out(p["about"], parts)})
         else:
             out["refused"].append({"question": code, "why": why or "no such part waits"})
     for code, only in no.items():
@@ -1498,7 +1538,10 @@ def manga_trashed(a):
 
 @verb("POST", "/manga/undo", "ids: [from GET /manga/trash] → back in the library as they were, each in place of what took its place. A series that was taken out whole has no sites then: manga/sources")
 def manga_undo(a):
-    r = mangarr("POST", "recycle-bin/restore", {"ids": need(a, "ids")[0]}, timeout=600)
+    ids, were = need(a, "ids")[0], {x["id"]: x for x in manga_trashed({})}
+    r = mangarr("POST", "recycle-bin/restore", {"ids": ids}, timeout=600)
+    for x in [were[x["id"]] for x in r if not x.get("error") and x["id"] in were]:
+        note("put back", x["series"], [x["chapter"]])
     return {"back": len([x for x in r if not x.get("error")]), **({"not": wrong} if (wrong := [x for x in r if x.get("error")]) else {}), "rescan": look_again()}
 
 
@@ -2067,6 +2110,9 @@ def finish(j):
         elif it.get("hurt"):  # looked for again in a week; he knows
             JOBS["broken"].setdefault(it["old"], {"wrong": it["hurt"], "since": time.time()}).update(told=True, sought=time.time())
     j.update(state="done", ended=time.time(), told=text)
+    for title in dict.fromkeys(it["title"] for it in j["items"]):
+        if new := [it["n"] for it in j["items"] if it["title"] == title and (it["state"] == "in" or it.get("filed"))]:
+            note("came", title, new)
 
 
 def attempt(do, *a):
@@ -2257,6 +2303,7 @@ def comics_jobs(a):
 
 CHANGES_AT, BELL = "/state/changes.json", "/wake/cronjob.toml"  # BELL: the schedule OpenAB reads each minute (../config.toml)
 SOFT = 1600  # a comic whose pages are narrower is worth a sharper copy
+ISSUE = range(15, 101)  # how many pages an issue has: a preview has fewer, a collected edition more (ours: 15 to 60)
 MANGA = "/manga/mangarr"  # mangarr's library, as it's mounted here
 WAKES = 8  # times a day the agent is woken, at most: a fault of ours or a loop of its own can't use up Ali's plan
 VAIN = 5  # rings, over eleven hours, that nobody came for: the agent can't be woken
@@ -2401,16 +2448,23 @@ def newcomers():
     return new["/data/"], new["/manga/"], known
 
 
+def as_filed(path, d):
+    """Whether a comic is the issue it's filed as, as far as a rule can tell: it wears the cover Metron has for that issue, and
+    has as many pages as an issue has. One that doesn't may be right all the same (an issue can have several covers)."""
+    worn, pages = eyes.wears(path, call("GET", d["image"], timeout=20, raw="bytes"))
+    return worn and pages in ISSUE
+
+
 @news("comics", HOUR)
 def arrivals():
-    """The comics that came since the last look, for the agent to see that each is what it should be, once its job has ended and
-    he has had the card. One that CLU brought by itself is tested as a job's is, by a job of its own; the chapters mangarr
-    brought get their card too (`tell`)."""
+    """The comics that came since the last look and may not be what they're filed as (`as_filed`), for the agent to see, once
+    their job has ended and he has had the card. One that CLU brought by itself is tested as a job's is, by a job of its own;
+    the chapters mangarr brought get their card too (`tell`)."""
     comics, chapters, known = newcomers()
     out, items, busy = {}, [], {it["sid"] for j in running() for it in j["items"]}
     brought = {it.get("path") for j in list(JOBS["jobs"].values()) for it in j["items"]}
     days = {d["path"]: d for d in call("GET", f"{CLU}/api/skynet/issue-dates")} if comics else {}
-    taken = call("GET", f"{CLU}/api/usenet/downloads")["downloads"] if comics else []
+    taken, metron = call("GET", f"{CLU}/api/usenet/downloads")["downloads"] if comics else [], True
     for p in comics:
         d, folder = days.get(p), os.path.dirname(p)
         if d and d["series_id"] in busy or not d and p not in brought and time.time() - os.stat(p).st_ctime < 2 * HOUR:
@@ -2421,7 +2475,10 @@ def arrivals():
             it["post"] = post_of(it, taken)
             filed(it, p)
         else:
-            out[p] = {"series": os.path.basename(folder), "folder": folder, "issue": nth(p), "told": p in brought}
+            right = attempt(as_filed, p, d) if metron and d and d.get("image") else False
+            metron = metron and right is not None  # it's away: the rest are the agent's
+            if not right:
+                out[p] = {"series": os.path.basename(folder), "folder": folder, "issue": nth(p), "told": p in brought}
     if items:
         start(items)
     asked = {g["folder"] for g in CHANGES["going"].values()}
@@ -2491,6 +2548,9 @@ def brought(sid, g):
     for c in wrong:
         lost.setdefault(why_not(c, ns.get(number(c["numberSort"])), ruled), []).append({"n": number(c["numberSort"])})
     broken = {p: w for p in sorted(paths, key=eyes.natural) if os.path.exists(p) and (w := attempt(unsound, p, False))}
+    for what, had in (("came", False), ("swapped", True)):
+        if some := [number(c["numberSort"]) for c in came if (f"{g['folder']}/{c['file']['relativePath']}" in CHANGES["files"]) == had]:
+            note(what, os.path.basename(g["folder"]), some)
     CHANGES["files"].update({p: os.path.getsize(p) for p in paths if os.path.exists(p)})  # whose card is the agent's
     return {"series": g["series"], "series_id": sid, "folder": g["folder"], "got": f"{len(came)} of {len(ns or mine)}", **({"chapters that came": said(came)} if came else {}),
             **({"failed": why} if (why := [{"chapters": listed(its), "why": w} for w, its in lost.items() if its]) else {}),
@@ -2574,6 +2634,65 @@ def width(path):
             with z.open(pages[i]) as f:
                 sizes.append(min(dims(f.read(262144)) or (0, 0)))
     return sorted(sizes)[len(sizes) // 2] if sizes else 0
+
+
+def ongoing():
+    """The manga whose new chapters mangarr is to fetch."""
+    return [s for s in mangarr("GET", "series") if s["monitorNew"] == "all" and s["status"] == "ongoing"]
+
+
+@news("quiet", DAY)
+def quiet():
+    """The series he follows that have had nothing new for three times as long as is usual for them, with nothing known to be
+    coming: on a break, over, or going on where our sites don't see it. Told once, until something has come again."""
+    out, comics, rows = {}, {}, {}
+    for i in call("GET", f"{CLU}/api/wanted")["issues"]:  # all that's on sale of the series CLU follows
+        comics.setdefault(i["series_id"], []).append(i)
+    for sid, its in comics.items():
+        if len(collection(sid)["issue_status"]) == len(its):  # else more is announced
+            rows[str(sid)] = "a comic", its[0]["series_name"], {i.get("store_date"): str(i["number"]) for i in its}
+    for s in ongoing():
+        rows[f"m{s['id']}"] = "a manga", s["title"], {(c.get("releaseDate") or "")[:10]: number(c["numberSort"]) for c in chapters_of(s["id"])}
+    for sid, (what, name, on) in rows.items():
+        days = [datetime.date.fromisoformat(d) for d in sorted(filter(None, on))[-11:]]
+        apart = sorted((b - a).days for a, b in zip(days, days[1:]))
+        if len(apart) < 3 or (silent := (datetime.date.fromtimestamp(time.time()) - days[-1]).days) <= max(21, 3 * (usual := apart[len(apart) // 2])):
+            continue
+        last = on[days[-1].isoformat()]
+        out[f"{sid} {last}"] = {"series": name, "series_id": sid.lstrip("m"), "is": what, "last one": f"{last}, {silent} days ago", "usually": f"every {usual} days"}
+    return out
+
+
+@news("deaf", HOUR, ripe=2 * DAY, again=(WEEK, 30 * DAY))
+def deaf():
+    """What's up, but finds nothing new any more: CLU's nightly work switched off, a manga none of whose sites answers."""
+    jobs = {"get-sync-schedule": "comics that come out", "get-getcomics-schedule": "comics he lacks, at night"}
+    out = {path: {"no longer looks for": what, "why": "it's switched off in CLU"} for path, what in jobs.items() if call("GET", f"{CLU}/api/{path}")["next_run"] == "Not scheduled"}
+    for s in ongoing():
+        at = manga_of(s["id"])["sources"]
+        if all(x["consecutiveFailures"] for x in at):
+            out[f"m{s['id']}"] = {"no longer looks for": f"new chapters of {s['title']}", "series_id": str(s["id"]), "why": "; ".join(f"{x['sourceName']}: {(x.get('lastError') or 'no answer')[:120]}" for x in at) or "it has no site"}
+    return out
+
+
+@news("week", HOUR)
+def week():
+    """For his digest, on Sundays from eleven: what the last seven days brought, and what waits for him. With neither, there's
+    none."""
+    t, out = time.gmtime(time.time() + 5 * HOUR), {}
+    if t.tm_wday != 6 or t.tm_hour < 11:
+        return {}
+    for x in noted(time.time() - WEEK):
+        out.setdefault(x["what"], {}).setdefault(x["series"], {}).update(dict.fromkeys(x["issues"]))
+    out = {what: {series: listed([{"n": n} for n in sorted(ns, key=eyes.natural)]) or "all of it" for series, ns in of.items()} for what, of in out.items()}
+    with LOCK:
+        if asked := [f"{p['about']} {listed([{'n': x['name']} for x in p['parts'] if x['name']])}: {p['what']}" for p in open_questions().values()]:
+            out["waits for his answer"] = asked
+    if not out:
+        return {}
+    if unread := {s["name"]: s["books"] - s["read"] for s in library_reading({})["series"] if s["read"] < s["books"]}:
+        out["still to read of what he has begun"] = unread
+    return {time.strftime("%Y-%m-%d", t): out}
 
 
 @news("blind", HOUR, ripe=6 * HOUR, again=(DAY, WEEK))  # the last: what the others couldn't see
@@ -2697,7 +2816,7 @@ def alike(news):
 def tell():
     """What came or was put right by itself, in one post, by day: `lines`, and the chapters mangarr brought, once Komga has read
     them."""
-    lines, posters = list(CHANGES["lines"]), []
+    lines, posters, came = list(CHANGES["lines"]), [], []
     if not lines and not CHANGES["cards"] or asleep():
         return
     for folder, c in CHANGES["cards"].items():
@@ -2708,10 +2827,13 @@ def tell():
             return
         ns = [n or nth(p) for n, p in zip(ns, c["paths"])]
         name = (home["metadata"].get("title") or home["name"]) if home else os.path.basename(folder)
+        came.append((name, ns))
         lines.append(f"**{name}** chapter{'s' * (len(ns) > 1)} {listed([{'n': n} for n in ns])} {'is' if len(ns) == 1 else 'are'} in." + (f" [Read it](<{KOMGA}/series/{home['id']}>)" if home else ""))
         posters += [home["id"]] if home else []
     post(E["COMICS_DESK"], "\n".join(lines), [im for im in (attempt(picture, {"poster": i}) for i in posters[:4]) if im])
     CHANGES.update(cards={}, lines=[])
+    for name, ns in came:
+        note("came", name, ns)
 
 
 def keep_changes():

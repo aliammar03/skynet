@@ -35,9 +35,9 @@ def hour():
     return (clock.time() / 3600 + 5) % 24
 
 
-def hours(n, step=60, comes=True):
+def hours(n, step=60, comes=True, week=False):
     """Time passes, whatever runs, and the agent comes when it's rung (unless it can't), sees to its news and says so. When it was
-    rung, and what it was given."""
+    rung, and what it was given; a digest's, only with `week`."""
     end, was, rung = clock.on + n * 3600, bell(), []
     while clock.on < end:
         CT[0].tend()
@@ -48,7 +48,7 @@ def hours(n, step=60, comes=True):
                 now = None
         was = now
         clock.on += step
-    return rung
+    return [(h, r) for h, r in rung if week or list(r) != ["week"]]
 
 
 def till(h, step=60, **how):
@@ -119,6 +119,24 @@ w.unlisted.clear()
 rung += hours(5)
 check("one CLU has yet to list isn't the agent's to tell of, one it never lists is", not early and [t.split(" [")[0] for t, _ in told()] == ["**Saga (2012)** 3 is in."]
       and sorted((x["issues"], x["told"]) for _, r in rung for x in r["comics"]) == [("3", True), ("7", False)], (early, told(), rung))
+
+w, ct = fresh()
+w.has(SAGA, 1)
+hours(1)
+w.on_sale(SAGA, *range(2, 9))
+w.metron = {(SAGA, str(n)): f"{SAGA} {n}/{n == 3:d}" for n in range(2, 8)}  # 3's is its second page, behind a scanner's own
+for n, what, how in ((2, 2, {}), (3, 3, {"scan": True}), (4, 1, {}), (5, 5, {"pages": 8}), (6, 6, {"pages": 140}), (7, 7, {}), (8, 8, {})):
+    comic(w.file(SAGA, n), f"{SAGA} {what}", **{"pages": 22, **how})
+rung = hours(3)
+check("a comic that wears its issue's cover and is as long as an issue is nobody's to look at; another issue's, a preview, a collected edition and one whose cover Metron hasn't are the agent's",
+      "2 to 8 are in" in told()[0][0] and [x["issues"] for _, r in rung for x in r["comics"]] == ["4 to 6 and 8"], (told(), rung))
+w.on_sale(SAGA, 9, 10, 11)
+w.metron.update({(SAGA, str(n)): f"{SAGA} {n}/0" for n in (9, 10, 11)})
+w.down = {"metron"}
+for n in (9, 10, 11):
+    comic(w.file(SAGA, n), f"{SAGA} {n}", pages=22)
+rung = hours(6)
+check("while Metron is away, what comes is the agent's to look at, and it's asked for one cover only", [x["issues"] for _, r in rung for x in r["comics"]] == ["9 to 11"] and w.asked == 1, (rung, w.asked))
 
 w, ct = fresh()
 w.has(SAGA, 1)
@@ -367,6 +385,71 @@ w.shelf = w.files()
 rung = hours(23, 300), hours(30, 300)
 check("a manga nobody linked to its chapters' titles is the agent's after a day", [[list(r) for _, r in x] for x in rung] == [[], [["unlinked"]]] and rung[1][0][1]["unlinked"][0]["lacks"] == ["chapters"], rung)
 
+# --- what goes quiet, and the week --------------------------------------------------------------------------------------------
+w, ct = fresh()
+for n in range(1, 7):
+    w.on_sale(SAGA, n, day=today(-7 * (8 - n)))
+    w.on_sale(BATMAN, n, day=today(-7 * (8 - n)))
+w.has(SAGA)
+w.has(BATMAN)
+os.makedirs(w.folder(SAGA))
+os.makedirs(w.folder(BATMAN))
+w.skipped = {s: {str(n) for n in range(1, 8)} for s in (SAGA, BATMAN)}
+w.on_sale(BATMAN, 7, day=today(60))
+w.lists("Vagabond", *range(1, 7))
+for n, c in w.series["Vagabond"]["chapters"].items():
+    c.update(state="cleaned", releaseDate=today(-3 * (8 - n)) + "T00:00:00Z")
+w.lists("Berserk", *range(1, 7), status="completed")
+for n, c in w.series["Berserk"]["chapters"].items():
+    c.update(state="cleaned", releaseDate=today(-3 * (8 - n)) + "T00:00:00Z")
+rung = hours(7 * 24, 1200), hours(30 * 24, 3600)
+check("a series that has had nothing for three times as long as usual is the agent's, once; one that's over or has a date for its next isn't", rung[0] == [] and [x for _, r in rung[1] for x in r["quiet"]] == [
+    {"series": "Saga", "series_id": str(SAGA), "is": "a comic", "last one": "6, 22 days ago", "usually": "every 7 days"},
+    {"series": "Vagabond", "series_id": "1", "is": "a manga", "last one": "6, 22 days ago", "usually": "every 3 days"}], rung)
+
+w, ct = fresh()
+w.has(SAGA, 1)
+w.manga("Vagabond", 1)
+w.manga("One Piece", 1)
+w.shelf = w.files()
+hours(1)
+w.off = {"/api/get-sync-schedule"}
+for x in w.series["Vagabond"]["sources"] + w.series["One Piece"]["sources"][1:]:
+    x.update(consecutiveFailures=3, lastError="no such host")
+rung = hours(40, 600), hours(30, 600)
+check("CLU's nightly work switched off, and a manga none of whose sites answers, are the agent's after two days", rung[0] == [] and [r for _, r in rung[1]] == [{"deaf": [
+    {"no longer looks for": "comics that come out", "why": "it's switched off in CLU"},
+    {"no longer looks for": "new chapters of Vagabond", "series_id": "1", "why": "MangaDot: no such host; Atsumaru: no such host; WeebCentral: no such host"}]}], rung)
+
+w, ct = fresh()
+w.has(SAGA, 1, 2, wide=300, extra=("sketch 1", "sketch 2"))
+w.manga("Vagabond", 1)
+w.shelf = w.files()
+w.finished["Vagabond"] = 1
+rung = hours(6 * 24 + 0.9, 600, week=True)
+check("a week in which nothing came, and nothing waits, has no digest", rung == [] and ct.ledger({}) == [], (rung, ct.ledger({})))
+hours(24, 600)
+w.on_sale(SAGA, 3)
+comic(w.file(SAGA, 3), f"{SAGA} 3")
+w.manga("Vagabond", 2)
+ct.manga_fill({"series_id": 1, "numbers": [1], "source": "WeebCentral"})
+hours(0.1)
+w.manga("Vagabond", 1)
+hours(30, 600)
+ct.comics_trash({"series_id": SAGA, "issues": [3], **w.says(ALI, "bin saga 3 please")})
+w.says(BOT, "It's gone.")
+w.post(SAGA, 1, "(digital)", wide=400)
+ct.comics_get({"series_id": SAGA, "issues": [1], **w.says(ALI, "is there a better copy of saga 1?")})
+w.says(BOT, "I'll see.")
+hours(2)
+rung = hours(6 * 24, 600, week=True)
+sundays = [(h, r["week"]) for h, r in rung if "week" in r]
+check("on Sunday at eleven it gets what the week brought, what waits for his answer and what he has yet to read, once", len(sundays) == 1 and 11 <= sundays[0][0] < 14.5 and sundays[0][1] == [{
+    "came": {"Saga (2012)": "3", "Vagabond": "2"}, "swapped": {"Vagabond": "1"}, "taken out": {"Saga": "3"}, "waits for his answer": sundays[0][1][0]["waits for his answer"],
+    "still to read of what he has begun": {"Vagabond": 1}}] and "Saga" in sundays[0][1][0]["waits for his answer"][0], sundays)
+log = ct.ledger({"q": "saga"})
+check("the ledger says what became of a series, the latest first", [(x["what"], x["issues"]) for x in log] == [("taken out", "3"), ("came", "3")] and ct.ledger({"q": "spawn"}) == [], log)
+
 # --- what Ali said ------------------------------------------------------------------------------------------------------------
 w, ct = fresh()
 w.has(SAGA, 1)
@@ -450,7 +533,7 @@ comic(w.file(SAGA, 2), f"{SAGA} 2")
 w.on_sale(SAGA, 2)
 rung, later = hours(3.1), hours(7, 120)
 check("an app that's away keeps nothing else back", [list(r) for _, r in rung] == [["comics"]], rung)
-check("and is told once it has been for six hours", len(later) == 1 and {x["can't look for"] for x in later[0][1]["blind"]} == {"failed"}, (later, ct.CHANGES["blind"]))
+check("and is told once it has been for six hours", len(later) == 1 and {x["can't look for"] for x in later[0][1]["blind"]} == {"failed", "deaf"}, (later, ct.CHANGES["blind"]))
 w.down = set()
 hours(1)
 check("until it's back", ct.CHANGES["blind"] == {} and [r for _, r in hours(30, 600) if "blind" in r] == [], ct.CHANGES["blind"])

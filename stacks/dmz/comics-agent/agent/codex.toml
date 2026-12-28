@@ -1,4 +1,4 @@
-# Codex's settings for the comics agent (ADR-0017), read as its system config
+# Codex's settings for the comics agent (ADR-0027), read as its system config
 # (/etc/codex/config.toml, below anything in ~/.codex).
 
 # Live web search, for arcs and reading orders, release news, reviews and covers.

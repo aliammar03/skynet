@@ -463,6 +463,29 @@ ct.desk_post({"text": "Try this one", "picture": {"poster": "k0"}})
 check("he gets pictures with a post, or alone", [x[1] for x in told()] == [1, 1, 1], told())
 check("nor does he get one from inside what's 18+", "nobody looks inside" in refused(ct.desk_post, {"text": "x", "picture": {"path": w.file(SPAWN, 1)}}) and "rated 18+" in refused(ct.desk_post, {"text": "x", "picture": {"covers": [w.file(SPAWN, 1)]}}))
 
+
+
+def lacks(double, gone):
+    """The pages said to be missing of a comic with these double pages and without those."""
+    with zipfile.ZipFile("/data/Saga.cbz", "w") as z:
+        for i in {*range(12)} - gone:
+            out = io.BytesIO()
+            Image.new("L", (60, 45) if i in double else (30, 45)).save(out, "JPEG")
+            z.writestr(f"Saga-{i:03}.jpg", out.getvalue())
+    return ct.eyes.missing("/data/Saga.cbz")
+
+
+check("a hole beside a double page is its other half where every double page has one, else a page that's gone; the cover may go round the comic",
+      [lacks({5}, {6}), lacks({0, 5, 8}, {4, 9}), lacks({5, 8}, {6}), lacks({5, 8}, {2, 6, 9})] == [[], [], [6], [2]], [lacks({0, 5, 8}, {4, 9}), lacks({5, 8}, {6})])
+with zipfile.ZipFile("/data/Saga.cbz", "w") as z:
+    round_it, out = Image.new("RGB", (600, 450)), io.BytesIO()
+    for x, side in ((0, "back"), (300, "front")):
+        round_it.paste(Image.open(io.BytesIO(draw(side))), (x, 0))
+    round_it.save(out, "JPEG")
+    z.writestr("0.jpg", out.getvalue())
+    z.writestr("1.jpg", draw("a page"))
+check("a cover that goes round the comic is known by its front", [ct.eyes.wears("/data/Saga.cbz", draw(x, 180)) for x in ("front", "another")] == [(True, 2), (False, 2)])
+
 got = []
 
 
