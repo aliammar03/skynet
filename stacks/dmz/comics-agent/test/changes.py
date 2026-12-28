@@ -399,11 +399,11 @@ w.on_sale(BATMAN, 7, day=today(60))
 w.lists("Vagabond", *range(1, 7))
 for n, c in w.series["Vagabond"]["chapters"].items():
     c.update(state="cleaned", releaseDate=today(-3 * (8 - n)) + "T00:00:00Z")
-w.lists("Berserk", *range(1, 7), status="completed")
-for n, c in w.series["Berserk"]["chapters"].items():
-    c.update(state="cleaned", releaseDate=today(-3 * (8 - n)) + "T00:00:00Z")
+for title, last, every, about in (("Berserk", 6, 3, {"status": "completed"}), ("One Piece", 6, 3, {"monitorNew": "none"}), ("20th Century Boys", 3, 3, {}), ("Pluto", 6, 30, {})):
+    for n, c in w.lists(title, *range(1, last + 1), **about)["chapters"].items():
+        c.update(state="cleaned", releaseDate=today(-every * (last - n) - min(every, 15)) + "T00:00:00Z")
 rung = hours(7 * 24, 1200), hours(30 * 24, 3600)
-check("a series that has had nothing for three times as long as usual is the agent's, once; one that's over or has a date for its next isn't", rung[0] == [] and [x for _, r in rung[1] for x in r["quiet"]] == [
+check("a series that has had nothing for three times as long as usual is the agent's, once; not one that's over, has a date for its next, isn't followed, is new or comes monthly", rung[0] == [] and [x for _, r in rung[1] for x in r["quiet"]] == [
     {"series": "Saga", "series_id": str(SAGA), "is": "a comic", "last one": "6, 22 days ago", "usually": "every 7 days"},
     {"series": "Vagabond", "series_id": "1", "is": "a manga", "last one": "6, 22 days ago", "usually": "every 3 days"}], rung)
 
@@ -413,12 +413,13 @@ w.manga("Vagabond", 1)
 w.manga("One Piece", 1)
 w.shelf = w.files()
 hours(1)
-w.off = {"/api/get-sync-schedule"}
+w.off = {"/api/get-sync-schedule", "/api/get-getcomics-schedule"}
 for x in w.series["Vagabond"]["sources"] + w.series["One Piece"]["sources"][1:]:
     x.update(consecutiveFailures=3, lastError="no such host")
 rung = hours(40, 600), hours(30, 600)
 check("CLU's nightly work switched off, and a manga none of whose sites answers, are the agent's after two days", rung[0] == [] and [r for _, r in rung[1]] == [{"deaf": [
     {"no longer looks for": "comics that come out", "why": "it's switched off in CLU"},
+    {"no longer looks for": "comics he lacks, at night", "why": "it's switched off in CLU"},
     {"no longer looks for": "new chapters of Vagabond", "series_id": "1", "why": "MangaDot: no such host; Atsumaru: no such host; WeebCentral: no such host"}]}], rung)
 
 w, ct = fresh()
@@ -447,6 +448,9 @@ sundays = [(h, r["week"]) for h, r in rung if "week" in r]
 check("on Sunday at eleven it gets what the week brought, what waits for his answer and what he has yet to read, once", len(sundays) == 1 and 11 <= sundays[0][0] < 14.5 and sundays[0][1] == [{
     "came": {"Saga (2012)": "3", "Vagabond": "2"}, "swapped": {"Vagabond": "1"}, "taken out": {"Saga": "3"}, "waits for his answer": sundays[0][1][0]["waits for his answer"],
     "still to read of what he has begun": {"Vagabond": 1}}] and "Saga" in sundays[0][1][0]["waits for his answer"][0], sundays)
+w.manga("Vagabond", 3)
+rung = [r["week"][0] for _, r in hours(7 * 24, 600, week=True) if "week" in r]
+check("… and the Sunday after, that week's alone", len(rung) == 1 and rung[0]["came"] == {"Vagabond": "3"} and "swapped" not in rung[0], rung)
 log = ct.ledger({"q": "saga"})
 check("the ledger says what became of a series, the latest first", [(x["what"], x["issues"]) for x in log] == [("taken out", "3"), ("came", "3")] and ct.ledger({"q": "spawn"}) == [], log)
 
