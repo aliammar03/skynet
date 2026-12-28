@@ -524,7 +524,7 @@ ISSUE_DATES = (
     "def check_series_collection(series_id):\n",
     '''@series_bp.route("/api/skynet/issue-dates", methods=["GET"])
 def skynet_issue_dates():
-    """Skynet patch: each filed issue's file and series, with Metron's cover date and store (on-sale) date."""
+    """Skynet patch: each filed issue's file and series, with Metron's cover date, store (on-sale) date and cover."""
     from core.database import get_db_connection
 
     conn = get_db_connection()
@@ -532,12 +532,13 @@ def skynet_issue_dates():
         return jsonify({"error": "database unavailable"}), 503
     try:
         rows = conn.execute(
-            "SELECT cs.file_path, i.number, i.cover_date, i.store_date, i.series_id FROM collection_status cs"
+            "SELECT cs.file_path, i.number, i.cover_date, i.store_date, i.series_id, i.image FROM collection_status cs"
             " JOIN issues i ON i.id = cs.issue_id WHERE cs.found = 1 AND cs.file_path IS NOT NULL"
         ).fetchall()
     finally:
         conn.close()
-    return jsonify([{"path": r[0], "number": r[1], "cover_date": r[2], "store_date": r[3], "series_id": r[4]} for r in rows])
+    keys = ("path", "number", "cover_date", "store_date", "series_id", "image")
+    return jsonify([dict(zip(keys, r)) for r in rows])
 
 
 @series_bp.route("/api/series/<int:series_id>/check-collection", methods=["GET"])

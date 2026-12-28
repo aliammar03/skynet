@@ -65,7 +65,7 @@ for sid, (pub, name, year, cv_id, issues) in SERIES.items():
     con.execute("INSERT INTO series (id, name, volume, volume_year, publisher_id, cv_id, mapped_path, monitored)"
                 " VALUES (?, ?, 1, ?, ?, ?, ?, 1)", (sid, name, year, sid * 10, cv_id, folder))
     for i, (number, (cover, sale)) in enumerate(issues.items()):
-        con.execute("INSERT INTO issues (id, series_id, number, cover_date, store_date) VALUES (?, ?, ?, ?, ?)",
+        con.execute("INSERT INTO issues (id, series_id, number, cover_date, store_date, image) VALUES (?, ?, ?, ?, ?, 'cover.jpg')",
                     (sid * 100 + i, sid, number, cover, sale))
 con.commit()
 con.close()
@@ -255,8 +255,8 @@ check("half-issues", "and counts as in the library", bool(got.get("found")), got
 web.get("/api/series/1/check-collection")
 got = {d["number"]: d for d in web.get("/api/skynet/issue-dates").get_json() or []} if \
     web.get("/api/skynet/issue-dates").status_code == 200 else {}
-check("issue-dates", "a filed issue's dates and series are given with its file",
-      ((got.get("5") or {}).get("cover_date"), (got.get("5") or {}).get("series_id")) == ("1987-01-01", 1), got)
+check("issue-dates", "a filed issue's dates, series and cover are given with its file",
+      [(got.get("5") or {}).get(k) for k in ("cover_date", "series_id", "image")] == ["1987-01-01", 1, "cover.jpg"], got)
 
 # --- a swap (CLU's own; comics-tools' comics/replace leans on it) -----------------------------------
 

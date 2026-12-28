@@ -74,6 +74,10 @@ def fake(method, url, body=None, timeout=120, raw=False):
         return {"id": 1, "title": "Vagabond"}
     if method == "GET" and u.path == "/api/v1/series/1/chapters":
         return [{"id": int(n * 10), "numberSort": n, "file": {"path": f"Vagabond Ch.{n}.cbz"}} for n in (1, 2, 2.5, 3)]
+    if method == "GET" and u.path == "/api/v1/recycle-bin":
+        return {"items": [{"id": i, "seriesTitle": "Vagabond", "chapter": str(i), "reason": "deleted"} for i in (1, 2)]}
+    if u.path == "/api/v1/recycle-bin/restore":
+        return [{"id": i, "seriesId": 1, **({"error": "it's in use"} if f"Ch.{i}" in broken else {})} for i in body["ids"]]
     if any(b in json.dumps(body or {}) for b in broken):
         raise CT[0].Refused(500, "disk full")
     acts.append((u.path, body))
@@ -85,7 +89,7 @@ def load():
     spec = importlib.util.spec_from_file_location("ct", PATH)
     ct = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ct)
-    ct.STATE, ct.call = STATE + "/desk.json", fake
+    ct.STATE, ct.LEDGER, ct.call = STATE + "/desk.json", STATE + "/ledger.jsonl", fake
     if os.path.exists(ct.STATE):
         ct.remember()
     ct.collection = lambda sid: {"issue_status": {n: {"file_path": f"{LIB}/{SERIES[sid]} (2024)/{SERIES[sid]} (2024) #{n}.cbz"} for n in ["½", *map(str, range(1, 200))]}}
@@ -333,6 +337,26 @@ trashed += [{"name": "old.cbz", "original_path": path}, {"name": "new.cbz", "ori
 broken.add("old.cbz")
 r = refused(CT[0].comics_undo, {"name": "old.cbz", **say(ALI, "put long halloween 1 back")})
 check("an undo that fails leaves the library as it was", "as it was" in r and acts[-1] == ("/api/trash/restore", {"name": "new.cbz"}), (r, acts))
+
+# --- what's written down ------------------------------------------------------------------------------------
+fresh()
+os.remove(CT[0].LEDGER)
+wrote = lambda: [(x["what"], x["series"], x["issues"]) for x in CT[0].noted()]
+swap(1, "13", "14", **say(ALI, "swap in the sharper batman 13 and 14"))
+broken.add("#140.cbz")
+CT[0].comics_trash({"series_id": 2, "issues": ["139", "140"], **say(ALI, "bin walking dead deluxe 139 and 140")})
+trashed.append({"name": "old.cbz", "original_path": path})
+CT[0].comics_undo({"name": "old.cbz", **say(ALI, "put long halloween 1 back")})
+broken.add("Ch.2")
+r = CT[0].manga_undo({"ids": [1, 2]})
+check("a swap, a removal and an undo are written down as what they were, and what failed isn't", r["back"] == 1 and wrote() == [
+    ("swapped", SERIES[1], ["13", "14"]), ("taken out", SERIES[2], ["139"]), ("put back", SERIES[4], ["001"]), ("put back", "Vagabond", ["1"])], (r, wrote()))
+with open(CT[0].LEDGER, "a") as f:
+    f.write('{"at": 17')
+check("a line a power cut left half written is passed over", len(wrote()) == 4)
+CT[0].LEDGER = STATE + "/nowhere/ledger.jsonl"
+check("a ledger that can't be written stops nothing", "done" in swap(1, "15", **say(ALI, "and batman 15 too, swap it")) and swapped()[-1] == "Absolute Batman 15")
+CT[0] = load()
 
 # --- his rulings --------------------------------------------------------------------------------------------
 fresh()

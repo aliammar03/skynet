@@ -30,8 +30,10 @@ always Ali's (`AGENTS.md`, rule 5).
        it out is Ali's: `nix shell nixpkgs#sops -c sops unset <file> '["<KEY>"]'`).
 2. **After the merge** (agent): the host's doco-cd MCP no longer lists it (`list_projects`), and
    `ssh skynet@<host ip> sudo docker ps -a --filter label=com.docker.compose.project=<name>` lists
-   nothing. Its door network stays, since the host's config only ever creates them:
-   `ssh skynet@<host ip> sudo docker network rm door-<name>`.
+   nothing, now and a minute later: while doco-cd takes the containers down, its reconciliation can start
+   the stack again. Its networks stay: the door's, since the host's config only ever creates them, and one
+   of its own that such a start made. `ssh skynet@<host ip> sudo docker network ls | grep <name>` shows
+   them, `… sudo docker network rm <network>` removes each.
 3. **Ali**, once he's sure nothing is wanted from it:
    - its data: `ssh -t aliammar@<host ip> sudo rm -r /opt/appdata/<name>`. Its copies age out by
      themselves: the local snapshots within 7 days, Drive's restic snapshots with their retention;

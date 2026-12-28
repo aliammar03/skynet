@@ -128,6 +128,7 @@ class World:
         self.narrow, self.late = set(), set()  # the chapters no site has wide enough; those whose file mangarr doesn't have at the next look, though their download's done
         self.slow, self.reads = 0, None  # how long Komga takes to read its folders, and when it will have
         self.unlisted, self.takes = set(), {}  # comics CLU has yet to list; by issue, how many looks at a download it takes
+        self.metron, self.asked, self.off = {}, 0, set()  # by (series, issue), the page its cover is at Metron, when it has one, and how often that was asked for while it's away; what's switched off in CLU
 
     # the library
     def folder(self, sid):
@@ -397,7 +398,10 @@ class World:
         if path == "/api/wanted":
             return {"issues": [{"series_id": s, "series_name": NAMES[s][0], "series_volume": 1, "number": n, "name": [], **i} for s in self.followed for n, i in self.issues.get(s, {}).items() if i["store_date"] <= today()]}
         if path == "/api/skynet/issue-dates":
-            return [{"path": self.file(s, n), "number": n, "series_id": s, **i} for s in self.issues for n, i in self.issues[s].items() if os.path.exists(self.file(s, n)) and self.file(s, n) not in self.unlisted]
+            return [{"path": self.file(s, n), "number": n, "series_id": s, **i, "image": "https://static.metron.cloud/" + urllib.parse.quote(self.metron[s, n]) if (s, n) in self.metron else None}
+                    for s in self.issues for n, i in self.issues[s].items() if os.path.exists(self.file(s, n)) and self.file(s, n) not in self.unlisted]
+        if path in ("/api/get-sync-schedule", "/api/get-getcomics-schedule"):
+            return {"next_run": "Not scheduled" if path in self.off else "2026-12-29 03:00:00"}
         if path == "/api/usenet/search":
             s = next(i for i, x in NAMES.items() if x[0] == body["series"])
             there = [p for p in self.usenet.get((s, body["issue"]), []) if p["site"] == "usenet"]
@@ -452,8 +456,9 @@ class World:
 
     def call(self, method, url, body=None, timeout=120, raw=False, pictures=()):
         u = urllib.parse.urlsplit(url)
-        ask, where = dict(urllib.parse.parse_qsl(u.query)), next(k for k, v in {"discord": "discord.com", "komga": "komga", "mangarr": "mangarr:", "clu": "clu:"}.items() if v in url)
+        ask, where = dict(urllib.parse.parse_qsl(u.query)), next(k for k, v in {"discord": "discord.com", "komga": "komga", "mangarr": "mangarr:", "clu": "clu:", "metron": "static.metron.cloud"}.items() if v in url)
         if where in self.down:
+            self.asked += where == "metron"
             raise urllib.error.URLError("away")
         self.acts.append((method, u.path, body))
         if where == "discord":
@@ -462,6 +467,9 @@ class World:
             return self.komga(method, u.path, body, ask)
         if where == "clu":
             return self.clu(method, u.path, body, ask)
+        if where == "metron":
+            assert raw == "bytes"
+            return draw(urllib.parse.unquote(u.path[1:]), 180)
         return self.mangarr(method, u.path, body or {}, ask)
 
 
@@ -479,8 +487,8 @@ W, CT = [None], [None]
 
 
 def fresh():
-    """Another world, at ten in the morning in Pakistan, whose look over the library is done."""
-    clock.on = (5 * 3600 - time.time()) % DAY
+    """Another world, on a Monday at ten in the morning in Pakistan, whose look over the library is done."""
+    clock.on = (4 * DAY + 5 * 3600 - time.time()) % (7 * DAY)
     W[0] = World()
     CT[0] = load()
     CT[0].JOBS["looked"] = clock.time()

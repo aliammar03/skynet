@@ -33,7 +33,7 @@ can't. **Rules do the routine, the model judges and talks, and a ledger remember
 |---|---|---|
 | Want list | the series and arcs followed | CLU for comics, the manga app for manga |
 | Keeper | an hourly pass, no model (below) | `comics-tools` |
-| Ledger | each file's checks, each case, proposal and act, with why; SQLite | `comics-tools`' `/state` |
+| Ledger | what came, was swapped, taken out or put back, and when: a line each | `comics-tools`' `/state` |
 | Judge | one case in a fresh session: the evidence in, a verdict out | the comics agent, woken by the keeper |
 | Desk | talk, recommendations, adding series and arcs, Ali's answers | the comics agent (Talking to it) |
 
@@ -185,14 +185,17 @@ What it looks at goes to OpenAI, as the chat does, so it never looks inside a ti
    next post when one is no good, lays a copy beside his, swaps in what's proven better, asks about the
    rest with a picture, and posts the card. Each morning it looks over every comic, tells Ali of one that
    isn't whole and gets another copy. The agent looks at pages, and at what Ali sends.
-4. **The keeper and its ledger,** in two halves.
-   - **It wakes the agent only when something changed:** done (`stacks/dmz/comics-agent/README.md` → What
-     wakes it). `comics-tools` looks round each hour with no model and does the routine; the patrol, the
-     morning report, the upgrades and the agent's own follow-ups are gone.
-   - **To come:** each new cover against Metron's, freshness (a sync that's off, a source gone quiet), the
-     ledger, and the Sunday digest. Its first run is its test: it must pass the library as it stands, and
-     flag every fault planted in a copy of it: a page gone, another issue's cover, an archive cut short. A
-     record replaces ADR-0017.
+4. **The keeper and its ledger:** done (`stacks/dmz/comics-agent/README.md` → What wakes it; ADR-0027, which
+   replaces ADR-0017). `comics-tools` looks round each hour with no model, does the routine, and wakes the
+   agent for the rest: the patrol, the morning report, the upgrades and the agent's own follow-ups are gone.
+   It holds each new comic's cover against Metron's, notices a series gone quiet and an app that no longer
+   looks, keeps the ledger, and has the agent write the Sunday digest.
+   Its first run, on 28 December: of the 370 comics as they stand it knew 345 by itself, and left 25 old
+   scans, all of them right, to the agent. Planted in copies: another issue of the series in its place, 369
+   of 369 found; a file cut short, 24 of 24; a page gone from inside, 96% in comics and 98% in manga (one
+   beside a comic's only double page passes for its other half), but half of those gone from the first two
+   or last three, which page numbers can't tell. No false alarm in 1,557 files.
+   Simpler than designed: Metron's picture, not its hash, and the ledger is a file of lines, not SQLite.
 5. **Cases,** a release the rules can't find first among them: until they come, the agent is woken to look
    for an issue that has been on sale for two days. First a test that a webhook's @mention opens a fresh
    session (OpenAB's `trusted_bot_ids`).
@@ -230,7 +233,7 @@ What it looks at goes to OpenAI, as the chat does, so it never looks inside a ti
   OpenAB, which we run, has settings for all of them but the answers.
 
 The keeper is the part none of them has: whether the tools themselves still work, and whether what they
-filed is whole. It stays in `comics-tools` (ADR-0017).
+filed is whole. It stays in `comics-tools` (ADR-0027).
 
 ## Done when
 

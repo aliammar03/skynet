@@ -1,6 +1,6 @@
 # comics-agent
 
-- **Purpose:** the comics agent (ADR-0017): Codex on Ali's ChatGPT subscription, in Discord's `#comics`
+- **Purpose:** the comics agent (ADR-0027): Codex on Ali's ChatGPT subscription, in Discord's `#comics`
   through OpenAB, Ali's graphic-novel librarian. He writes to it as he'd talk, and it answers once,
   short and in plain words. It talks comics and manga and recommends from what he has and reads
   (Komga's whole shelf in one call), searching the web for arcs, reading orders, news and reviews. It
@@ -37,8 +37,8 @@
 - **Network:**
   - `comics-agent`: the stack's `egress` (OpenAI, Discord) and its internal `backend`, nothing else.
   - `comics-tools`: `backend`; CLU's `clu_backend` (CLU and SABnzbd by name) and mangarr's `door-mangarr`:
-    neither's port has a login, hence the exceptions to the networks (ADR-0017, ADR-0026); `edge`, for Komga
-    through caddy-apps (its `edge` alias `komga.aliammar.net`) and for Discord.
+    neither's port has a login, hence the exceptions to the networks (ADR-0027, ADR-0026); `edge`, for Komga
+    through caddy-apps (its `edge` alias `komga.aliammar.net`), for Discord, and for Metron's cover pictures.
 - **Data:**
   - `/opt/appdata/comics-agent/home` → `/home/node`: Codex's login (`.codex/auth.json`) and sessions,
     OpenAB's thread map and caches (`.openab`) (backup class: data). Owner 1000, the image's user
@@ -50,7 +50,8 @@
   - `/opt/appdata/comics-agent/tools` → comics-tools' `/state` (backup class: data): the questions waiting
     for Ali, and his rulings (`desk.json`); the comics on their way, the posts that were no good, and the
     library's files that aren't whole (`jobs.json`); what the library held at the last look, what's new
-    and what the agent has seen to (`changes.json`), so a restart loses none of it. Owner 99:100
+    and what the agent has seen to (`changes.json`), so a restart loses none of it; and the ledger
+    (`ledger.jsonl`): a line for each time something came, was swapped, taken out or put back. Owner 99:100
     (`hosts/docker-dmz`), out of the agent's reach. Its search results and grab count are in memory, gone
     at a restart.
   - `/opt/appdata/comics-agent/wake` → `/wake` in both (backup class: cache): `cronjob.toml`, the one
@@ -89,7 +90,7 @@ without one, does by rule what a rule can do, and writes the agent a prompt for 
 
 | It looks | For | By itself | The agent's |
 |---|---|---|---|
-| each hour | comics and chapters that came | what CLU or mangarr brought unasked is tested as a job's is, and gets its card | a comic's cover, once all of its series is in: the right issue and edition? |
+| each hour | comics and chapters that came | what CLU or mangarr brought unasked is tested as a job's is, and gets its card. A comic that wears the cover Metron has for its issue, and has 15 to 100 pages, is what it's filed as | the others, once all of a series is in: the right issue and edition? |
 | each hour | issues on sale that he lacks | searched every 6 hours in the first week, beside CLU's nightly search | after two days with no good post: by hand, then once a week, then a month |
 | each hour | files waiting in `processed/` | filed, if CLU wants them | after an hour: a stray, or a better copy |
 | each hour | an issue left open in CLU's editor | back as it was after a day, and he's told | one that won't go back |
@@ -100,6 +101,9 @@ without one, does by rule what a rule can do, and writes the agent a prompt for 
 | each week | comics whose pages are under 1,600 pixels wide | a sharper digital copy, once one is posted | |
 | every 10 minutes | words or a reaction of his with no answer (a restart took it) | | after half an hour: answers him, at any hour |
 | every 10 minutes | a fetch that got nowhere | | sorts it out |
+| each day | a series he follows with nothing new for three times as long as usual, and nothing announced | | on a break, over, or out where our sites don't see it |
+| each hour | CLU's nightly work switched off, or a manga none of whose sites answers | | after two days: another site, or he's told |
+| Sundays at 11:00 | what the week brought, and what waits for him | nothing of either: no digest | the digest |
 | always | an app that can't be asked | asks again | after 6 hours: what's down, and what that keeps from him |
 
 The agent reads what's new (`GET /changes`), sees to it, and says so (`POST /changes`). It comes by day
@@ -203,7 +207,7 @@ belongs in the arena's comics test, where it checks the rules, not in what the a
 | SABnzbd | `sab/queue`, `sab/history` |
 | mangarr (manga) | `manga/search`, `compare` (below), `add`, `library`, `status`, `jobs`, `fill` (what's lacking, or one site's copy of a chapter), `sources` (a series' sites, in order), `stop`, `follow`, `trash` (POST; GET: what it keeps), `undo`; `wiki` (in Komga: the series' fan wiki and Wikipedia list, below) |
 | Komga (reading) | `library/find` (his links), `library/shelf` (everything on the NAS), `library/reading` (what he read last), `library/read` (read or unread, on his word); `rescan` (it reads its folders now) |
-| the files | `library/whole` (every comic and chapter that isn't whole, and since when) |
+| the files | `library/whole` (every comic and chapter that isn't whole, and since when); `ledger` (what came, was swapped, taken out or put back, and when) |
 | Discord (the desk) | `desk` (GET: what waits for Ali, his rulings, the last messages; POST: a post for him, with a picture), `answer` (his yes and no), `rulings` (kept, struck) |
 | what's new | `changes` (GET: what the agent is woken for; POST: it has seen to it) |
 
@@ -220,8 +224,12 @@ title, summary and release date into Komga, a volume's date and the English titl
 where the fan wiki has none (`stacks/dmz/komga`). The skill links both for every manga it adds, and for
 any other that lacks one.
 
+The cover check lays a comic's first two pages beside Metron's picture, whose address is in CLU's patched
+`issue-dates` route. An old scan, or an issue's other cover, can be too unlike it though it's right (25 of
+our 370): those the agent looks at.
+
 `comics/dates`: each filed issue's release date in Komga, the day it went on sale (Metron's, from
-CLU's patched `issue-dates` route), locked. Metron has no such day for some older issues (Watchmen
+the same route), locked. Metron has no such day for some older issues (Watchmen
 #2–#12): those keep their cover month. It runs by itself when a comic is in.
 
 ## Changing it
