@@ -28,8 +28,8 @@
   takes the file's place, and the old one stays in the recycle bin for a week. It ranks by this order
   alone, never by how sharp the pages are: the comics agent compares them when it adds a series, and sets
   the order.
-- **The official translation** takes the fans' place once it's out at full size. Of a weekly manga it's there
-  with the chapter, but small (784 px, on Shueisha's own site too), so the profile passes it over for the
+- **The official translation** takes the fans' place once it's out at full size. Of a weekly manga it's out
+  within days, but small (784 px, on Shueisha's own site too), and the profile passes that over for the
   fans'; the book's pages (1200 px) are at Weeb Central some weeks after the volume is out in English. They
   take the place of the chapter's old ones there, at the same address, and the chapter gets a mark in the
   series' list (`/series/<id>/full-chapter-list`). `comics-tools` reads the marks each day, and has mangarr fetch
