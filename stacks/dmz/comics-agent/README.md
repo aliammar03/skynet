@@ -247,8 +247,10 @@ the same route), locked. Metron has no such day for some older issues (Watchmen
   there before the PR. What Ali's words let it do has its checks in `test/desk.py` (`python3 -I
   test/desk.py`), how it fetches comics in `test/jobs.py`, and when it wakes the agent in
   `test/changes.py`, both on comics drawn in a made-up library (`test/world.py`; in the image: the first
-  lines of `jobs.py` say how); none needs a network. The deploy restarts the arena's worlds too: stop the
-  arena's lanes first.
+  lines of `jobs.py` say how); none needs a network. Run from the live image on docker-dmz, a container
+  needs `--label com.docker.compose.project=test`: the image carries this stack's name, and doco-cd, which
+  counts the stack's containers every minute, would redeploy it. The deploy restarts the arena's worlds
+  too: stop the arena's lanes first.
 - **A new kind of news:** a function under `@news` that answers what's so now, a row for the agent in the
   skill's What changed, and a check.
 
