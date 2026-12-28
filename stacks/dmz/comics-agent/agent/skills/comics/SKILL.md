@@ -127,7 +127,8 @@ manga you fetched, and a comic he hasn't heard of (`told: false`):
 Several things at once are one post, a line or two each. Only a question stands alone.
 
 **The Sunday digest** is one short post in the desk, a line for each that has something in it: what came, by
-series; which chapters are now in the official translation (`official`); what was swapped, taken out or put
+series; which chapters are now in the official translation (`official`), and which of those in the book's sharper
+pages (`the book's pages`); what was swapped, taken out or put
 back; and of what the week brought, what he hasn't read yet. What waits for his answer comes last, each as
 the question itself, whole, so he needn't look for the old one. He has had the cards: no covers, no links,
 no counts of what's unread elsewhere.

@@ -131,6 +131,8 @@ class World:
         self.links, self.finished = {}, {}  # Komga's links of a manga, and how many of a series he has read
         self.series, self.out_there, self.ruled, self.commands, self.previews = {}, {}, [], [], {}  # mangarr's own; by title, the chapters each site has of what it hasn't; the copies it has given up on
         self.official = {}  # by title, the chapters Weeb Central has in the official translation; None: it no longer says so
+        self.profiles = [{"id": i + 1, "name": x, "isDefault": not i, "config": {"allowUpgrades": True, "minPages": 0, "preferredScanlators": first, "lowRes": {"width": wide, "action": "retry" if wide else "keep"}}}
+                         for i, (x, wide, first) in enumerate((("Default", 1000, ["TCB"]), ("Webtoon", 800, ["Asura"]), ("Narrow", 0, ["TCB", "Asura"])))]
         self.narrow, self.late = set(), set()  # the chapters no site has wide enough; those whose file mangarr doesn't have at the next look, though their download's done
         self.slow, self.reads = 0, None  # how long Komga takes to read its folders, and when it will have
         self.unlisted, self.takes = set(), {}  # comics CLU has yet to list; by issue, how many looks at a download it takes
@@ -166,7 +168,7 @@ class World:
     # mangarr
     def lists(self, title, *numbers, watched=True, **about):
         """A series of mangarr's, and chapters its sites have."""
-        s = self.series.setdefault(title, {"id": len(self.series) + 1, "title": title, "path": title, "status": "ongoing", "monitorNew": "all", "metadata": {}, "addOptions": {"pending": False}, "chapters": {}, "sources": [
+        s = self.series.setdefault(title, {"id": len(self.series) + 1, "title": title, "path": title, "status": "ongoing", "monitorNew": "all", "profileId": 1, "metadata": {}, "addOptions": {"pending": False}, "chapters": {}, "sources": [
             {"id": i + 1, "moduleId": 2, "sourceId": f"s{i}", "sourceName": x, "lang": "en", "mangaUrl": weeb(title) if x == "WeebCentral" else title, "title": title, "chapters": 9, "effectivePriority": i, "consecutiveFailures": 0, "lastError": ""} for i, x in enumerate(SITES)]})
         s.update(about)
         for n in numbers:
@@ -175,18 +177,25 @@ class World:
             c["releases"] = c["releases"] or [self.copy(c, x) for x in s["sources"]]
         return s
 
-    def copy(self, c, x):
-        """A chapter's copy at a site, by the series' link there."""
-        return {"id": c["id"] * 100 + x["id"], "seriesSourceId": x["id"], "sourceName": x["sourceName"], "chapterUrl": x["mangaUrl"].replace("/series/", "/chapters/") + c["number"], "scanlator": "them", "removed": False}
+    def copy(self, c, x, by="them"):
+        """A chapter's copy at a site, by the series' link there; the publisher's own is one more, `by` its name."""
+        own = by != "them"
+        return {"id": c["id"] * 100 + x["id"] + 50 * own, "seriesSourceId": x["id"], "sourceName": x["sourceName"], "chapterUrl": x["mangaUrl"].replace("/series/", "/chapters/") + c["number"] + f"/{by}" * own, "scanlator": by, "removed": False}
 
-    def manga(self, title, *numbers, site="", **how):
-        """Chapters of a manga come in, from the site mangarr was fetching each from, if it was."""
+    def prints(self, title, *numbers, site="MangaDot", by="MANGA Plus"):
+        """The publisher's own copy of chapters is out, small, and a site has it."""
+        s = self.series[title]
+        for c in [s["chapters"][n] for n in numbers]:
+            c["releases"].append(self.copy(c, next(x for x in s["sources"] if x["sourceName"] == site), by))
+
+    def manga(self, title, *numbers, site="", by="them", **how):
+        """Chapters of a manga come in: the copies mangarr was fetching, if it was, else the site's, `by` whom it is."""
         for n in numbers:
             c = self.lists(title, n)["chapters"][n]
             comic(chapter(title, n), **{"what": f"{title} {n}", "pages": 5, **how})
-            site_ = site or c.get("job", {}).get("site", "")
-            c.update(state="imported", file={"relativePath": os.path.basename(chapter(title, n)), "sourceName": site_, "scanlator": "them", "pageCount": 5, "avgWidth": 300,
-                                             **{"releaseId": r["id"] for r in c["releases"] if r["sourceName"] == site_}})
+            r = next((r for r in c["releases"] if ((r["sourceName"], r["scanlator"]) == (site, by) if site else r["id"] == c.get("job", {}).get("release"))), {"id": 0, "sourceName": site, "scanlator": ""})
+            c.update(state="imported", file={"relativePath": os.path.basename(chapter(title, n)), "sourceName": r["sourceName"], "scanlator": r["scanlator"], "pageCount": 5,
+                                             "avgWidth": 1200, **({"releaseId": r["id"]} if r["id"] else {})})  # the average, which double pages raise
             c.setdefault("job", {"id": c["id"], "error": ""})["status"] = "completed"
 
     def loses(self, title, *numbers, why="the pages won't load"):
@@ -202,17 +211,20 @@ class World:
         """What mangarr is at of a series, and from which site."""
         return {n: c["job"]["site"] for n, c in self.series[title]["chapters"].items() if c.get("job", {}).get("status") == "queued"}
 
-    def seek(self, s, ids):
-        """mangarr's own choice: of each chapter the best site's copy that it hasn't given up on, in place of a worse one's too, and
-        of one from a link the series no longer has."""
-        rank = {x["id"]: x["effectivePriority"] for x in s["sources"]}
+    def seek(self, s, ids=None):
+        """mangarr's own choice, of these chapters or all it follows: the best site's copy, and of its copies the one by those the
+        series' profile puts first, that it hasn't given up on; in place of a worse one too, and of one from a link that's gone."""
+        site = {x["id"]: x["effectivePriority"] for x in s["sources"]}
+        first = next((p["config"]["preferredScanlators"] for p in self.profiles if p["id"] == s["profileId"]), [])
+        rank = lambda r: (site[r["seriesSourceId"]], next((i for i, by in enumerate(first) if re.search(by, r["scanlator"], re.I)), 99))
         for c in s["chapters"].values():
-            if c["id"] not in ids if ids else not c["monitored"] or c["state"] == "cleaned" or "file" in c:
+            if c["id"] not in ids if ids else not c["monitored"] or c["state"] == "cleaned":
                 continue
-            left = sorted((r for r in c["releases"] if r["seriesSourceId"] in rank and not self.is_ruled(r, c)), key=lambda r: rank[r["seriesSourceId"]])
-            his = next((rank[r["seriesSourceId"]] for r in c["releases"] if r["seriesSourceId"] in rank and r["id"] == c.get("file", {}).get("releaseId")), 99)
-            if left and c.get("job", {}).get("status") != "queued" and rank[left[0]["seriesSourceId"]] < his:
-                c["job"] = {"id": c["id"], "status": "queued", "error": "", "site": left[0]["sourceName"], "updatedAt": self.now()}
+            there = [r for r in c["releases"] if r["seriesSourceId"] in site]
+            left = sorted((r for r in there if not self.is_ruled(r, c)), key=rank)
+            his = next((rank(r) for r in there if r["id"] == c.get("file", {}).get("releaseId")), (99, 99) if ids or "file" not in c else (-1, 0))
+            if left and c.get("job", {}).get("status") != "queued" and rank(left[0]) < his:
+                c["job"] = {"id": c["id"], "status": "queued", "error": "", "site": left[0]["sourceName"], "release": left[0]["id"], "updatedAt": self.now()}
 
     def titled(self, url):
         """The work a site has at an address."""
@@ -236,7 +248,12 @@ class World:
         if path == "modules":
             return [{"id": 1, "implementation": "anilist"}, {"id": 2, "implementation": "native"}]
         if path == "profiles":
-            return [{"id": i + 1, "name": x, "config": {"lowRes": {"width": wide}}} for i, (x, wide) in enumerate((("Default", 1000), ("Webtoon", 800), ("Narrow", 0)))]
+            if method == "POST":
+                self.profiles.append({**body, "id": len(self.profiles) + 1})
+            return self.profiles[-1] if method == "POST" else self.profiles
+        if m := re.fullmatch(r"profiles/(\d+)", path):
+            self.profiles[int(m[1]) - 1] = body
+            return body
         if path == "series/lookup":
             return {"results": [{"id": "77", "title": k, "year": 1998, "authors": ["Him"], "status": "ongoing", "format": "manhwa", "altTitles": ["The other name", "別の名"]} for k in self.out_there], "errors": []}
         if path.startswith("series/lookup/1/"):
@@ -257,7 +274,7 @@ class World:
             return [{"id": int(f"9{int(m[1]) - 900}{int(n)}"), "numberSort": float(n)} for n in self.out_there[self.titled(self.previews[int(m[1])]["url"])]]
         if path == "series" and method == "POST":
             title = body.get("title") or next(iter(self.out_there))
-            s = self.lists(title, addOptions={"pending": True}, ready=clock.time() + 40, **{k: body[k] for k in ("monitor", "monitorNew")}, profile=body.get("profileId"))
+            s = self.lists(title, addOptions={"pending": True}, ready=clock.time() + 40, **{k: body[k] for k in ("monitor", "monitorNew", "profileId")})
             picked = {x["sourceId"]: x["url"] for x in body["sources"]}
             s["sources"] = [{**x, "mangaUrl": picked[x["sourceId"]]} for x in s["sources"] if x["sourceId"] in picked]
             return s

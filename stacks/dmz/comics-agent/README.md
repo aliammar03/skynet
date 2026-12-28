@@ -99,7 +99,7 @@ without one, does by rule what a rule can do, and writes the agent a prompt for 
 | each hour | chapters mangarr has given up, once every site failed it | all of them tried again, every 6 hours | after a day: another site |
 | each day | manga chapters that aren't whole, or a manga not linked to its fan wiki and chapter list | | mends them from another site, or links them |
 | each hour | a series he has read to its end | | one pick for what's next |
-| each day | manga chapters that were the fans' when they came, and are official at Weeb Central by now | the official copy, in place of the fans'; Sunday's digest says which | what failed |
+| each day | manga chapters still in the fans' translation, or in the official one's small pages | the official copy once it's out, and in the end the book's pages (`stacks/dmz/mangarr`); Sunday's digest says which | what failed |
 | each week | comics whose pages are under 1,600 pixels wide | a sharper digital copy, once one is posted | |
 | every 10 minutes | words or a reaction of his with no answer (a restart took it) | | after half an hour: answers him, at any hour |
 | every 10 minutes | a fetch that got nowhere | | sorts it out |

@@ -21,30 +21,33 @@
     takes their place by itself.
   - One Piece's #1200.5 is a file beside its own chapters: no site of its lists it.
 - **Which copy it takes:** the first of the series' sites that has the chapter, in the series' own
-  order; there, the profile's group before another (TCB; Asura for webtoons), then the earliest. A copy
-  mostly narrower than the profile wants (1000 px; 800 for webtoons, which are made that wide) is
-  passed over while another site has the chapter: where every site's is, the last site's is kept, so a
-  series with such chapters gets the profile without that rule. A copy that ranks higher and comes later
-  takes the file's place, and the old one stays in the recycle bin for a week. It ranks by this order
-  alone, never by how sharp the pages are: the comics agent compares them when it adds a series, and sets
-  the order.
-- **The official translation** takes the fans' place once it's out at full size. Of a weekly manga it's out
-  within days, but small (784 px, on Shueisha's own site too), and the profile passes that over for the
-  fans'; the book's pages (1200 px) are at Weeb Central some weeks after the volume is out in English (for
-  One Piece, 16 to 20 months after the chapter). They take the place of the chapter's old ones there, at the
-  same address, and the chapter gets a mark in the series' list (`/series/<id>/full-chapter-list`).
-  `comics-tools` reads the marks each day, and has mangarr fetch what has become official (`official` in
-  `stacks/dmz/comics-agent/tools/comics_tools.py`).
+  order; there, the group the series' profile puts first, then the earliest. A copy mostly narrower than
+  the profile wants is passed over while another site has the chapter; where every site's is, the last
+  site's is kept. A copy that ranks higher and comes later takes the file's place, and the old one stays in
+  the recycle bin for a week. It ranks by this order alone, never by how sharp the pages are: the comics
+  agent compares them when it adds a series, and sets the order.
+- **Its profiles** are `comics-tools`' (`PROFILES` in `stacks/dmz/comics-agent/tools/comics_tools.py`): it makes
+  them, picks one when it adds a series, and puts them back each day, so a change made on mangarr's page
+  doesn't last.
+
+  | Profile | For | Pages at least | First |
+  |---|---|---|---|
+  | `Default` | a manga | 750 px | the publisher's own copy, then TCB |
+  | `Sharp` | one whose fans' pages Ali keeps till the book's are out | 1000 px | TCB, then any other fans' |
+  | `Webtoon` | a series read as one long strip, made 800 px wide | 800 px | Asura |
+  | `Narrow` | a manga with chapters no site has that wide | any | as `Default`, then Asura |
+
+- **The official translation** takes the fans' place, in two steps:
+  - within days of a weekly chapter the publisher's own copy is out, small (784 px, on Shueisha's own site
+    too). MangaDot lists it under its translator's name (MANGA Plus, VIZ Media, Official), beside the fans'.
+    mangarr swaps the chapters it follows by itself, and `comics-tools` has it fetch the others;
+  - the book's pages (1200 px) are at Weeb Central some weeks after the volume is out in English (for One
+    Piece, 16 to 20 months after the chapter). They take the place of the chapter's old ones there, at the
+    same address, and the chapter gets a mark in the series' list (`/series/<id>/full-chapter-list`).
+    `comics-tools` reads the marks each day, and has mangarr fetch what has become official (`official`).
 - **Setup (once, the agent's, as root on docker-dmz through its API, `/api/v1/…` on port 8787 of the
-  container's own address; ADR-0026):**
-  - the 19 other sites it ships on, off: `PUT catalogs`, each as `"2:<id>": {"enabled": false}`;
-  - the profile, `PUT profiles/1`: `config.lowRes` `{"width": 1000, "action": "retry"}`,
-    `config.allowUpgrades` `true`, `config.preferredScanlators` `["TCB"]`;
-  - two more, `POST profiles`, each the first one's record with `id` 0 and its own name: `Webtoon`, for a
-    series read as one long strip (`lowRes.width` 800, `preferredScanlators` `["Asura"]`), and `Narrow`,
-    for one with chapters no site has that wide (`lowRes.action` `"keep"`, `preferredScanlators`
-    `["TCB", "Asura"]`). `comics-tools` picks among the three by name when it adds a series: by its kind,
-    and by what `manga/compare` measured.
+  container's own address; ADR-0026):** the 19 other sites it ships on, off: `PUT catalogs`, each as
+  `"2:<id>": {"enabled": false}`.
 - **Sites are Ali's:** Ali names one, and the agent turns it on. On: MangaDot, Atsumaru, Weeb Central,
   MangaDex. Licensed series come from their publishers' apps, or as bought DRM-free files in the library.
 - **Data:** `/opt/appdata/mangarr/config` → `/config` (owner 99:100, `hosts/docker-dmz`): its
