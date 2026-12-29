@@ -38,7 +38,8 @@
   - `comics-agent`: the stack's `egress` (OpenAI, Discord) and its internal `backend`, nothing else.
   - `comics-tools`: `backend`; CLU's `clu_backend` (CLU and SABnzbd by name) and mangarr's `door-mangarr`:
     neither's port has a login, hence the exceptions to the networks (ADR-0027, ADR-0026); `edge`, for Komga
-    through caddy-apps (its `edge` alias `komga.aliammar.net`), for Discord, and for Metron's cover pictures.
+    through caddy-apps (its `edge` alias `komga.aliammar.net`), for Discord, and for what it reads on the web
+    (Metron's cover pictures, a manga's fan wiki and Wikipedia list, Weeb Central's marks).
 - **Data:**
   - `/opt/appdata/comics-agent/home` → `/home/node`: Codex's login (`.codex/auth.json`) and sessions,
     OpenAB's thread map and caches (`.openab`) (backup class: data). Owner 1000, the image's user
@@ -98,6 +99,7 @@ without one, does by rule what a rule can do, and writes the agent a prompt for 
 | each hour | chapters mangarr has given up, once every site failed it | all of them tried again, every 6 hours | after a day: another site |
 | each day | manga chapters that aren't whole, or a manga not linked to its fan wiki and chapter list | | mends them from another site, or links them |
 | each hour | a series he has read to its end | | one pick for what's next |
+| each day | manga chapters still in the fans' translation, or in the official one's small pages | the official copy once it's out, and in the end the book's pages (`stacks/dmz/mangarr`); Sunday's digest says which | what failed |
 | each week | comics whose pages are under 1,600 pixels wide | a sharper digital copy, once one is posted | |
 | every 10 minutes | words or a reaction of his with no answer (a restart took it) | | after half an hour: answers him, at any hour |
 | every 10 minutes | a fetch that got nowhere | | sorts it out |
@@ -159,9 +161,10 @@ holds the agent to this (`test/desk.py`, which CI runs, has a check for each):
 - **What can't be undone,** more comics at once than CLU's trash holds, is always a question, which names
   it in full and says it's for good. His yes names it too, replies to it, or comes right after it and
   answers nothing else: "do them all" doesn't cover it.
-- **A manga chapter** can be swapped without his word for another site's copy, by mangarr itself or by the
-  agent (a bad one, or a sharper one): mangarr keeps the old one for a week (ADR-0026). Taking chapters, or
-  a series, out of the library needs his word as a comic does.
+- **A manga chapter** can be swapped without his word for another site's copy, by mangarr itself, by
+  `comics-tools` (for the official translation) or by the agent (a bad one, or a sharper one): mangarr keeps
+  the old one for a week (ADR-0026). Taking chapters, or a series, out of the library needs his word as a
+  comic does.
 - **A no is kept,** in his words. The spare copy goes to CLU's trash, and the agent can't ask again unless
   he brings it up.
 - **Undo:** CLU's trash holds the last 5 GB of what was replaced or removed, and mangarr's recycle bin a
@@ -244,8 +247,10 @@ the same route), locked. Metron has no such day for some older issues (Watchmen
   there before the PR. What Ali's words let it do has its checks in `test/desk.py` (`python3 -I
   test/desk.py`), how it fetches comics in `test/jobs.py`, and when it wakes the agent in
   `test/changes.py`, both on comics drawn in a made-up library (`test/world.py`; in the image: the first
-  lines of `jobs.py` say how); none needs a network. The deploy restarts the arena's worlds too: stop the
-  arena's lanes first.
+  lines of `jobs.py` say how); none needs a network. Run from the live image on docker-dmz, a container
+  needs `--label com.docker.compose.project=test`: the image carries this stack's name, and doco-cd, which
+  counts the stack's containers every minute, would redeploy it. The deploy restarts the arena's worlds
+  too: stop the arena's lanes first.
 - **A new kind of news:** a function under `@news` that answers what's so now, a row for the agent in the
   skill's What changed, and a check.
 

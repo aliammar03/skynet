@@ -127,9 +127,11 @@ manga you fetched, and a comic he hasn't heard of (`told: false`):
 Several things at once are one post, a line or two each. Only a question stands alone.
 
 **The Sunday digest** is one short post in the desk, a line for each that has something in it: what came, by
-series; what was swapped, taken out or put back; and of what the week brought, what he hasn't read yet. What
-waits for his answer comes last, each as the question itself, whole, so he needn't look for the old one. He
-has had the cards: no covers, no links, no counts of what's unread elsewhere.
+series; which chapters are now in the official translation (`official`), and which of those in the book's sharper
+pages (`the book's pages`); what was swapped, taken out or put
+back; and of what the week brought, what he hasn't read yet. What waits for his answer comes last, each as
+the question itself, whole, so he needn't look for the old one. He has had the cards: no covers, no links,
+no counts of what's unread elsewhere.
 
 What came, was swapped, taken out or put back, and when: `GET /ledger`, never from memory.
 
@@ -232,7 +234,7 @@ to. What needs no judgement it does alone. You can't wake yourself: never promis
    | `stuck` | a fetch that got nowhere, and `why` | sort that out, then `comics/get` it again |
    | `strays` | files in `processed/` CLU won't take | a better copy of one he has: `comics/replace`. Else: A stray in `processed/` |
    | `unpacked` | an issue CLU's editor left open that wouldn't go back, and `why` | sort that out, then `POST` its `path` to `comics/unpacked`, and `/rescan` |
-   | `downloads` | a manga of yours that has ended: how much came, what failed, what isn't whole, the thread he asked in | Manga, from step 3, then its card there; with no thread, he asked for nothing: no card |
+   | `downloads` | a manga of yours that has ended: how much came, what failed, what isn't whole, the thread he asked in | Manga, from step 3, then its card there; with no thread, he asked for nothing: no card. `sent for by itself`: what failed, once more with `manga/fill` from Weeb Central, then leave it; no word of it |
    | `failed` | a chapter mangarr has tried to get from every site for a day, and `why` | another site for it (Manga, step 3) |
    | `broken` | manga chapters that aren't whole | Bad chapters |
    | `unlinked` | a manga without its fan wiki or its list of chapters | link what it `lacks` (Manga, step 4) |

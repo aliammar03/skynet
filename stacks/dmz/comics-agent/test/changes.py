@@ -281,7 +281,7 @@ check("a copy of another site's comes from there, in place of his and to stay, a
       and not w.series["Vagabond"]["chapters"][1]["monitored"], (r, w.fetching("Vagabond"), order))
 w.manga("Vagabond", 1)
 w.manga("Vagabond", 2, site="Atsumaru")
-w.ruled.append({"id": 1, "seriesId": 1, "seriesSourceId": 3, "chapterUrl": "Vagabond 2", "reason": "low resolution: most pages are 784 px wide, the profile wants 1000; trying another source"})
+w.ruled.append({"id": 1, "seriesId": 1, "seriesSourceId": 3, "chapterUrl": "/chapters/Vagabond2", "reason": "low resolution: most pages are 784 px wide, the profile wants 1000; trying another source"})
 rung = hours(3.2)
 check("… and one that came from elsewhere after all is told", [(r["downloads"][0]["got"], r["downloads"][0]["failed"]) for _, r in rung] == [("1 of 2", [{"chapters": "2", "why": "the copy there is Atsumaru's; WeebCentral's: low resolution: most pages are 784 px wide, the profile wants 1000"}])] and len(told()) == 1, rung)
 w.loses("Vagabond", 6, why="low resolution")
@@ -294,26 +294,185 @@ bare = ct.manga_status({"series_id": 1})["sites"]
 ct.manga_sources({"series_id": 1, "sources": [["WeebCentral", "Vagabond"], ["MangaDot", "Vagabond"]]})
 check("a series put back whole has no sites, till it's given some", bare == [] and [x["source"] for x in ct.manga_status({"series_id": 1})["sites"]] == ["WeebCentral", "MangaDot"], (bare, w.series["Vagabond"]["sources"]))
 
+# the official translation, once it's out
 w, ct = fresh()
-w.out_there = {"Omniscient Reader": (1, 2, 3)}
+w.manga("Berserk", 1, site="MangaDot")
+w.manga("Vagabond", 1, 2, 3, 4, site="MangaDot")
+w.manga("Vagabond", 5, 6, site="WeebCentral")
+w.official, w.shelf = {"Vagabond": {1}}, w.files()
+hours(1)
+CT[0] = ct = load()
+r = ct.manga_status({"series_id": 2})
+check("what's official when it's first seen stays as it is, and it's known what isn't yet", w.fetching("Vagabond") == {} and r["not in the official translation yet"] == "2 to 6", r)
+w.official = {"Berserk": None, "Vagabond": {1, 2, 3, 5}}
+rung = hours(24, 300)
+its = w.series["Vagabond"]
+check("what has become official since is sent for from Weeb Central, whatever the order, also at the address his copy came from; nothing else is, and the sites are ranked as they were",
+      rung == [] and w.fetching("Vagabond") == dict.fromkeys((2, 3, 5), "WeebCentral") and [x["sourceName"] for x in sorted(its["sources"], key=lambda x: x["effectivePriority"])] == ["MangaDot", "Atsumaru", "WeebCentral"]
+      and [n for n, c in its["chapters"].items() if c["monitored"]] == [1, 4], (rung, w.fetching("Vagabond"), its))
+w.manga("Vagabond", 2, 3, 5)
+scans = len([p for _, p, _ in w.acts if p.endswith("/scan")])
+rung = hours(8, 300)
+r = ct.manga_status({"series_id": 2, "numbers": "5"})
+check("it takes the old one's place, Komga reads it again, and nobody hears of it before Sunday", [list(r) for _, r in rung] == [["blind"]] and not told() and len([p for _, p, _ in w.acts if p.endswith("/scan")]) > scans and [(x["what"], x["series"], x["issues"]) for x in ct.ledger({})] == [("official", "Vagabond", "2, 3 and 5")]
+      and r["not in the official translation yet"] == "4 and 6", (rung, told(), ct.ledger({}), r))
+check("a series Weeb Central no longer says it of keeps none of the others from it, and is told", rung[0][1]["blind"][0]["can't look for"] == "official" and "no longer says" in rung[0][1]["blind"][0]["why"], rung)
+w.lists("Vagabond", 7, watched=False)
+ct.manga_fill({"series_id": 2, "numbers": [7]})
+w.official = {"Vagabond": {1, 2, 3, 4, 5}}
+hours(1, 300)
+sent = w.fetching("Vagabond")
+w.manga("Vagabond", 7)
+rung = hours(1)
+check("a series the agent is at waits, and it hears of its own", sent == {7: "MangaDot"} and [r["downloads"][0]["got"] for _, r in rung] == [("1 of 1")], (sent, rung))
+hours(24, 300)
+sent = w.fetching("Vagabond")
+w.loses("Vagabond", 4, why="low resolution")
+rung = hours(80, 600)
+check("one that fails is the agent's, once, and isn't sent for again", sent == {4: "WeebCentral"} and [r for _, r in rung] == [{"downloads": [
+    {"series": "Vagabond", "series_id": "2", "folder": VAGABOND, "sent for by itself": "the official translation", "got": "0 of 1",
+     "failed": [{"chapters": "4", "why": "the copy there is MangaDot's; WeebCentral's: low resolution"}]}]}] and w.fetching("Vagabond") == {}, (sent, rung))
+ct.manga_fill({"series_id": 2, "numbers": [5], "source": "WeebCentral"})
+sent = w.fetching("Vagabond")
+w.loses("Vagabond", 5, why="the pages won't load")
+rung = till(12, 300)
+check("a copy fetched again from where his came from, that doesn't come, isn't taken for his", sent == {5: "WeebCentral"} and [r["downloads"][0]["failed"] for _, r in rung] == [[{"chapters": "5", "why": "his old copy is still there; WeebCentral's: the pages won't load"}]], (sent, rung))
+ct.manga_fill({"series_id": 2, "numbers": [4], "source": "WeebCentral"})
+w.manga("Vagabond", 4)
+ct.manga_fill({"series_id": 2, "numbers": [3], "source": "WeebCentral"})
+said = refused(ct.manga_fill, {"series_id": 2, "numbers": [4], "source": "WeebCentral"})
+check("a site's link isn't made new while chapters come by it", "still fetching" in said and w.fetching("Vagabond") == {3: "WeebCentral"}, (said, w.fetching("Vagabond")))
+w.manga("Vagabond", 3)
+del w.series["Berserk"]
+hours(24, 600)
+check("a series that's gone is forgotten", list(ct.CHANGES["official"]) == ["2"], ct.CHANGES["official"])
+
+# a weekly manga's: the fans' copy first, the publisher's small one some days later, the book's pages in the end
+w, ct = fresh()
+FANS, SMALL = "not in the official translation yet", "official, in small pages till the book's are out"
+where = lambda sid=1: {k: v for k, v in ct.manga_status({"series_id": sid}).items() if k in (FANS, SMALL)}
+w.manga("Berserk", 1, 2, 3, 4, site="MangaDot")
+w.manga("Punpun", 1, 2, site="MangaDot")
+w.lists("Punpun", 3)
+w.prints("Punpun", 3, by="VIZ Media")
+w.manga("Punpun", 3, site="MangaDot", by="VIZ Media", wide=1100)
+w.lists("Omniscient Reader", profileId=2)
+w.manga("Omniscient Reader", 1, site="MangaDot")
+w.prints("Berserk", 1, 2)
+w.prints("Punpun", 1)
+w.prints("Omniscient Reader", 1)
+w.official, w.shelf = {"Punpun": {1, 2}}, w.files()
+rung = hours(1, 300)
+sent = {t: w.fetching(t) for t in w.series}
+check("the publisher's own copy is sent for as soon as a site has it, but not in place of the book's, nor of a strip's", rung == [] and sent == {"Berserk": {1: "MangaDot", 2: "MangaDot"}, "Punpun": {}, "Omniscient Reader": {}}, (rung, sent))
+check("mangarr takes it before the fans' by itself from then on, its small pages too, and a series can be kept from it", [(p["name"], p["isDefault"], p["config"]["lowRes"]["width"], p["config"]["preferredScanlators"][0] == ct.PUBLISHER, p["config"]["minPages"]) for p in w.profiles] == [
+    ("Default", True, 750, True, 0), ("Webtoon", False, 800, False, 0), ("Narrow", False, 0, True, 0), ("Sharp", False, 1000, False, 0)], w.profiles)
+w.manga("Berserk", 1, 2)
+rung = hours(2, 300)
+check("it's in the ledger as official, and known to be small", rung == [] and [(x["what"], x["issues"]) for x in ct.ledger({})] == [("official", "1 and 2")] and where() == {FANS: "3 and 4", SMALL: "1 and 2"}, (rung, ct.ledger({}), where()))
+w.prints("Berserk", 3, by="VIZ Media")
+w.prints("Berserk", 4)
+w.ruled = [{"id": 1, "reason": "low resolution", **{k: w.series["Berserk"]["chapters"][4]["releases"][-1][k] for k in ("seriesSourceId", "chapterUrl")}, "seriesId": 1}]
+w.seek(w.series["Berserk"])
+sent = w.fetching("Berserk")
+w.manga("Berserk", 3)
+written = [p for m, p, _ in w.acts if "/profiles/" in p]
+rung = hours(24, 300)
+check("one mangarr has swapped by itself is noted, and not sent for, nor is one it has ruled out", sent == {3: "MangaDot"} and rung == [] and w.fetching("Berserk") == {} and [(x["what"], x["issues"]) for x in ct.ledger({})][0] == ("official", "3") and where() == {FANS: "4", SMALL: "1 to 3"}, (sent, rung, ct.ledger({}), where()))
+check("mangarr's profiles are left alone once they're right", [p for m, p, _ in w.acts if "/profiles/" in p] == written, w.acts[-9:])
+w.official = {"Berserk": {1, 4}, "Punpun": {1, 2, 3}}
+hours(24, 300)
+sent = w.fetching("Berserk")
+w.manga("Berserk", 1, 4)
+rung = hours(1, 300)
+check("the book's pages take the place of either, but not of the publisher's own in full size", w.fetching("Punpun") == {} == where(2) and sent == {1: "WeebCentral", 4: "WeebCentral"} and rung == [] and [(x["what"], x["issues"]) for x in ct.ledger({})][:2] == [("official", "4"), ("the book's pages", "1")] and where() == {SMALL: "2 and 3"}, (sent, rung, ct.ledger({}), where()))
+hours(48, 600)
+check("… and stay", w.fetching("Berserk") == {}, w.fetching("Berserk"))
+r = ct.manga_official({"series_id": 1, "soon": False, "thread_id": THREAD})
+hours(0.1)
+sent = w.fetching("Berserk")
+w.manga("Berserk", 2, 3)
+rung = hours(0.1)
+check("he can have the fans' sharper pages till the book's are out", r["fetching"] == "2 and 3" and sent == {2: "MangaDot", 3: "MangaDot"} and [(r["downloads"][0]["got"], r["downloads"][0]["asked in"]) for _, r in rung] == [("2 of 2", THREAD)]
+      and w.series["Berserk"]["profileId"] == 4 and where() == {FANS: "2 and 3"}, (r, sent, rung, where()))
+w.official["Berserk"] = {1, 2, 4}
+for _ in range(50):
+    if not (sent := w.fetching("Berserk")):
+        hours(0.5, 300)
+w.manga("Berserk", 2)
+hours(1)
+check("… and those still come", sent == {2: "WeebCentral"} and [(x["what"], x["issues"]) for x in ct.ledger({})][:2] == [("official", "2"), ("swapped", "2 and 3")] and where() == {FANS: "3"}, (sent, ct.ledger({}), where()))
+r = ct.manga_official({"series_id": 1, "soon": "true"}), ct.manga_official({"series_id": 2, "soon": False})
+hours(0.2)
+check("or the official as soon as it's out after all", "by itself" in r[0]["next"] and w.series["Berserk"]["profileId"] == 1 and w.fetching("Berserk") == {3: "MangaDot"} and "none" in r[1]["note"], (r, w.fetching("Berserk")))
+w.manga("Berserk", 3)
+w.lists("Berserk", 5, 6)
+w.manga("Berserk", 5, 6, site="MangaDot")
+w.prints("Berserk", 5, 6, by="Official")
+for _ in range(50):
+    if not (sent := w.fetching("Berserk")):
+        hours(0.5, 300)
+w.manga("Berserk", 5, wide=1100)
+w.loses("Berserk", 6)
+rung = hours(24, 300)
+w.ruled, w.official["Berserk"] = [], {1, 2, 4, 5}
+hours(49, 600)
+check("one that fails is told once, and not sent for again; one that came in full size stays", sent == {5: "MangaDot", 6: "MangaDot"} and [(r["downloads"][0]["got"], r["downloads"][0]["failed"]) for _, r in rung] == [("1 of 2", [{"chapters": "6", "why": "his old copy is still there; MangaDot's: the pages won't load"}])]
+      and w.fetching("Berserk") == {} and where() == {FANS: "6", SMALL: "3"}, (sent, rung, w.fetching("Berserk"), where()))
+check("a strip has nothing to choose", "nothing to choose" in refused(ct.manga_official, {"series_id": 3, "soon": False}) and "true or false" in refused(ct.manga_official, {"series_id": 1}) and w.series["Omniscient Reader"]["profileId"] == 2)
+
+w, ct = fresh()
+w.out_there, w.down = {"Omniscient Reader": (1, 2, 3)}, {"weeb"}
 found = ct.manga_search({"q": "omniscient reader"})
 check("a search has the work, each site's copy, and the site that doesn't answer", found["works"][0]["anilist"] == "77" and found["works"][0]["also"] == ["The other name"] and [(c["source"], c.get("title") or c["error"]) for c in found["copies"]] == [
     ("MangaDot", "Omniscient Reader"), ("MangaDot", "Another"), ("Atsumaru", "Omniscient Reader"), ("Atsumaru", "Another"), ("WeebCentral", "timed out")], found)
 seen = ct.manga_compare({"q": "omniscient reader"})["copies"]
 check("the sites are compared by their own pages, and mangarr keeps nothing of it", [(c["chapters"], c["translators"], c["pages"]["3"]["sampled"][0]["px"]) for c in seen[:2]] == [(3, {"them": [1, 3]}, (900, 1350)), (3, {"them": [1, 3]}, (1400, 2100))]
       and list(w.previews.values()) == [None, None] and not w.series, (seen, w.previews))
+w.down, w.official = set(), {"Omniscient Reader": {1, 2}}
+seen = ct.manga_compare({"q": "omniscient reader", "numbers": "3"})["copies"]
+check("Weeb Central's copy says which of its chapters are the official translation", [(c["source"], c.get("official")) for c in seen] == [("MangaDot", None), ("Atsumaru", None), ("WeebCentral", "1 and 2")], seen)
 ct.manga_add({"anilist": 77, "sources": [["Atsumaru", "Omniscient Reader"], ["MangaDot", "Omniscient Reader"]], "thread_id": THREAD})
 rung = hours(0.1)
 added = w.series["Omniscient Reader"]
-check("a series it adds is fetched once its sites' lists are in, from the site it put first, as the webtoon it is", rung == [] and w.fetching("Omniscient Reader") == {1: "Atsumaru", 2: "Atsumaru", 3: "Atsumaru"} and added["profile"] == 2 and added["monitorNew"] == "all", (rung, added))
+check("a series it adds is fetched once its sites' lists are in, from the site it put first, as the webtoon it is", rung == [] and w.fetching("Omniscient Reader") == {1: "Atsumaru", 2: "Atsumaru", 3: "Atsumaru"} and added["profileId"] == 2 and added["monitorNew"] == "all", (rung, added))
 w.manga("Omniscient Reader", 1, 2, 3)
 rung = hours(0.1)
 check("… and wakes it once all of it is in", [(r["downloads"][0]["got"], r["downloads"][0]["asked in"]) for _, r in rung] == [("3 of 3", THREAD)] and not told(), rung)
 w, ct = fresh()
+w.out_there, w.official = {"Omniscient Reader": (1, 2, 3, 4)}, {"Omniscient Reader": {1, 2}}
+everywhere = [[x, "/series/OmniscientReader" if x == "WeebCentral" else "Omniscient Reader"] for x in ("MangaDot", "Atsumaru", "WeebCentral")]
+ct.manga_add({"anilist": 77, "sources": everywhere, "chapters": [1, 2, 3]})
+clock.on += 45  # its sites' lists are in
+ct.manga_fill({"series_id": 1, "numbers": [4], "source": "Atsumaru"})
+hours(0.1)
+sent = w.fetching("Omniscient Reader")
+w.manga("Omniscient Reader", 1, 2, 3)
+w.manga("Omniscient Reader", 4, site="MangaDot")
+rung = hours(0.1)
+check("of a series it adds, what's official comes from Weeb Central at once, the rest from its first site, and what it named one for from that, or it's told", sent == {1: "WeebCentral", 2: "WeebCentral", 3: "MangaDot", 4: "Atsumaru"}
+      and [(r["downloads"][0]["got"], r["downloads"][0]["failed"]) for _, r in rung] == [("3 of 4", [{"chapters": "4", "why": "the copy there is MangaDot's"}])], (sent, rung))
+hours(49, 600)
+check("… once", w.fetching("Omniscient Reader") == {}, w.fetching("Omniscient Reader"))
+w.lists("Omniscient Reader", 5, watched=False)
+w.official = {"Omniscient Reader": {1, 2, 5}}
+ct.manga_fill({"series_id": 1, "numbers": [5]})
+hours(0.1)
+check("a chapter filled in is the official one too", w.fetching("Omniscient Reader") == {5: "WeebCentral"}, w.fetching("Omniscient Reader"))
+w, ct = fresh()
+w.out_there, w.official, w.down = {"Omniscient Reader": (1, 2, 3)}, {"Omniscient Reader": {1, 2}}, {"weeb"}
+ct.manga_add({"anilist": 77, "sources": everywhere})
+hours(0.1)
+sent = w.fetching("Omniscient Reader")
+w.manga("Omniscient Reader", 1, 2, 3)
+w.down = set()
+hours(25, 300)
+check("while Weeb Central doesn't answer they come from the others, and give way once it does", sent == dict.fromkeys((1, 2, 3), "MangaDot") and w.fetching("Omniscient Reader") == {1: "WeebCentral", 2: "WeebCentral"}, (sent, w.fetching("Omniscient Reader")))
+w, ct = fresh()
 w.out_there, w.narrow = {"Omniscient Reader": (1, 2, 3)}, {1}
 ct.manga_compare({"q": "omniscient reader", "numbers": "1,3"})
 ct.manga_add({"anilist": 77, "sources": [["Atsumaru", "Omniscient Reader"], ["MangaDot", "Omniscient Reader"]]})
-check("one with chapters no site has wide enough gets the profile that takes them from the first site all the same", w.series["Omniscient Reader"]["profile"] == 3, w.series["Omniscient Reader"]["profile"])
+check("one with chapters no site has wide enough gets the profile that takes them from the first site all the same", w.series["Omniscient Reader"]["profileId"] == 3, w.series["Omniscient Reader"]["profileId"])
 w, ct = fresh()
 w.out_there = {"Berserk": (1, 2, 3)}
 ct.manga_add({"anilist": "none", "title": "Berserk", "sources": [["MangaDot", "Berserk"]], "chapters": [2, 3, 7]})
