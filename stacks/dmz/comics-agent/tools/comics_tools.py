@@ -2444,17 +2444,18 @@ CHANGES_AT, BELL = "/state/changes.json", "/wake/cronjob.toml"  # BELL: the sche
 SOFT = 1600  # a comic whose pages are narrower is worth a sharper copy
 ISSUE = range(15, 101)  # how many pages an issue has: a preview has fewer, a collected edition more (ours: 15 to 60)
 MANGA = "/manga/mangarr"  # mangarr's library, as it's mounted here
+NOWHERE = ("missing", "failed")  # the kinds he's reminded of on Sundays, for as long as they can't be had
 WAKES = 8  # times a day the agent is woken, at most: a fault of ours or a loop of its own can't use up Ali's plan
 VAIN = 5  # rings, over eleven hours, that nobody came for: the agent can't be woken
 FAILED = re.compile("⚠\ufe0f?+(?! _Session expired)")  # how OpenAB begins its post for a turn that failed; that one is an answer
 # By kind of news: since when each thing is so (`seen`), what the agent has yet to see to (`due`), what of that it has been given
 # (`given`), what it has seen to, when and how often (`heard`), when the kind is next looked for (`at`), and what couldn't be,
-# since when and why (`blind`). Besides: every file of the library, with its size; the posts made here, which answer nobody; the
+# since when and why (`blind`); what's been looked for and is `nowhere`. Besides: every file of the library, with its size; the posts made here, which answer nobody; the
 # manga chapters the agent has asked for, by series, and the thread Ali asked in; what he's told by day: chapters that came, and
 # `lines`; when a missing issue was last sought; the posts a comic with small pages has been offered; of each manga's
 # chapters, by their numbers in mangarr, how far it's in the official translation (`stage`; "sent": the publisher's copy was sent
 # for); when the agent last came for its news, how often it was rung since, when it may be again, and when it was in the last day.
-CHANGES = {"seen": {}, "due": {}, "given": {}, "heard": {}, "at": {}, "blind": {}, "files": {}, "posts": [], "going": {}, "cards": {}, "lines": [],
+CHANGES = {"seen": {}, "due": {}, "given": {}, "heard": {}, "at": {}, "blind": {}, "nowhere": {}, "files": {}, "posts": [], "going": {}, "cards": {}, "lines": [],
            "sought": {}, "offered": {}, "official": {}, "came": 0, "rings": 0, "next": 0, "rung": []}
 NEWS = {}
 
@@ -2737,6 +2738,18 @@ def failed_chapters():
     return out
 
 
+@news("gaps", DAY, ripe=2 * DAY, again=(WEEK, 30 * DAY))
+def gaps():
+    """The chapters none of a manga's sites has, though they have later ones, from the first he's to have. One that's there in
+    parts is no gap."""
+    out = {}
+    for s in mangarr("GET", "series"):
+        chapters = chapters_of(s["id"]) if s["monitorNew"] == "all" else []
+        there, his = {int(c["numberSort"]) for c in chapters}, [int(c["numberSort"]) for c in chapters if wanted(c) or c.get("file")]
+        out.update({f"{s['id']} {n}": {"series": s["title"], "series_id": s["id"], "chapter": str(n)} for n in range(min(his), max(there)) if n not in there} if his else {})
+    return out
+
+
 @news("broken", DAY, again=(WEEK,))
 def broken():
     """The manga's chapters that aren't whole. The comics have the morning's look."""
@@ -2862,7 +2875,7 @@ def deaf():
 @news("week", HOUR)
 def week():
     """For his digest, on Sundays from eleven: what the last seven days brought, and what waits for him. With neither, there's
-    none."""
+    none, whatever is still nowhere."""
     t, out = time.gmtime(time.time() + 5 * HOUR), {}
     if t.tm_wday != 6 or t.tm_hour < 11:
         return {}
@@ -2876,6 +2889,11 @@ def week():
         return {}
     if unread := {s["name"]: s["books"] - s["read"] for s in library_reading({})["series"] if s["read"] < s["books"]}:
         out["still to read of what he has begun"] = unread
+    nowhere = {}
+    for what in (x for its in CHANGES["nowhere"].values() for x in its):
+        nowhere.setdefault(what["series"], []).append({"n": what.get("issue") or what["chapter"]})
+    if nowhere:
+        out["looked for, and nowhere yet"] = {series: listed(ns) for series, ns in nowhere.items()}
     return {time.strftime("%Y-%m-%d", t): out}
 
 
@@ -2918,6 +2936,8 @@ def heed(kind, found):
             since, (last, times) = seen.setdefault(k, now) if again else now - ripe, heard.get(k, (0, 0))
             if now - since >= ripe and (not times or again and now - last >= again[min(times, len(again)) - 1]):
                 due[k] = what
+        if kind in NOWHERE:
+            CHANGES["nowhere"][kind] = [what for k, what in found.items() if now - seen[k] >= ripe]
 
 
 def ring():
@@ -2947,9 +2967,9 @@ def changes(a):
     now, out, before = time.time(), {}, False
     with LOCK:
         for kind, due in CHANGES["due"].items():
-            given, some = CHANGES["given"].get(kind, []), list(due.items())[:200]
+            given, some, heard = CHANGES["given"].get(kind, []), list(due.items())[:200], CHANGES["heard"].get(kind, {})
             if some:
-                out[kind] = alike([what for _, what in some])
+                out[kind] = alike([{**what, **({"seen to before": pkt(heard[k][0]).rsplit(" ", 1)[0]} if k in heard else {})} for k, what in some])
             for k, _ in some:
                 if k in given:  # the second time is the last, whatever comes of it
                     before = True

@@ -129,9 +129,9 @@ Several things at once are one post, a line or two each. Only a question stands 
 **The Sunday digest** is one short post in the desk, a line for each that has something in it: what came, by
 series; which chapters are now in the official translation (`official`), and which of those in the book's sharper
 pages (`the book's pages`); what was swapped, taken out or put
-back; and of what the week brought, what he hasn't read yet. What waits for his answer comes last, each as
-the question itself, whole, so he needn't look for the old one. He has had the cards: no covers, no links,
-no counts of what's unread elsewhere.
+back; of what the week brought, what he hasn't read yet; and what is out but still nowhere to be had. What
+waits for his answer comes last, each as the question itself, whole, so he needn't look for the old one. He
+has had the cards: no covers, no links, no counts of what's unread elsewhere.
 
 What came, was swapped, taken out or put back, and when: `GET /ledger`, never from memory.
 
@@ -168,7 +168,8 @@ For an issue `comics/get` found nothing for, or a better copy you have in mind.
 2. Judge the posts yourself (`references/judging.md`); CLU's score is only a hint.
 3. `comics/get` the issue with the right ones in `posts`, best first: digital over scan, then the
    bigger file.
-4. Nothing right posted: it's a gap. Never fill it with a copy you can't verify.
+4. Nothing right posted: see on the web whether it's out at all, and under what name and number. Put off, or
+   only in print: that's what he hears. It's a gap: never fill it with a copy you can't verify.
 
 ## Manga
 
@@ -236,6 +237,7 @@ to. What needs no judgement it does alone. You can't wake yourself: never promis
    | `unpacked` | an issue CLU's editor left open that wouldn't go back, and `why` | sort that out, then `POST` its `path` to `comics/unpacked`, and `/rescan` |
    | `downloads` | a manga of yours that has ended: how much came, what failed, what isn't whole, the thread he asked in | Manga, from step 3, then its card there; with no thread, he asked for nothing: no card. `sent for by itself`: what failed, once more with `manga/fill` from Weeb Central, then leave it; no word of it |
    | `failed` | a chapter mangarr has tried to get from every site for a day, and `why` | another site for it (Manga, step 3) |
+   | `gaps` | chapters none of a manga's sites has, though they have later ones | another site for it (Manga, step 3). Its numbering only skips one: leave it, without a word |
    | `broken` | manga chapters that aren't whole | Bad chapters |
    | `unlinked` | a manga without its fan wiki or its list of chapters | link what it `lacks` (Manga, step 4) |
    | `finished` | a series he has read all there is of | one pick for what's next |
@@ -246,6 +248,7 @@ to. What needs no judgement it does alone. You can't wake yourself: never promis
 
 3. What he should hear of it, all in one post (News); what needs his word, in a post of its own. What you
    put right before he could miss it is no news: a fetch begun again, a bad chapter swapped, a link, a
-   stray. An issue that's nowhere is, once. Often there's nothing to tell him.
+   stray. An issue or a chapter that's nowhere is, once. `seen to before` is the day you had a thing last:
+   he has heard of it, so tell him only what's different now. Often there's nothing to tell him.
 4. `POST /changes` once you've seen to all of it, also when there was nothing you could do: what stays so
    comes back by itself, days later. Then one line here.

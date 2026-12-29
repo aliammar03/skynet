@@ -34,7 +34,7 @@ can't. **Rules do the routine, the model judges and talks, and a ledger remember
 | Want list | the series and arcs followed | CLU for comics, the manga app for manga |
 | Keeper | an hourly pass, no model (below) | `comics-tools` |
 | Ledger | what came, was swapped, taken out or put back, and when: a line each | `comics-tools`' `/state` |
-| Judge | one case in a fresh session: the evidence in, a verdict out | the comics agent, woken by the keeper |
+| Judge | what the rules can't settle: the evidence in, a verdict out | the comics agent, woken by the keeper |
 | Desk | talk, recommendations, adding series and arcs, Ali's answers | the comics agent (Talking to it) |
 
 ### The keeper's pass
@@ -51,20 +51,19 @@ can't. **Rules do the routine, the model judges and talks, and a ledger remember
    first. The swap goes through CLU's own replacement, which checks the new file, moves the old one to
    its trash and never leaves the issue missing.
 5. **What the rules can't settle is a case:** two volumes of one name, a cover that doesn't match, a post
-   no rule recognises, a release they can't find. The keeper @mentions the agent in `#comics`; that opens
-   a thread, so a fresh session with that one case in it. The verdict is kept, and the same question
-   isn't asked twice.
+   no rule recognises, a release they can't find. The keeper wakes the agent for it in the back room. The
+   verdict is kept, and the same question isn't asked twice.
 
 ### A release the rules can't find
 
-Ali, 2026-12-26: the agent then looks for it by hand. An issue is a case once it has been on sale for a
-day with no right post; a chapter, once a newer one is out and no followed site has it. The case holds
-what the rules tried: the names searched, every post they turned down with its score, what GetComics
-had. The agent looks where a rule can't: another name or numbering, a post under the wrong title, a pack
-that holds it, what the web says of its release. Its verdict is one of three:
+Ali, 2026-12-26: the agent then looks for it by hand. An issue is a case once it has been on sale for two
+days with no right post; a chapter, once every site has failed it for a day, or none has it two days after a
+later one came. The agent looks where a rule can't: another name or numbering, a post under the wrong title,
+another site, what the web says of its release. Its verdict is one of three:
 - **a grab**, judged like any other;
 - **a new alias** for the series, so the rules find the next ones themselves;
-- **not out anywhere:** a line in the digest, and the case comes back after a week, then once a month.
+- **not out anywhere:** he's told once, it stands in the digest until it's had, and the case comes back after
+  a week, then once a month.
 
 ### What it does alone
 
@@ -196,10 +195,12 @@ What it looks at goes to OpenAI, as the chat does, so it never looks inside a ti
    beside a comic's only double page passes for its other half), but half of those gone from the first two
    or last three, which page numbers can't tell. No false alarm in 1,557 files.
    Simpler than designed: Metron's picture, not its hash, and the ledger is a file of lines, not SQLite.
-5. **Cases,** a release the rules can't find first among them: until they come, the agent is woken to look
-   for an issue that has been on sale for two days. First a test that a webhook's @mention opens a fresh
-   session (OpenAB's `trusted_bot_ids`).
-   The arena's comics rounds become cases, which also shows whether a smaller model is enough.
+5. **Cases,** a release the rules can't find first among them: done, most of it with step 4
+   (`stacks/dmz/comics-agent/README.md` → What wakes it).
+   Simpler than designed. A case doesn't carry the posts the rules turned down: one search brings them back,
+   scored. It gets no fresh session: OpenAB opens one only with a new thread in `#comics`, for Ali to scroll
+   past each time, to save 1 to 2% of the plan's five-hour window. And no smaller model: OpenAB has one for
+   the desk and the back room alike.
 6. **Manga: mangarr in Uchiyomi's place:** done, and before step 5: Ali decided it on 2026-12-27, two days
    into a trial meant for two weeks (ADR-0026). Uchiyomi and its scan job are gone, its chapters are in
    mangarr's library, and the agent's manga tools are mangarr's. Suwayomi keeps its web page, in a stack of

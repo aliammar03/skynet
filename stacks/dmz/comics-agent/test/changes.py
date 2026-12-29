@@ -160,10 +160,11 @@ check("and is in within six hours of being posted", len(told()) == 1 and "2 is i
 rung = hours(48, 300)
 lacks = {"missing": [{"series": "Saga", "series_id": SAGA, "cover year": "2009", "issues": "3"}]}
 check("one that's nowhere in two days is the agent's to find, by day", [r for _, r in rung if "missing" in r] == [lacks] and 8 <= rung[-1][0] < 23, rung)
-rung = hours(8 * 24, 600)
-check("again a week later", [r for _, r in rung] == [lacks], rung)
-was, rung = sought(), (hours(26 * 24, 1200), hours(5 * 24, 1200))
-check("then once a month, and it's left to CLU's own search", [[r for _, r in x] for x in rung] == [[], [lacks]] and sought() == was, (rung, was, sought()))
+again = lambda: [{"missing": [{**lacks["missing"][0], "seen to before": ct.pkt(ct.CHANGES["heard"]["missing"][f"{SAGA} 3"][0])[:6]}]}]  # noqa: E731
+then, rung = again(), hours(8 * 24, 600)
+check("again a week later, with the day it was seen to", [r for _, r in rung] == then, (rung, then))
+was, then, rung = sought(), again(), (hours(26 * 24, 1200), hours(5 * 24, 1200))
+check("then once a month, and it's left to CLU's own search", [[r for _, r in x] for x in rung] == [[], then] and sought() == was, (rung, then, was, sought()))
 w.on_sale(SAGA, 3, day=today(400))
 hours(1)
 check("and never once it's no longer so", ct.CHANGES["due"]["missing"] == {} and hours(40 * 24, 3600) == [], ct.CHANGES["due"])
@@ -544,6 +545,22 @@ w.shelf = w.files()
 rung = hours(23, 300), hours(30, 300)
 check("a manga nobody linked to its chapters' titles is the agent's after a day", [[list(r) for _, r in x] for x in rung] == [[], [["unlinked"]]] and rung[1][0][1]["unlinked"][0]["lacks"] == ["chapters"], rung)
 
+w, ct = fresh()
+w.manga("Vagabond", 1, 2)
+w.manga("One Piece", 1, 2)
+w.lists("Berserk", 1, 2, 9, watched=False)
+w.shelf = w.files()
+hours(1)
+w.manga("Vagabond", 4, 5.1, 5.2, 8)
+w.lists("Vagabond", 0.5, watched=False)
+w.lists("One Piece", 4, watched=False, monitorNew="none")
+rung = hours(45, 600), hours(30, 600), hours(9 * 24, 3600)
+lacks = {"series": "Vagabond", "series_id": 1, "chapters": "3, 6 and 7"}
+check("a chapter none of a manga's sites has, though later ones are out, is the agent's after two days, and again a week later; not one that's there in parts, nor of a manga he doesn't follow or has nothing of",
+      rung[0] == [] and [r for _, r in rung[1]] == [{"gaps": [lacks]}] and [[{k: v for k, v in x.items() if k != "seen to before"} for x in r["gaps"]] for _, r in rung[2]] == [[lacks]], rung)
+w.manga("Vagabond", 3, 6, 7)
+check("… until one of them has it", hours(40 * 24, 3600) == [] and not ct.CHANGES["seen"]["gaps"], ct.CHANGES["seen"])
+
 # --- what goes quiet, and the week --------------------------------------------------------------------------------------------
 w, ct = fresh()
 for n in range(1, 7):
@@ -586,9 +603,13 @@ w.has(SAGA, 1, 2, wide=300, extra=("sketch 1", "sketch 2"))
 w.manga("Vagabond", 1)
 w.shelf = w.files()
 w.finished["Vagabond"] = 1
-rung = hours(6 * 24 + 0.9, 600, week=True)
-check("a week in which nothing came, and nothing waits, has no digest", rung == [] and ct.ledger({}) == [], (rung, ct.ledger({})))
-hours(24, 600)
+w.on_sale(SAGA, 4, 5)
+w.on_sale(SAGA, 5, day=today(12))
+rung = hours(6 * 24 + 12, 600, week=True)
+check("a week in which nothing came, and nothing waits, has no digest, whatever is still nowhere", rung == [] and ct.ledger({}) == [], (rung, ct.ledger({})))
+hours(13, 600)
+w.lists("Vagabond", 9)
+w.loses("Vagabond", 9)
 w.on_sale(SAGA, 3)
 comic(w.file(SAGA, 3), f"{SAGA} 3")
 w.manga("Vagabond", 2)
@@ -604,9 +625,9 @@ w.says(BOT, "I'll see.")
 hours(2)
 rung = hours(6 * 24, 600, week=True)
 sundays = [(h, r["week"]) for h, r in rung if "week" in r]
-check("on Sunday at eleven it gets what the week brought, what waits for his answer and what he has yet to read, once", len(sundays) == 1 and 11 <= sundays[0][0] < 14.5 and sundays[0][1] == [{
+check("on Sunday at eleven it gets what the week brought, what waits for his answer, what he has yet to read and what's nowhere yet, once", len(sundays) == 1 and 11 <= sundays[0][0] < 14.5 and sundays[0][1] == [{
     "came": {"Saga (2012)": "3", "Vagabond": "2"}, "swapped": {"Vagabond": "1"}, "taken out": {"Saga": "3"}, "waits for his answer": sundays[0][1][0]["waits for his answer"],
-    "still to read of what he has begun": {"Vagabond": 1}}] and "Saga" in sundays[0][1][0]["waits for his answer"][0], sundays)
+    "still to read of what he has begun": {"Vagabond": 1}, "looked for, and nowhere yet": {"Saga": "4", "Vagabond": "9"}}] and "Saga" in sundays[0][1][0]["waits for his answer"][0], sundays)
 w.manga("Vagabond", 3)
 rung = [r["week"][0] for _, r in hours(7 * 24, 600, week=True) if "week" in r]
 check("… and the Sunday after, that week's alone", len(rung) == 1 and rung[0]["came"] == {"Vagabond": "3"} and "swapped" not in rung[0], rung)
