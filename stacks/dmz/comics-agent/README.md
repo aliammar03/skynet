@@ -94,6 +94,7 @@ without one, does by rule what a rule can do, and writes the agent a prompt for 
 | each hour | comics and chapters that came | what CLU or mangarr brought unasked is tested as a job's is, and gets its card. A comic that wears the cover Metron has for its issue, and has 15 to 100 pages, is what it's filed as | the others, once all of a series is in: the right issue and edition? |
 | each hour | issues on sale that he lacks | searched every 6 hours in the first week, beside CLU's nightly search | after two days with no good post: by hand; again after a week, then once a month |
 | each hour | files waiting in `processed/` | filed, if CLU wants them | after an hour: a stray, or a better copy |
+| each hour | what has come since of an arc | put on its reading list | |
 | each hour | an issue left open in CLU's editor | back as it was after a day, and he's told | one that won't go back |
 | each minute while one runs | a manga the agent is fetching | | how it ended, at once: gaps, then its card |
 | each hour | chapters mangarr has given up, once every site failed it | all of them tried again, every 6 hours | after a day: another site |
@@ -145,7 +146,12 @@ runs, has a check for each):
   scan found damaged. A new one is told once and another copy sought, then every week without a word
   until there is one. `library/whole` is the same look at any time, the manga's chapters too, which the
   agent mends.
-- **An arc** or a few issues: the series is followed until they're in, and the rest of it marked skipped.
+- **An arc:** its issues and their order come from Metron (`comics/arcs`), or from the agent. Of its series the
+  agent takes the core, and the tie-ins Ali wants: Metron's orders seldom tell one from the other. What he has
+  of it goes on a reading list in Komga, in that order, and what comes later in its place there; what he
+  changes on it stays, and one he deletes isn't made again.
+- **Of an arc, or a few issues,** nothing else comes: the series is followed until they're in, and the rest of
+  it marked skipped.
 - **18+:** nobody looks inside a title rated 18+ (Komga's rating, or the comic's own), nor a manga Komga
   has no rating for: what the agent looks at goes to OpenAI, and what Ali is shown to Discord.
 
@@ -210,7 +216,7 @@ belongs in the arena's comics test, where it checks the rules, not in what the a
 
 | Over | Verbs |
 |---|---|
-| CLU (comics) | `comics/find`, `get` (above) and `jobs` (how each stands), `look` (a picture: a comic's every page, one page, two copies, a series' covers, the covers of what just came), `subscribe`, `aliases` (read, replace), `skip`, `follow`, `wanted`, `series`, `search`, `downloads`, `file`, `inspect` (a file's pages, sizes, ComicInfo: a comic or a manga chapter), `replace` (a copy already in `processed/` for an issue's), `trash` (POST; GET: what it holds), `undo`, `cover` (the series' cover, CLU's `folder.png` from its first issue), `unpacked` (an issue CLU's editor left unpacked: listed, and after a day put back as it was), `dates` (each issue's release date in Komga: the day it went on sale) |
+| CLU (comics) | `comics/find`, `get` (above) and `jobs` (how each stands), `arcs` (Metron's reading orders and story arcs: found by name, or one's issues, in order), `look` (a picture: a comic's every page, one page, two copies, a series' covers, the covers of what just came), `subscribe`, `aliases` (read, replace), `skip`, `follow`, `wanted`, `series`, `search`, `downloads`, `file`, `inspect` (a file's pages, sizes, ComicInfo: a comic or a manga chapter), `replace` (a copy already in `processed/` for an issue's), `trash` (POST; GET: what it holds), `undo`, `cover` (the series' cover, CLU's `folder.png` from its first issue), `unpacked` (an issue CLU's editor left unpacked: listed, and after a day put back as it was), `dates` (each issue's release date in Komga: the day it went on sale) |
 | SABnzbd | `sab/queue`, `sab/history` |
 | mangarr (manga) | `manga/search`, `compare` (below), `add`, `library`, `status`, `jobs`, `fill` (what's lacking, or one site's copy of a chapter), `sources` (a series' sites, in order), `stop`, `follow`, `trash` (POST; GET: what it keeps), `undo`; `wiki` (in Komga: the series' fan wiki and Wikipedia list, below) |
 | Komga (reading) | `library/find` (his links), `library/shelf` (everything on the NAS), `library/reading` (what he read last), `library/read` (read or unread, on his word); `rescan` (it reads its folders now) |

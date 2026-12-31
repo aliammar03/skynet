@@ -136,7 +136,7 @@ class World:
                          for i, (x, wide, first) in enumerate((("Default", 1000, ["TCB"]), ("Webtoon", 800, ["Asura"]), ("Narrow", 0, ["TCB", "Asura"])))]
         self.narrow, self.late = set(), set()  # the chapters no site has wide enough; those whose file mangarr doesn't have at the next look, though their download's done
         self.slow, self.reads = 0, None  # how long Komga takes to read its folders, and when it will have
-        self.unknown = set()  # series Metron's search doesn't find
+        self.unknown, self.waits = set(), set()  # series Metron's search doesn't find; those CLU waits for too long
         self.unlisted, self.takes = set(), {}  # comics CLU has yet to list; by issue, how many looks at a download it takes
         self.metron, self.asked, self.off = {}, 0, set()  # by (series, issue), the page its cover is at Metron, when it has one, and how often that was asked for while it's away; what's switched off in CLU
 
@@ -160,7 +160,7 @@ class World:
     def arc(self, key, name, *issues, by="CBRO"):
         """An arc at Metron: (series, number) or (series, number, "Tie-In"), in reading order."""
         self.arcs[key] = {"name": name, "by": by if key.startswith("list/") else None, "issues": [
-            {"series_id": sid, "series": NAMES[sid][0], "year": NAMES[sid][1], "number": str(n), "cover_date": "2009-05-06", "store_date": "", "part": part[0] if part else "Core Issue" if key.startswith("list/") else None} for sid, n, *part in issues]}
+            {"series_id": sid, "series": NAMES[sid][0], "year": NAMES[sid][1], "number": str(n), "cover_date": "2009-05-06", "store_date": "", "part": part[0] if part else None} for sid, n, *part in issues]}
 
     def shelved(self, name):
         """What's on a reading list in Komga, as (series, number), in order."""
@@ -449,6 +449,8 @@ class World:
     def clu(self, method, path, body, ask):
         refuse = lambda status, why: (_ for _ in ()).throw(CT[0].Refused(status, why))  # noqa: E731
         sid = int((re.search(r"/api/series/(\d+)/", path) or [0, 0])[1])
+        if path.startswith("/series/s-") and int(path[10:]) in self.waits:
+            raise TimeoutError("timed out")
         if path.endswith("/check-collection"):
             if not os.path.isdir(self.folder(sid)):
                 refuse(404, "Series not mapped")

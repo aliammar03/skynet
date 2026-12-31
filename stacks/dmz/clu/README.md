@@ -85,7 +85,7 @@
     `verify_xff_header` 0, the Easynews server above with 20 connections and 5 articles per request;
     in `sabnzbd.ini` while it's stopped (its API refuses these two), `local_ranges =
     10.10.100.35/32,` and `inet_exposure = 3`.
-- **Patches:** `patches/apply.py` fixes sixteen things in CLU v7.6 at each start, before CLU's
+- **Patches:** `patches/apply.py` fixes seventeen things in CLU v7.6 at each start, before CLU's
   entrypoint (its `clu-patch:` lines in the log). By name:
   - `bigger-post-wins-ties`: among results with the same score the bigger post wins (CLU takes the
     first: All Star Superman #1 came as a scan);
@@ -134,6 +134,10 @@
     ComicInfo holds only the cover month, and no route of CLU's gives the others for a series it doesn't
     follow. comics-tools sets Komga's release dates from it (`comics/dates`), checks a new comic's cover
     against it, and finds which issue a broken file is;
+  - `arc-issues`: a read-only route, `GET /api/skynet/arc/<list|arc>/<id>`, gives the issues of a reading order
+    or a story arc of Metron's, in order: each one's series, number and dates, and whether it's marked a tie-in.
+    CLU makes a reading list of them, matched to files by name, and tells nobody which issues they were.
+    `comics/arcs` reads it;
   - `trash-in-order`: a full trash gives up first what went into it first. CLU goes by each file's own
     date, so a comic from October, swapped out a minute ago, would go before others trashed weeks back,
     and `comics/undo` couldn't bring it back.

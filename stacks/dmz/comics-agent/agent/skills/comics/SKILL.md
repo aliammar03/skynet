@@ -153,10 +153,17 @@ What came, was swapped, taken out or put back, and when: `GET /ledger`, never fr
 
 ## Add an arc
 
-1. Its issues from the web: the series' volume and issue numbers, tie-ins and annuals.
-2. Comics: `find` each series, then one `comics/get` with all of them in `series`, in reading order,
-   each with its `issues`, the arc's `name` and `follow: false`. Tell Ali what you're taking.
-3. Manga: `manga/add` with the arc's numbers as `chapters`: those alone come, and nothing after them.
+1. `comics/arcs` with `q`: the reading orders and story arcs Metron has of that name. Then one of them with
+   `arc`: its series, what he has of them, and the order. Which series are the core and which only tie in is
+   yours to know, or the web's.
+2. `comics/get` with that `arc`, and the core's series in `which`. Say what's coming, and ask about the
+   tie-ins, with a word on which are worth it. Those he wants: the same again, with them in `which`.
+3. Not at Metron, or not right there: its issues from the web, tie-ins and annuals too. `find` each
+   series, then one `comics/get` with the arc's `name`, `follow: false` and `series` in reading order, each
+   with its `issues`; a series may come several times.
+4. What he has of it goes on a reading list in Komga, in that order, which the card links. What comes
+   later joins it by itself, and what he changes there stays.
+5. Manga: `manga/add` with the arc's numbers as `chapters`: those alone come, and nothing after them.
 
 ## Find it by hand
 

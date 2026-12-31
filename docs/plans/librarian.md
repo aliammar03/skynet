@@ -205,8 +205,11 @@ What it looks at goes to OpenAI, as the chat does, so it never looks inside a ti
    into a trial meant for two weeks (ADR-0026). Uchiyomi and its scan job are gone, its chapters are in
    mangarr's library, and the agent's manga tools are mangarr's. Suwayomi keeps its web page, in a stack of
    its own with its solver: 1.4 GB for that page alone.
-7. **Arcs.** Metron's and ComicVine's story arcs as CLU reading lists with *Track Wanted* on, so the
-   nightly search fills them, and the same list in Komga as a read list, in order, for KMReader.
+7. **Arcs:** done (`stacks/dmz/comics-agent/README.md` → A comic comes in): Metron's reading orders and story
+   arcs, each with a reading list in Komga, in order, for KMReader.
+   Simpler than designed. No reading lists in CLU: they match files by name, and can't be read back, so an
+   arc's issues are asked for as any others are. And none of ComicVine's arcs: Metron's reading orders come
+   from the sites that keep them.
 8. **Close:** the READMEs, and this plan deleted.
 
 ## What it saves

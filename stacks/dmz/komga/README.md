@@ -29,7 +29,8 @@
     cover is its issue #1's, `folder.png` from CLU (its folder art set to Single Image;
     a pinned issue in CLU replaces it). An issue's release date is the day it went on
     sale, set and locked by comics-tools' `comics/dates` from CLU's Metron data;
-    one Metron has no such day for keeps its ComicInfo's cover month.
+    one Metron has no such day for keeps its ComicInfo's cover month. An arc's reading list is
+    comics-tools' too (`stacks/dmz/comics-agent`).
 - **URL:** https://komga.aliammar.net (caddy-apps → `komga:25600` on `door-komga`). Inside and over
   Tailscale; not public.
 - **Auth mode:** own, plus oidc: sign-in through the apps' Authelia (client `komga`, policy `admins`).
