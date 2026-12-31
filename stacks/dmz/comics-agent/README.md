@@ -98,7 +98,8 @@ without one, does by rule what a rule can do, and writes the agent a prompt for 
 | each minute while one runs | a manga the agent is fetching | | how it ended, at once: gaps, then its card |
 | each hour | chapters mangarr has given up, once every site failed it | all of them tried again, every 6 hours | after a day: another site |
 | each day | chapters none of a manga's sites has, though later ones are out | | after two days: another site; again after a week, then once a month |
-| each day | manga chapters that aren't whole, or a manga not linked to its fan wiki and chapter list | | mends them from another site, or links them |
+| each day | manga chapters that aren't whole | | another site's copy |
+| each day | a manga without its fan wiki or its list of chapters | | after a day: links what there is, and looks again after half a year |
 | each hour | a series he has read to its end | | one pick for what's next |
 | each day | manga chapters still in the fans' translation, or in the official one's small pages | the official copy once it's out, and in the end the book's pages (`stacks/dmz/mangarr`); Sunday's digest says which | what failed |
 | each week | comics whose pages are under 1,600 pixels wide | a sharper digital copy, once one is posted | |
@@ -222,13 +223,14 @@ AniList's, its chapters and who translates which, and two inside pages of each c
 straight from the site through a preview in mangarr, which goes again, with their pixel size and KB.
 Nothing is added. The skill runs it before every manga it adds.
 
-`manga/wiki`: the series' fan wiki and its Wikipedia list of chapters, linked in Komga (the links
-labelled "Wiki", to the fan wiki's page for chapter 1, and "Chapters", each checked before it's
-set), and locked once Komf has matched the series: Komf matches it again each time Komga's scan
-adds chapters, and would replace them. `komga-wiki`, in Komga's stack, then writes each chapter's
+`manga/wiki`: the series' fan wiki and the Wikipedia page that lists its chapters by volume, linked in
+Komga (the links labelled "Wiki", to the fan wiki's page for chapter 1, and "Chapters", each checked
+before it's set), and locked once Komf has matched the series: Komf matches it again each time Komga's
+scan adds chapters, and would replace them. `komga-wiki`, in Komga's stack, then writes each chapter's
 title, summary and release date into Komga, a volume's date and the English title from Wikipedia
 where the fan wiki has none (`stacks/dmz/komga`). The skill links both for every manga it adds, and for
-any other that lacks one.
+any other that lacks one. For many, one of the two doesn't exist (of Goodnight Punpun, Wikipedia doesn't
+say which chapters a volume holds), and one that's filed by volume needs no list of chapters.
 
 The cover check lays a comic's first two pages beside Metron's picture, whose address is in CLU's patched
 `issue-dates` route. An old scan, or an issue's other cover, can be too unlike it though it's right (25 of

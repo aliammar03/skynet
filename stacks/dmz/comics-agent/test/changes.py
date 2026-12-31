@@ -544,6 +544,34 @@ w.links["One Piece"] = ("Wiki",)
 w.shelf = w.files()
 rung = hours(23, 300), hours(30, 300)
 check("a manga nobody linked to its chapters' titles is the agent's after a day", [[list(r) for _, r in x] for x in rung] == [[], [["unlinked"]]] and rung[1][0][1]["unlinked"][0]["lacks"] == ["chapters"], rung)
+rung = [r["unlinked"] for _, r in hours(60 * 24, 6 * 3600) if "unlinked" in r]
+check("… once: for some there is no such page, and next month there won't be either", rung == [], rung)
+w.manga("Pokémon Adventures", 1)
+w.links["Pokémon Adventures"] = (("Wiki", "https://bulbapedia.bulbagarden.net/wiki/Pok%C3%A9mon_Adventures_volume_1"),)
+w.shelf = w.files()
+rung = [r["unlinked"] for _, r in hours(3 * 24, 3600) if "unlinked" in r]
+check("one that's filed by volume needs no list of chapters", rung == [], rung)
+
+VOLUME = "{{Graphic novel list\n| VolumeNumber = 1\n| OriginalRelDate = August 3, 2007\n%s}}"
+PAGES = {"List_of_Monster_chapters": VOLUME % "| ChapterList =\n{{Numbered list|start=1|{{Nihongo|\"Herr Dr. Tenma\"|x|y}}}}\n", "Uzumaki": VOLUME % "| ChapterListCol1 =\n* 1. {{Nihongo|\"The Spiral Obsession\"|x|y}}\n",
+         "Pluto": VOLUME % "|ChapterList=\n* Act 1 : {{Nihongo|\"Mont Blanc\"|x|y}}\n", "Goodnight_Punpun": VOLUME % "| Summary = 1. Punpun meets Aiko.\n", "List_of_Naruto_volumes": "{{Main|List of Naruto chapters (Part I){{!}}List of ''Naruto'' chapters (Part I)}}",
+         "List_of_Case_Closed_volumes": "{{:List of Case Closed volumes (1–20)}}", "Monster": "A manga by [[Naoki Urasawa]]."}
+ct.wiki_page = lambda url, prop: {"wikitext": PAGES[url.partition("/wiki/")[2]]}
+at = {s["name"]: s["komga_id"] for s in ct.library_shelf({"library": "Manga"})}
+
+
+def linked(series, page):
+    try:
+        ct.manga_wiki({"komga_id": at[series], "chapters": f"https://en.wikipedia.org/wiki/{page}"})
+        return True
+    except ct.Refused as e:
+        return e.status
+
+
+got = {p: linked("One Piece", p) for p in PAGES}
+check("Wikipedia's list of chapters is taken from wherever it stands, and only where it says which chapters a volume holds",
+      got == {p: 404 if p in ("Goodnight_Punpun", "Monster") else True for p in PAGES}, got)
+check("… but not for a manga that's filed by volume: its numbers aren't chapters'", linked("Pokémon Adventures", "List_of_Monster_chapters") == 409)
 
 w, ct = fresh()
 w.manga("Vagabond", 1, 2)

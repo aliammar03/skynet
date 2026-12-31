@@ -1434,6 +1434,8 @@ def manga_add(a):
 
 # A fan wiki's page for chapter 1: "Chapter_1", "Chapter_001" or "Chapter_1_(webtoon)"; komga-wiki reads
 # the others' names from it (stacks/dmz/komga/wiki/wiki.py).
+# A volume's numbered chapters on Wikipedia, as komga-wiki reads them (../../komga/wiki/wiki.py: volumes).
+NUMBERED = re.compile(r"\{\{\s*Numbered list\s*[|}]|^\s*[*#]+\s*(?:(?:Chapter|Act|Episode|Story)\s+)?\d+(?:\s*[–-]\s*\d+)?\s*[.:]", re.M | re.I)
 CHAPTER_1 = re.compile(r"(.*?/wiki/)(.*?)(?<!\d)(0*1)((?:[ _]\([^()]*\))?)")
 
 
@@ -1478,7 +1480,12 @@ def wiki_link(url, title):
     return max(((link, wiki_chapters(link)) for link in dict.fromkeys(links)), key=lambda x: x[1])
 
 
-@verb("POST", "/manga/wiki", "komga_id (a manga series in Komga, from library/find), and url (its fan wiki's page for chapter 1, or for volume 1 when it's filed by volume: …/wiki/Chapter_1, …/wiki/Chapter_1_(webtoon)) and/or chapters (its Wikipedia list of chapters: …/wiki/List_of_…_chapters) → linked in Komga (Wiki, Chapters), and locked once Komf has matched the series (locked: true), so its later matches keep them (locked: false: Komf hasn't matched it yet, and its match would drop them: link again after it has): within the hour komga-wiki fills each chapter's title, summary and release date from the fan wiki, and a chapter it has none for gets its volume's date and its English title from Wikipedia; answers what each page holds")
+def by_volume(wiki):
+    """Whether a manga is filed by volume: its fan wiki's link is to the page of volume 1."""
+    return bool(re.search("volume", urllib.parse.unquote(wiki or "").partition("/wiki/")[2], re.I))
+
+
+@verb("POST", "/manga/wiki", "komga_id (a manga series in Komga, from library/find), and url (its fan wiki's page for chapter 1, or for volume 1 when it's filed by volume: …/wiki/Chapter_1, …/wiki/Chapter_1_(webtoon)) and/or chapters (the Wikipedia page that lists its chapters by volume: …/wiki/List_of_…_chapters, or its own article) → linked in Komga (Wiki, Chapters), and locked once Komf has matched the series (locked: true), so its later matches keep them (locked: false: Komf hasn't matched it yet, and its match would drop them: link again after it has): within the hour komga-wiki fills each chapter's title, summary and release date from the fan wiki, and a chapter it has none for gets its volume's date and its English title from Wikipedia; answers what each page holds")
 def manga_wiki(a):
     sid = need(a, "komga_id")[0]
     url, listing = a.get("url"), a.get("chapters")
@@ -1486,11 +1493,13 @@ def manga_wiki(a):
         raise Refused(400, "missing: url or chapters")
     if url and (urllib.parse.urlsplit(url).scheme != "https" or not CHAPTER_1.fullmatch(urllib.parse.unquote(urllib.parse.urlsplit(url).path))):
         raise Refused(400, "url: the wiki's page for chapter 1, https://<wiki>/wiki/<its name>1, or …1_(webtoon)")
-    if listing and not re.fullmatch(r"https://[a-z-]+\.wikipedia\.org/wiki/List_of_.+_chapters(_\(.*\))?", urllib.parse.unquote(listing).replace(" ", "_")):
-        raise Refused(400, "chapters: Wikipedia's list, https://en.wikipedia.org/wiki/List_of_<series>_chapters")
+    if listing and not re.fullmatch(r"https://[a-z-]+\.wikipedia\.org/wiki/.+", listing):
+        raise Refused(400, "chapters: Wikipedia's page that lists them, https://en.wikipedia.org/wiki/List_of_<series>_chapters or its own article")
     s = call("GET", f"{KOMGA}/api/v1/series/{q(sid)}")
     if call("GET", f"{KOMGA}/api/v1/libraries/{q(s['libraryId'])}").get("name") != "Manga":
         raise Refused(400, "komga_id: a series in Komga's Manga library")
+    if listing and by_volume(url or next((x.get("url") for x in s["metadata"].get("links") or [] if (x.get("label") or "").lower() == "wiki"), None)):
+        raise Refused(409, "it's filed by volume, and that list counts chapters: the fan wiki's pages are all it needs")
     out, add = {"success": True, "series": s["metadata"].get("title") or s.get("name")}, {}
     if url:
         first = wiki_page(url, "sections")
@@ -1501,9 +1510,9 @@ def manga_wiki(a):
     if listing:
         text = wiki_page(listing, "wikitext")["wikitext"]
         out["volumes"] = len(re.findall(r"\{\{\s*Graphic novel list\s*[|}]", text, re.I))
-        out["sub_pages"] = len(set(re.findall(r"\[\[\s*(List of [^\]|#]*? chapters \([^)\]]*\))", text)))
-        if not out["volumes"] and not out["sub_pages"]:
-            raise Refused(404, "that page lists no volumes")
+        out["sub_pages"] = len(set(re.findall(r"(?:\[\[|[:|])\s*(List of (?:(?!'')[^][{}|#\n])*? (?:chapters|volumes) \([^][{}|)]*\))", text)))
+        if not out["sub_pages"] and not (out["volumes"] and NUMBERED.search(text)):
+            raise Refused(404, "that page doesn't say which chapters are in which volume: nothing there to link")
         add["chapters"] = {"label": "Chapters", "url": listing}
     links = [x for x in s["metadata"].get("links") or [] if (x.get("label") or "").lower() not in add]
     # Komf matches a series again whenever Komga's scan adds chapters to it, and replaces its links
@@ -1705,8 +1714,8 @@ def library_shelf(a):
              "read": s["booksReadCount"], "reading": s["booksInProgressCount"], "status": s["metadata"].get("status"),
              "publisher": s["metadata"].get("publisher") or None, "genres": s["metadata"].get("genres", [])[:3]}
         if r["library"] == "Manga":  # for manga/wiki
-            labels = {(x.get("label") or "").lower() for x in s["metadata"].get("links") or []}
-            r.update(komga_id=s["id"], wiki="wiki" in labels, chapters="chapters" in labels)
+            links = {(x.get("label") or "").lower(): x.get("url") for x in s["metadata"].get("links") or []}
+            r.update(komga_id=s["id"], wiki="wiki" in links, chapters="filed by volume" if by_volume(links.get("wiki")) else "chapters" in links)
         return r
     return sorted(map(row, series), key=lambda r: (r["library"] or "", r["name"].lower()))
 
@@ -2756,7 +2765,7 @@ def broken():
     return {p: {"folder": os.path.dirname(p), "chapter": nth(p), "wrong": ails(w)} for p, w in unwhole("/manga")[0].items()}
 
 
-@news("unlinked", DAY, ripe=DAY, again=(30 * DAY,))
+@news("unlinked", DAY, ripe=DAY, again=(180 * DAY,))  # for some there's nothing to link, and it's long before there is
 def unlinked():
     """The manga without the links their chapters' titles and dates come from."""
     return {r["komga_id"]: {"series": r["name"], "komga_id": r["komga_id"], "lacks": [k for k in ("wiki", "chapters") if not r[k]]}

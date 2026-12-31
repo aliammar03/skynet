@@ -397,19 +397,22 @@ class World:
         if self.reads and clock.time() >= self.reads:
             self.shelf, self.reads = self.files(), None
         folders = sorted({os.path.dirname(f) for f in self.shelf})
+        libraries = [{"id": "L1", "name": "Comics"}, {"id": "L2", "name": "Manga"}]
         if path.endswith("/libraries"):
-            return [{"id": "L1", "name": "Comics"}, {"id": "L2", "name": "Manga"}]
+            return libraries
+        if m := re.search(r"/libraries/L(\d)$", path):
+            return libraries[int(m[1]) - 1]
         if path.endswith("/scan"):
             self.reads = clock.time() + self.slow
-        if path.endswith("/api/v1/series"):
+        if m := re.search(r"/api/v1/series(?:/k(\d+))?$", path):
             rows = [{"id": f"k{i}", "name": os.path.basename(f), "url": at(f), "libraryId": "L2" if f.startswith("/manga/") else "L1", "booksCount": sum(os.path.dirname(x) == f for x in self.shelf),
                      "booksReadCount": self.finished.get(os.path.basename(f), 0), "booksInProgressCount": 0,
-                     "metadata": {"title": os.path.basename(f), "ageRating": self.ages.get(f), "links": [{"label": x} for x in self.links.get(os.path.basename(f), ("Wiki", "Chapters"))]}} for i, f in enumerate([*folders, *self.ages])]
+                     "metadata": {"title": os.path.basename(f), "ageRating": self.ages.get(f), "links": [{"label": x} if isinstance(x, str) else dict(zip(("label", "url"), x)) for x in self.links.get(os.path.basename(f), ("Wiki", "Chapters"))]}} for i, f in enumerate([*folders, *self.ages])]
+            if m[1]:
+                return rows[int(m[1])]
             return {"content": [r for r in rows if ask.get("library_id") in (None, r["libraryId"]) and ("read_status" not in ask or r["booksReadCount"])]}
         if path.endswith("/api/v1/books"):
             return {"content": []}
-        if m := re.search(r"/api/v1/series/k(\d+)$", path):
-            return {"id": f"k{m[1]}", "name": os.path.basename(folders[int(m[1])]), "metadata": {"title": os.path.basename(folders[int(m[1])])}}
         if path.endswith("/books/list"):
             what, value = next((k, v["value"]) for k, v in body["condition"].items())
             return {"content": [{"id": f"b{i}", "url": at(f), "metadata": {"number": re.sub(r".*(#|Ch\.0*)|\.cbz$", "", f)}} for i, f in enumerate(sorted(self.shelf)) if what == "libraryId" or f.startswith(folders[int(value[1:])] + "/")]}

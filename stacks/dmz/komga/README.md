@@ -12,8 +12,8 @@
     was up when Komf started: so it waits for Komga, and starts again after Komga's updates (`compose.yaml`).
   - `komga-wiki` (`wiki/wiki.py`): a manga chapter's own title, summary and release
     date, from the series' fan wiki and Wikipedia, which the comics agent links (Komga's links
-    labelled "Wiki", to the fan wiki's page for chapter 1, and "Chapters", to Wikipedia's "List of …
-    chapters"; comics-tools' `manga/wiki`). Hourly, it reads each chapter's page through the wiki's
+    labelled "Wiki", to the fan wiki's page for chapter 1, and "Chapters", to the Wikipedia page that lists
+    them by volume: "List of … chapters", or its own article; comics-tools' `manga/wiki`). Hourly, it reads each chapter's page through the wiki's
     MediaWiki API (a request a second), takes the infobox's title, the short summary as plain text
     and the day it came out (from the rendered infobox, where a template like One Piece's shows
     it), and writes them into Komga, locked: nothing overwrites them, and a chapter with all three
