@@ -194,6 +194,90 @@ ct.comics_get({"series_id": SPAWN, "issues": [1], "follow": True})
 go()
 check("one skipped before comes when it's named", os.path.exists(w.file(SPAWN, 1)) and SPAWN in w.followed and w.skipped[SPAWN] == {"2", "5"}, (w.skipped, w.followed))
 
+# --- an arc's reading list -----------------------------------------------------------------------------------------------
+w, ct = fresh()
+w.has(SPIDEY, 1, followed=False)
+w.on_sale(SPIDEY, 2)
+w.on_sale(SPAWN, *range(1, 7))
+for sid, n in ((SPIDEY, 2), *((SPAWN, n) for n in range(1, 6))):
+    w.post(sid, n)
+ct.comics_find({"q": "spawn"})
+WEB = {"name": "Hell's Web", "follow": False, "series": [{"series_id": SPIDEY, "issues": [1]}, {"series_id": SPAWN, "issues": [6]}, {"series_id": SPIDEY, "issues": [2]}, {"series_id": SPAWN, "issues": [3, 4]}]}
+r = ct.comics_get(WEB)
+check("of an arc he gets what he lacks, and hears what's there already", r["getting"] == {"Ultimate Spider-Man (2000)": ["2"], "Spawn (1992)": ["6", "3", "4"]} and r["there already"] == {"Ultimate Spider-Man (2000)": "1"}, r)
+go()
+check("it's on a reading list in Komga, in the order it was asked for in", w.shelved("Hell's Web") == [(SPIDEY, "1"), (SPIDEY, "2"), (SPAWN, "3"), (SPAWN, "4")] and w.readlists["r0"]["summary"] == "In reading order.", w.readlists)
+say = told()[0][0]
+check("the card leads to that list, and to no series; what's nowhere is still to come", say.endswith("\n[Read it in order](<https://komga.aliammar.net/readlists/r0>): what's still to come joins it there.") and "/series/" not in say and sorted(w.grabbed) == ["Spawn 3", "Spawn 4", "Ultimate Spider-Man 2"], (say, w.grabbed))
+mine = w.readlists["r0"]["bookIds"]
+mine[:] = [mine[3], mine[0], mine[2]]  # he puts 4 first, and takes Spider-Man 2 off
+comic(w.file(SPAWN, 6), "6")
+w.shelf = w.files()
+clock.on += 3700
+ct.tend()
+check("what comes later goes in after the one before it, and what he has changed there stays", w.shelved("Hell's Web") == [(SPAWN, "4"), (SPIDEY, "1"), (SPAWN, "6"), (SPAWN, "3")], w.shelved("Hell's Web"))
+acts = len(w.acts)
+clock.on += 3700
+ct.tend()
+check("one that's whole is left alone", not [a for a in w.acts[acts:] if "readlists" in a[1]], w.acts[acts:])
+r = ct.comics_get({**WEB, "series": [*WEB["series"], {"series_id": SPAWN, "issues": [5]}]})
+w.readlists.clear()
+go()
+check("a list he has deleted isn't made again, and the card leads to the series", w.readlists == {} and r["getting"] == {"Spawn (1992)": ["5"]} and "readlists" not in told()[1][0] and "/series/" in told()[1][0], (w.readlists, told()[1]))
+
+w, ct = fresh()
+w.has(SPIDEY, 1, 2, 3)
+w.on_sale(SPAWN, 1, 2, 3)
+w.on_sale(SAGA, 1)
+for sid, n in ((SPAWN, 1), (SPAWN, 2), (SAGA, 1)):
+    w.post(sid, n)
+w.arc("list/883", "House of M", (SPIDEY, 1), (SPAWN, 1, "Tie-In"), (SPIDEY, 2), (SAGA, 1, "Tie-In"), (SPAWN, 2, "Tie-In"), (SPIDEY, 3))
+w.arc("list/92", "House of M", (SPIDEY, 1), by="LOCG")
+w.arc("arc/360", "House of M", (SPIDEY, 1), (SPAWN, 1))
+r = ct.comics_arcs({"q": "house of"})
+check("Metron's arcs are found by name, and whose order each is in", [(x["arc"], x["order"]) for x in r] == [("list/883", "the order of Comic Book Reading Orders"), ("list/92", "the order of League of Comic Geeks"), ("arc/360", "the order it came out in")], r)
+r = ct.comics_arcs({"arc": "list/883"})
+check("one of them says what's the core, what's a tie-in and what he has, and the order", r["series"] == [{"series_id": SPIDEY, "series": "Ultimate Spider-Man (2000)", "core": "1 to 3", "he has": "1 to 3"}, {"series_id": SPAWN, "series": "Spawn (1992)", "tie-ins": "1 and 2"}, {"series_id": SAGA, "series": "Saga (2012)", "tie-ins": "1"}]
+      and r["in order"] == ["Ultimate Spider-Man 1", "Spawn 1 (tie-in)", "Ultimate Spider-Man 2", "Saga 1 (tie-in)", "Spawn 2 (tie-in)", "Ultimate Spider-Man 3"], r)
+check("only what Metron has is asked for", refused(ct.comics_arcs, {"arc": "../wanted"}).startswith("400") and refused(ct.comics_get, {"arc": "list/1"}).startswith("404"))
+r = ct.comics_get({"arc": "list/883"})
+check("an arc he has all the core of gets its list at once, and nothing is fetched; the tie-ins are his to want", r["getting"] == {} and r["list"].endswith("/readlists/r0") and r["left out"] == {"tie-ins": "3, of 2 series: only those he wants"} and not ct.running()
+      and w.shelved("House of M") == [(SPIDEY, "1"), (SPIDEY, "2"), (SPIDEY, "3")] and w.readlists["r0"]["summary"] == "In the order of Comic Book Reading Orders.", (r, w.readlists))
+r = ct.comics_get({"arc": "list/883", "tie_ins": [SPAWN]})
+go()
+check("the tie-ins he wants come, of a series nobody had looked up", r["getting"] == {"Spawn (1992)": ["1", "2"]} and r["left out"] == {"tie-ins": "1, of 1 series: only those he wants"} and sorted(w.grabbed) == ["Spawn 1", "Spawn 2"], (r, w.grabbed))
+check("… and go on the same list, each in its place", w.shelved("House of M") == [(SPIDEY, "1"), (SPAWN, "1"), (SPIDEY, "2"), (SPAWN, "2"), (SPIDEY, "3")] and len(w.readlists) == 1, (w.shelved("House of M"), len(w.readlists)))
+say = told()[0][0]
+check("the card says the arc is in, with its list", say.startswith("**House of M** is in.\n- **Spawn (1992)** 1 and 2 are in.") and say.endswith("\n[Read it in order](<https://komga.aliammar.net/readlists/r0>)"), say)
+morning()
+check("its series are followed no longer than that takes", w.followed == {SPIDEY} and w.skipped == {SPAWN: {"3"}}, (w.followed, w.skipped))
+w.post(SPAWN, 3)
+ct.comics_get({"name": "House of M", "follow": False, "series": [{"series_id": SPAWN, "issues": [3]}]})
+go()
+check("one more by the arc's name comes after the rest, which keeps its order", w.shelved("House of M") == [(SPIDEY, "1"), (SPAWN, "1"), (SPIDEY, "2"), (SPAWN, "2"), (SPIDEY, "3"), (SPAWN, "3")] and len(ct.JOBS["arcs"]["House of M"]["issues"]) == 6, (w.shelved("House of M"), ct.JOBS["arcs"]))
+
+w, ct = fresh()
+w.has(SPIDEY, 1)
+w.on_sale(SPIDEY, *range(2, 5))
+w.post(SPIDEY, 2)
+w.arc("list/7", "Lost Souls", (SPIDEY, 1), (SPAWN, 1), (SPIDEY, 2))
+w.arc("list/8", "Everything", *((SPIDEY, n) for n in range(1, 202)))
+w.readlists["r0"] = {"id": "r0", "name": "Lost Souls", "bookIds": ["his"], "summary": "", "ordered": True}
+w.unknown = {SPAWN}
+r = ct.comics_get({"arc": "list/7"})
+check("a series CLU can't take in doesn't hold up the rest of the arc", r["getting"] == {"Ultimate Spider-Man (2000)": ["2"]} and r["left out"]["Spawn"].startswith("CLU can't take it in"), r)
+go()
+check("a list of that name is added to, not made twice", list(w.readlists) == ["r0"] and w.readlists["r0"]["bookIds"][0] != "his" and "his" in w.readlists["r0"]["bookIds"] and len(w.readlists["r0"]["bookIds"]) == 3, w.readlists)
+check("a whole universe isn't fetched at once", refused(ct.comics_get, {"arc": "list/8"}).startswith("400 201 issues"))
+w, ct = fresh()
+w.has(SPIDEY, 1)
+w.down.add("komga")
+r = ct.comics_get({"name": "One", "series": [{"series_id": SPIDEY}]})
+w.down.clear()
+clock.on += 3700
+ct.tend()
+check("Komga away: the list is made within the hour", r["list"] is None and w.shelved("One") == [(SPIDEY, "1")], (r, w.readlists))
+
 w, ct = fresh()
 w.on_sale(SPAWN, 1, day=today(40))
 ct.comics_find({"q": "spawn"})

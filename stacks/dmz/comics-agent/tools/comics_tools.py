@@ -17,6 +17,7 @@ import concurrent.futures
 import contextlib
 import datetime
 import http.server
+import itertools
 import json
 import os
 import re
@@ -1812,13 +1813,131 @@ def rescan(a):
     return {"komga": [call("POST", f"{KOMGA}/api/v1/libraries/{lib['id']}/scan") or lib["name"] for lib in call("GET", f"{KOMGA}/api/v1/libraries")]}
 
 
+# --- an arc: a story over several series, its issues in reading order, and their list in Komga ---------
+
+ORDERS = {"CBRO": "Comic Book Reading Orders", "CMRO": "Complete Marvel Reading Order", "CBH": "Comic Book Herald", "CBT": "Comic Book Treasury",
+          "MG": "Marvel Guides", "HTLC": "How To Love Comics", "LOCG": "League of Comic Geeks"}  # whose a reading order of Metron's is
+SHELVING = threading.Lock()  # one at a time on Komga's reading lists
+AT_ONCE = 200  # issues of an arc: Metron has orders of a whole universe, thousands long
+
+
+def ordered(kind, by=None):
+    """Whose order an arc of Metron's is in, for the agent and for the list's own words in Komga."""
+    return "the order it came out in" if kind == "arc" else f"the order of {ORDERS[by]}" if by in ORDERS else "a reader's own order"
+
+
+def arc_of(which):
+    """An arc of Metron's, by the name GET /comics/arcs has for it: its issues in reading order, each a tie-in or not."""
+    if not re.fullmatch(r"(list|arc)/\d+", str(which)):
+        raise Refused(400, "arc: one of those GET /comics/arcs finds for a q, as list/883")
+    arc = call("GET", f"{CLU}/api/skynet/arc/{which}")
+    for i in arc["issues"]:
+        i["tie-in"] = "tie" in (i["part"] or "").lower()
+    return {**arc, "order": ordered(which.partition("/")[0], arc["by"])}
+
+
+def filed_comics():
+    """The comics he has, by series and number: where Komga has each."""
+    return {(d["series_id"], num(d["number"])): KOMGA_CLU + d["path"].removeprefix("/data/") for d in call("GET", f"{CLU}/api/skynet/issue-dates")}
+
+
+@verb("GET", "/comics/arcs", "q (an arc's or an event's name; fewer words find more) → what Metron has of that name: reading orders (list/…: they tell the core from the tie-ins, so one of these if there is one) and story arcs (arc/…: all issues alike). Or arc (one of those) → its issues in reading order, and by series: which are the core, which are tie-ins, which he has")
+def comics_arcs(a):
+    if not a.get("arc"):
+        found, name = [], q(need(a, "q")[0])
+        for path, key, kind in (("metron-browse", "lists", "list"), ("metron-browse-arcs", "results", "arc")):
+            r = call("GET", f"{CLU}/api/reading-lists/{path}?search={name}")
+            if not r.get("success"):
+                raise Refused(502, f"CLU: {r.get('message')}")
+            found += [{"arc": f"{kind}/{x['id']}", "name": x["name"], "order": ordered(kind, x.get("attribution_source"))} for x in r[key]]
+        return found
+    arc, his, series = arc_of(a["arc"]), filed_comics(), {}
+    for i in arc["issues"]:
+        s = series.setdefault(i["series_id"], {"series_id": i["series_id"], "series": f"{i['series']} ({i['year']})", "core": [], "tie-ins": [], "he has": []})
+        for key in ("tie-ins" if i["tie-in"] else "core", *(["he has"] if (i["series_id"], num(i["number"])) in his else [])):
+            s[key].append({"n": i["number"]})
+    order = [f"{run[0]['series']} {listed([{'n': i['number']} for i in run])}{' (tie-in)' * tied}"
+             for (_, tied), run in ((k, list(g)) for k, g in itertools.groupby(arc["issues"], lambda i: (i["series_id"], i["tie-in"])))]
+    return {"name": arc["name"], "order": arc["order"], "issues": len(arc["issues"]), "series": [{k: listed(v) if isinstance(v, list) else v for k, v in s.items() if v} for s in series.values()], "in order": order if len(arc["issues"]) <= AT_ONCE else "too many to show"}
+
+
+def of_arc(a, left):
+    """What comics/get is asked for by an arc of Metron's, as it would be by name and series: the core, and the tie-ins he wants."""
+    arc, tied = arc_of(a["arc"]), a["tie_ins"] if isinstance(a.get("tie_ins"), list) else yes(a, "tie_ins")
+    takes = [i for i in arc["issues"] if not i["tie-in"] or tied is True or tied and i["series_id"] in tied]
+    if len(takes) > AT_ONCE:
+        raise Refused(400, f"{len(takes)} issues: too many at once. Which part of it does he want?")
+    if rest := [i for i in arc["issues"] if i not in takes]:
+        left["tie-ins"] = f"{len(rest)}, of {len({i['series_id'] for i in rest})} series: only those he wants"
+    return {"follow": False, "name": arc["name"], "order": arc["order"], **a, "series": [{"series_id": i["series_id"], "issues": [i["number"]], "called": i["series"]} for i in takes]}
+
+
+def once_each(given):
+    """What's asked of each series: an arc's reading order comes back to one again and again."""
+    out = {}
+    for w in given:
+        sid = int(need(w, "series_id")[0])
+        if sid not in out or not w.get("issues"):
+            out[sid] = w
+        elif out[sid].get("issues"):  # else all of it is asked for already
+            out[sid] = {**out[sid], "issues": [*out[sid]["issues"], *w["issues"]]}
+    return out
+
+
+def keep_order(a, takes):
+    """An arc's issues in the order they're read in, for its list. `takes`: what's asked of each series, by CLU's own numbers."""
+    order, arc = [], JOBS["arcs"].setdefault(a["name"], {"issues": [], "in": [], "id": None})
+    for w in a.get("series") or [a]:
+        ns = takes.get(int(w["series_id"]), [])
+        for n in [n for n in ns if num(n) in {num(x) for x in w["issues"]}] if w.get("issues") else ns:
+            if [int(w["series_id"]), n] not in order:
+                order.append([int(w["series_id"]), n])
+    more = [i for i in arc["issues"] if i not in order]  # asked for before, and in no order with these
+    arc.update(order=a.get("order") or "reading order", issues=[*arc["issues"], *(i for i in order if i not in arc["issues"])] if more else order)
+    keep_jobs()
+
+
+def shelve(name):
+    """An arc's reading list in Komga, made or added to: what he has of it by now, in reading order. What he changes there stays:
+    only what has come since goes in, each issue after the nearest one before it, and a list he has deleted stays gone. → its
+    address, or None while there's nothing to put on it."""
+    with SHELVING:
+        arc, his, at = JOBS["arcs"].get(name), filed_comics(), lambda i: (i[0], num(i[1]))
+        if not arc:
+            return None
+        new = [i for i in arc["issues"] if i not in arc["in"] and at(i) in his]
+        if new:
+            ids = {b["url"]: b["id"] for b in komga_comics()}
+            books = {at(i): ids[his[at(i)]] for i in arc["issues"] if his.get(at(i)) in ids}  # Komga may have yet to read the newest
+            try:
+                there = call("GET", f"{KOMGA}/api/v1/readlists/{q(arc['id'])}") if arc["id"] else next((r for r in call("GET", f"{KOMGA}/api/v1/readlists?unpaged=true")["content"] if r["name"].lower() == name.lower()), None)
+            except Refused as e:
+                if e.status != 404:
+                    raise
+                del JOBS["arcs"][name]
+                return None
+            row = list(there["bookIds"]) if there else []
+            for i in [i for i in new if at(i) in books]:
+                before = next((books[at(x)] for x in arc["issues"][:arc["issues"].index(i)][::-1] if books.get(at(x)) in row), None)
+                if books[at(i)] not in row:
+                    row.insert(row.index(before) + 1 if before else 0, books[at(i)])
+                arc["in"].append(i)
+            if there:
+                call("PATCH", f"{KOMGA}/api/v1/readlists/{q(there['id'])}", {"bookIds": row})
+            elif row:
+                there = call("POST", f"{KOMGA}/api/v1/readlists", {"name": name, "summary": f"In {arc['order']}.", "ordered": True, "bookIds": row})
+            arc["id"] = there and there["id"]
+            keep_jobs()
+        return f"https://komga.aliammar.net/readlists/{arc['id']}" if arc["id"] else None
+
+
 # --- the job: comics fetched, checked and put in their place while the agent talks ------------------
 
 JOBS_AT, TEMP = "/state/jobs.json", "/downloads/temp"
 # The jobs; the posts that were no good, by title and size, and why; the library's files that aren't whole: what's wrong,
-# since when, when a copy was last sought; the series CLU follows only until what he asked for is in; when the library was
-# last looked over.
-JOBS = {"jobs": {}, "bad": {}, "broken": {}, "until": [], "looked": 0}
+# since when, when a copy was last sought; the series CLU follows only until what he asked for is in; the arcs, by name:
+# their issues in reading order, which of them are on their list in Komga, and its id; when the library was last looked over.
+JOBS = {"jobs": {}, "bad": {}, "broken": {}, "until": [], "arcs": {}, "looked": 0}
 TICK = 10  # seconds between a job's steps
 SETTLED = 20  # a file unchanged for this long is all there
 QUIET = 180  # CLU is done with a series this long after its last download
@@ -1914,18 +2033,29 @@ def start(items, **about):
     WAKE.set()
 
 
-@verb("POST", "/comics/get", f"series_id (from find), [issues: [numbers]; else every one on sale that he lacks], [posts: {{number: [ids from search, best first]}}: yours, before CLU's choice], [wrong: what he has under that number is another comic, so the right one won't look like it: the number it really is if he has that one too, else true], [follow: false: these issues only; else CLU follows a new series from here on]; for an arc series: [{{series_id, issues}}, …] and name; [{HIS}] → fetched, checked and put in place while you talk: the next post when one fails, is damaged or lacks pages; an issue he lacks is filed, for one he has the copy goes in if it's proven better, else he's asked, with a picture. The card is posted by itself, where he asked or in the desk. Answers at once, with what it left out and why")
+@verb("POST", "/comics/get", f"series_id (from find), [issues: [numbers]; else every one on sale that he lacks], [posts: {{number: [ids from search, best first]}}: yours, before CLU's choice], [wrong: what he has under that number is another comic, so the right one won't look like it: the number it really is if he has that one too, else true], [follow: false: these issues only; else CLU follows a new series from here on]; for an arc, arc (from comics/arcs) and [tie_ins: true | the series_ids he wants those of; else the core alone], or your own: name, and series: [{{series_id, issues}}, …] in reading order (one may come several times): what he has of it stays as it is, and it gets a reading list in Komga, in order; [{HIS}] → fetched, checked and put in place while you talk: the next post when one fails, is damaged or lacks pages; an issue he lacks is filed, for one he has the copy goes in if it's proven better, else he's asked, with a picture. The card is posted by itself, where he asked or in the desk. Answers at once, with what it left out and why")
 def comics_get(a):
-    h, follow, items, left, followed = heard(a) if a.get("message_id") else None, yes(a, "follow"), [], {}, []
+    h, items, left, followed = heard(a) if a.get("message_id") else None, [], {}, []
+    if a.get("arc"):
+        a = of_arc(a, left)
+    follow, takes, has = yes(a, "follow"), {}, {}
     days = {d["path"]: d for d in call("GET", f"{CLU}/api/skynet/issue-dates")}
-    for w in a.get("series") or [a]:
-        sid, was = int(need(w, "series_id")[0]), "there"
+    for sid, w in once_each(a.get("series") or [a]).items():
+        was = "there"
         try:
             c = collection(sid)
         except Refused as e:
             if e.status != 404:  # 404: CLU has no folder for it yet
                 raise
-            comics_subscribe({"series_id": sid})
+            try:
+                if sid not in SERIES and w.get("called"):
+                    comics_find({"q": w["called"]})
+                comics_subscribe({"series_id": sid})
+            except Refused as why:
+                if not w.get("called"):
+                    raise
+                left[w["called"]] = f"CLU can't take it in: {why}"  # the rest of the arc goes on without it
+                continue
             c, was = collection(sid), "new"
         st, series, sale = c["issue_status"], clu_name(sid), on_sale(sid)
         found = {n: v["file_path"] for n, v in st.items() if v.get("file_path")}
@@ -1941,7 +2071,10 @@ def comics_get(a):
         title = os.path.basename(os.path.dirname(next(iter(found.values())))) if found else f"{series} ({born})" if born else series
         picks, taken, wrong = {num(n): p for n, p in (w.get("posts") or {}).items()}, [], str(w.get("wrong") or "")
         really = next((n for n in found if wrong.lower() != "true" and num(n) == num(wrong)), None)
-        for n in asked or lacks:
+        takes[sid] = asked or [n for n in st if n in found or n in lacks]
+        if a.get("name") and (his := [n for n in takes[sid] if n in found]):  # of an arc he gets what he lacks, and no better copies
+            has[title] = listed([{"n": n} for n in his])
+        for n in [n for n in asked or lacks if not (a.get("name") and n in found)]:
             old, his = found.get(n), his_word(h, series, [n])
             if his and old:
                 with LOCK:
@@ -1966,15 +2099,20 @@ def comics_get(a):
             if rest := [n for n in lacks if n not in taken]:  # which CLU would take along
                 comics_skip({"series_id": sid, "issues": rest})
             JOBS["until"] = sorted({*JOBS["until"], sid})
+    more = {**({"there already": has} if has else {}), **({"left out": left} if left else {})}
+    if a.get("name") and (items or has):
+        keep_order(a, takes)
+    if not items and has:
+        return {"getting": {}, **more, "list": attempt(shelve, a["name"]), "next": "nothing to get: what he has of it is on that reading list in Komga, in order"}
     if not items and followed:
-        return {"getting": {}, **({"left out": left} if left else {}), "follows": followed, "next": "nothing of it is on sale that he lacks: what comes out, CLU gets"}
+        return {"getting": {}, **more, "follows": followed, "next": "nothing of it is on sale that he lacks: what comes out, CLU gets"}
     if not items:
         raise Refused(409, "nothing to get: " + ("; ".join(f"{k}: {v}" for k, v in left.items()) or "he lacks nothing of it that's on sale"))
     start(items, name=a.get("name"), at=h and h["at"], his=bool(h))
     coming = collections.defaultdict(list)
     for it in items:
         coming[it["title"]].append(it["n"])
-    return {"getting": coming, **({"left out": left} if left else {}), "next": "say what's coming; the rest comes by itself" if h else "no post of yours: he hears what came, or is asked, by itself"}
+    return {"getting": coming, **more, "next": "say what's coming; the rest comes by itself" if h else "no post of yours: he hears what came, or is asked, by itself"}
 
 
 def hasten(sid, n, h):
@@ -2248,6 +2386,8 @@ def finish(j):
             return
     if came:
         attempt(comics_dates, {})
+    if j.get("name"):
+        j["list"] = attempt(shelve, j["name"])
     text, files = card(j)
     if text:
         cover = attempt(covers_of, files) if files else None
@@ -2379,12 +2519,14 @@ def card(j):
         got = [it["path"] for it in its if it["state"] == "swapped" or it in came]
         files += got
         if said:
-            home = attempt(on_shelf, os.path.dirname(got[0])) if got else None
+            home = attempt(on_shelf, os.path.dirname(got[0])) if got and not j.get("list") else None
             link = f" [Read it](<https://komga.aliammar.net/series/{home['id']}>)" if home else ""
             paragraphs.append(f"**{its[0]['title']}** {' '.join(said)}{link}")
     if j.get("name") and paragraphs:
         whole = all(it["state"] in ("in", "swapped") for it in j["items"])
         paragraphs = [f"**{j['name']}**{' is in.' if whole else ':'}", *(f"- {p}" for p in paragraphs)]
+        if j.get("list"):
+            paragraphs.append(f"[Read it in order](<{j['list']}>)" + ("" if whole else ": what's still to come joins it there."))
     return "\n".join(paragraphs), files
 
 
@@ -2443,7 +2585,7 @@ def comics_jobs(a):
                  "none": "no good post", "stuck": f"stuck: {it.get('why')}"}
         return {"is": words[it["state"]], **({"post": it["post"][0]} if it.get("post") else {}), **({"tried": [BAD[x] for x in it["tried"].values()]} if it["tried"] else {})}
     return [{"since": pkt(j["made"]), "ended": pkt(j["ended"]) if j.get("ended") else None, "asked by": "Ali" if j.get("his") else "you, or by itself",
-             **({"waits": j["waits"]} if j.get("waits") else {}), "issues": {f"{it['title']} {it['n']}": stands(it) for it in j["items"]}, "told": j.get("told")}
+             **({"arc": j["name"]} if j.get("name") else {}), **({"waits": j["waits"]} if j.get("waits") else {}), "issues": {f"{it['title']} {it['n']}": stands(it) for it in j["items"]}, "told": j.get("told")}
             for j in sorted(list(JOBS["jobs"].values()), key=lambda j: -j["made"])]
 
 
@@ -2527,6 +2669,14 @@ def missing():
         start(items, quiet=True)
     CHANGES["sought"] = {k: t for k, t in CHANGES["sought"].items() if k in out}
     return out
+
+
+@news("arcs", HOUR)
+def arcs():
+    """None of the agent's: what has come since of an arc goes on its reading list, in its place."""
+    for name in [name for name, arc in JOBS["arcs"].items() if len(arc["in"]) < len(arc["issues"])]:
+        shelve(name)
+    return {}
 
 
 @news("strays", HOUR, ripe=HOUR, again=(DAY, WEEK))

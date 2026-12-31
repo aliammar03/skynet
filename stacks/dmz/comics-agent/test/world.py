@@ -129,12 +129,14 @@ class World:
         self.rows, self.ops, self.trash, self.claims, self.grabbed, self.messages, self.acts, self.read = [], {}, [], [], [], [], [], {}
         self.shelf, self.ages, self.down, self.holds, self.files_at_once = set(), {}, set(), 10**9, True
         self.links, self.finished = {}, {}  # Komga's links of a manga, and how many of a series he has read
+        self.ids, self.readlists, self.arcs = {}, {}, {}  # Komga's books, by file, and its reading lists; Metron's arcs
         self.series, self.out_there, self.ruled, self.commands, self.previews = {}, {}, [], [], {}  # mangarr's own; by title, the chapters each site has of what it hasn't; the copies it has given up on
         self.official = {}  # by title, the chapters Weeb Central has in the official translation; None: it no longer says so
         self.profiles = [{"id": i + 1, "name": x, "isDefault": not i, "config": {"allowUpgrades": True, "minPages": 0, "preferredScanlators": first, "lowRes": {"width": wide, "action": "retry" if wide else "keep"}}}
                          for i, (x, wide, first) in enumerate((("Default", 1000, ["TCB"]), ("Webtoon", 800, ["Asura"]), ("Narrow", 0, ["TCB", "Asura"])))]
         self.narrow, self.late = set(), set()  # the chapters no site has wide enough; those whose file mangarr doesn't have at the next look, though their download's done
         self.slow, self.reads = 0, None  # how long Komga takes to read its folders, and when it will have
+        self.unknown = set()  # series Metron's search doesn't find
         self.unlisted, self.takes = set(), {}  # comics CLU has yet to list; by issue, how many looks at a download it takes
         self.metron, self.asked, self.off = {}, 0, set()  # by (series, issue), the page its cover is at Metron, when it has one, and how often that was asked for while it's away; what's switched off in CLU
 
@@ -154,6 +156,17 @@ class World:
         self.shelf = self.files()
         if followed:
             self.followed.add(sid)
+
+    def arc(self, key, name, *issues, by="CBRO"):
+        """An arc at Metron: (series, number) or (series, number, "Tie-In"), in reading order."""
+        self.arcs[key] = {"name": name, "by": by if key.startswith("list/") else None, "issues": [
+            {"series_id": sid, "series": NAMES[sid][0], "year": NAMES[sid][1], "number": str(n), "cover_date": "2009-05-06", "store_date": "", "part": part[0] if part else "Core Issue" if key.startswith("list/") else None} for sid, n, *part in issues]}
+
+    def shelved(self, name):
+        """What's on a reading list in Komga, as (series, number), in order."""
+        at = {i: f for f, i in self.ids.items()}
+        row = next((r["bookIds"] for r in self.readlists.values() if r["name"] == name), [])
+        return [next((sid, re.sub(r".*#|\.cbz$", "", at[i])) for sid in NAMES if at[i].startswith(self.folder(sid) + "/")) for i in row]
 
     def on_sale(self, sid, *numbers, day="2009-05-06"):
         for n in numbers:
@@ -415,7 +428,18 @@ class World:
             return {"content": []}
         if path.endswith("/books/list"):
             what, value = next((k, v["value"]) for k, v in body["condition"].items())
-            return {"content": [{"id": f"b{i}", "url": at(f), "metadata": {"number": re.sub(r".*(#|Ch\.0*)|\.cbz$", "", f)}} for i, f in enumerate(sorted(self.shelf)) if what == "libraryId" or f.startswith(folders[int(value[1:])] + "/")]}
+            return {"content": [{"id": self.ids.setdefault(f, f"b{len(self.ids)}"), "url": at(f), "metadata": {"number": re.sub(r".*(#|Ch\.0*)|\.cbz$", "", f)}} for f in sorted(self.shelf) if what == "libraryId" or f.startswith(folders[int(value[1:])] + "/")]}
+        if m := re.search(r"/readlists(?:/(\w+))?$", path):
+            if method == "POST":
+                assert body["bookIds"] and body["ordered"] and body["name"] not in [r["name"] for r in self.readlists.values()], body
+                i = f"r{len(self.readlists)}"
+                self.readlists[i] = {"id": i, **body}
+                return self.readlists[i]
+            if m[1] and m[1] not in self.readlists:
+                raise CT[0].Refused(404, "no such list")
+            if method == "PATCH":
+                self.readlists[m[1]].update(body)
+            return self.readlists[m[1]] if m[1] else {"content": list(self.readlists.values())}
         if m := re.search(r"/(books|series)/(\w+)/read-progress$", path):
             self.read[m[2]] = method
         if path.endswith("/thumbnail"):
@@ -434,7 +458,7 @@ class World:
         if path.endswith("/search-aliases"):
             return {"series_name": NAMES[sid][0]}
         if path == "/api/series/search":
-            return {"series": [{"id": i, "name": n, "year_began": y, "publisher": h} for i, (n, y, h) in NAMES.items()]}
+            return {"series": [{"id": i, "name": n, "year_began": y, "publisher": h} for i, (n, y, h) in NAMES.items() if i not in self.unknown]}
         if path.endswith("/subscribe"):
             os.makedirs(self.folder(sid))
             self.followed.add(sid)
@@ -450,6 +474,11 @@ class World:
         if path == "/api/skynet/issue-dates":
             return [{"path": self.file(s, n), "number": n, "series_id": s, **i, "image": "https://static.metron.cloud/" + urllib.parse.quote(self.metron[s, n]) if (s, n) in self.metron else None}
                     for s in self.issues for n, i in self.issues[s].items() if os.path.exists(self.file(s, n)) and self.file(s, n) not in self.unlisted]
+        if m := re.fullmatch(r"/api/skynet/arc/(\w+/\d+)", path):
+            return self.arcs.get(m[1]) or refuse(404, "Metron has nothing there, or does not answer")
+        if m := re.fullmatch(r"/api/reading-lists/metron-browse(-arcs)?", path):
+            kind, key = ("arc", "results") if m[1] else ("list", "lists")
+            return {"success": True, key: [{"id": int(k.split("/")[1]), "name": x["name"], **({"attribution_source": x["by"]} if key == "lists" else {})} for k, x in self.arcs.items() if k.startswith(kind) and ask["search"].lower() in x["name"].lower()]}
         if path in ("/api/get-sync-schedule", "/api/get-getcomics-schedule"):
             return {"next_run": "Not scheduled" if path in self.off else "2026-12-29 03:00:00"}
         if path == "/api/usenet/search":
