@@ -150,8 +150,8 @@
     has to find all 15, always the best copy, recognise 44 of the 49 right posts and take no wrong one;
   - its filing match on file names like ones that stuck;
   - CLU whole, on a made-up library: its nightly search, a post that fails or is damaged, its filing, its search
-    window, and the swap of a library file and its undoing, which `comics/replace` and `comics/undo`
-    lean on;
+    window, an arc's issues, and the swap of a library file and its undoing, which `comics/replace` and
+    `comics/undo` lean on;
   - then all of it again with each fix left out in turn. One that no test misses is CLU's own now: drop
     it.
 - **Upstream:** [CLU](https://github.com/allaboutduncan/clu-comics) · [docs](https://clucomics.org) ·
