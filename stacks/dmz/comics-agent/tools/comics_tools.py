@@ -1884,7 +1884,7 @@ def once_each(given):
         if sid not in out or not w.get("issues"):
             out[sid] = w
         elif out[sid].get("issues"):  # else all of it is asked for already
-            out[sid] = {**out[sid], "issues": [*out[sid]["issues"], *w["issues"]]}
+            out[sid] = {**out[sid], "issues": [*out[sid]["issues"], *w["issues"]], "posts": {**(out[sid].get("posts") or {}), **(w.get("posts") or {})}}
     return out
 
 

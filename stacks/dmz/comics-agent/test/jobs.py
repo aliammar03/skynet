@@ -220,6 +220,7 @@ acts = len(w.acts)
 clock.on += 3700
 ct.tend()
 check("one that's whole is left alone", not [a for a in w.acts[acts:] if "readlists" in a[1]], w.acts[acts:])
+check("a series that's named twice keeps what was picked for it both times", ct.once_each([{"series_id": SPAWN, "issues": [n], "posts": {str(n): [f"post {n}"]}} for n in (1, 2)]) == {SPAWN: {"series_id": SPAWN, "issues": [1, 2], "posts": {"1": ["post 1"], "2": ["post 2"]}}})
 r = ct.comics_get({**WEB, "series": [*WEB["series"], {"series_id": SPAWN, "issues": [5]}]})
 w.readlists.clear()
 go()
