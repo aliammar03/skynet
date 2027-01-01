@@ -51,6 +51,11 @@
   `{"scanInterval": "HOURLY", "emptyTrashAfterScan": true}`), so CLU's new issues show within the
   hour and a file renamed or removed leaves no entry behind. A library folder it can't read stops
   the scan and marks the library unavailable, so an unreachable share doesn't empty it.
+  - **Books, for now:** a third library, `/config/books`, for Ali to see how his Calibre books read in
+    KMReader. It's a copy by hand of 2027-01-01, laid out by series, single books in `_oneshots`, each with
+    Calibre's cover beside it; it shares its blocks with Calibre's files (`stacks/dmz/calibre`), which it
+    leaves alone. Scanned once; titles, authors and numbers are set to Calibre's. Library and folder
+    (`/opt/appdata/komga/config/books`) go once he has decided on books.
 - **Data:** `/opt/appdata/komga/config` → `/config`: its database, thumbnails (Komf's covers among
   them), search index and sessions (backup class: data), and `logs/` (cache:
   `stacks/dmz/backup/excludes.txt`). `/opt/appdata/komga/komf` → Komf's `/config`: its matches
