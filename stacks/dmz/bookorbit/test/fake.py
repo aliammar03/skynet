@@ -1,4 +1,4 @@
-"""An indexer (Newznab) and a SABnzbd for BookOrbit to order from. The books are old and free, and the text in them is
+"""Two indexers (Newznab) and a SABnzbd for BookOrbit to order from. The books are old and free, and the text in them is
 made up.   fake.py (serves both) | fake.py folders (makes the folders, and a Calibre library of one book, under /d)"""
 import io
 import json
@@ -58,6 +58,13 @@ POSTS = {
     8: ("H. G. Wells - Der Krieg der Welten (The War of the Worlds) German (epub)", 1_900_000, {"language": "German"}, lambda: {"b.epub": epub("Der Krieg der Welten", WELLS, lang="de")}),
     7: ("Jerome K. Jerome - Three Men in a Boat (MP3)", 90_000_000, {"category": "3030"}, lambda: {
         f"Three Men in a Boat {i:02}.mp3": mp3("Three Men in a Boat", JEROME) for i in (1, 2, 3)}),
+    9: ("Jerome K. Jerome - Three Men on the Bummel Annotated (epub)", 1_400_000, {}, lambda: {"c.epub": epub("Three Men on the Bummel", JEROME)}),
+}
+# The second indexer's, which stands behind the first (README → Ordering).
+BACKUP = {
+    21: ("Jerome K. Jerome - Three Men on the Bummel (epub)", 1_400_000, {}, lambda: {"d.epub": epub("Three Men on the Bummel", JEROME)}),
+    22: ("H. G. Wells - The Food of the Gods (epub)", 1_600_000, {}, lambda: {"e.epub": epub("The Food of the Gods", WELLS)}),
+    23: ("H. G. Wells - The Wheels of Chance (pdf)", 1_600_000, {}, lambda: {"f.pdf": b"%PDF-1.4"}),
 }
 JOBS = {}
 
@@ -66,10 +73,10 @@ def words(s):
     return set(re.findall(r"[a-z0-9]+", s.lower()))
 
 
-def item(i, name, size, more):
-    at = f"http://ct-books-fake:8080/geek/api?t=get&amp;id={i}&amp;apikey=k"
+def item(whose, i, name, size, more):
+    at = f"http://ct-books-fake:8080/{whose}/api?t=get&amp;id={i}&amp;apikey=k"
     attrs = {"category": "7020", "size": str(size), **more}
-    return (f"<item><title>{escape(name)}</title><guid>http://ct-books-fake:8080/geek/details/{i}</guid><link>{at}</link>"
+    return (f"<item><title>{escape(name)}</title><guid>http://ct-books-fake:8080/{whose}/details/{i}</guid><link>{at}</link>"
             f'<pubDate>Fri, 01 Jan 2027 10:00:00 +0000</pubDate><enclosure url="{at}" length="{size}" type="application/x-nzb"/>'
             + "".join(f"<newznab:attr name={quoteattr(k)} value={quoteattr(v)}/>" for k, v in attrs.items()) + "</item>")
 
@@ -93,15 +100,17 @@ class Fake(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urllib.parse.urlsplit(self.path)
         q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
-        return self.indexer(q) if u.path.startswith("/geek") else self.sabnzbd(q)
+        whose = u.path.split("/")[1]
+        return self.indexer(q, whose) if whose in ("geek", "backup") else self.sabnzbd(q)
 
-    def indexer(self, q):
+    def indexer(self, q, whose):
         if q.get("t") == "caps":
             return self.send('<?xml version="1.0"?><caps><server title="Made-up Geek"/></caps>', "application/xml")
         if q.get("t") == "get":
             return self.send('<?xml version="1.0"?><nzb xmlns="http://www.newzbin.com/DTD/2003/nzb"/>', "application/x-nzb")
         asked, cats = words(q.get("q", "")), q.get("cat", "")
-        hits = [item(i, *p[:3]) for i, p in POSTS.items() if asked and asked <= words(p[0]) and p[2].get("category", "7020") in cats]
+        posts = BACKUP if whose == "backup" else POSTS
+        hits = [item(whose, i, *p[:3]) for i, p in posts.items() if asked and asked <= words(p[0]) and p[2].get("category", "7020") in cats]
         return self.send('<?xml version="1.0"?><rss version="2.0" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel>'
                          + "".join(hits) + "</channel></rss>", "application/rss+xml")
 
@@ -113,7 +122,7 @@ class Fake(BaseHTTPRequestHandler):
             return self.send({"config": {"categories": [{"name": n} for n in ("*", "clu", "books", "audiobooks")]}})
         if mode == "addfile":  # done the moment it's asked for; its name holds the post's
             name, flat = q["nzbname"], lambda s: re.sub(r"[^a-z0-9]", "", s.lower())
-            post = next(p for p in POSTS.values() if flat(p[0]) in flat(name))
+            post = next(p for p in [*POSTS.values(), *BACKUP.values()] if flat(p[0]) in flat(name))
             at = f"/downloads/{q['cat']}/{name}"
             os.makedirs(at, exist_ok=True)
             for f, data in post[3]().items():
