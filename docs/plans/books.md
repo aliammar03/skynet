@@ -83,8 +83,8 @@ person had named the post (it gave the translator, or left the author out), and 
 
 BookOrbit holds what doesn't match its title and author. It asks the book sites too, so now and then it holds
 a right book because they only know another of that name, or an older edition: the librarian reads its first
-page and lets it in, or not. One held for having "no readable title" is a damaged file. Then `comics-tools`
-opens each new EPUB once:
+page and lets it in, or not. One held for having "no readable title" is likely damaged, and the next post is
+tried. Then `comics-tools` opens each new EPUB once:
 
 - every part its reading order and its contents page name is in the file, and can be read. A missing cover
   page, or a listed picture that no page uses, is no damage;
