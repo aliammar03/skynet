@@ -100,5 +100,5 @@ service has a healthcheck, reading an image's own from its registry, or `x-no-he
   `forward`) stays off it, and only its door reaches it:
   - on the macvlan (a firewall rule names it), it admits only its door's address;
   - otherwise it joins `door-<app>`, plus a network of its own if it needs the internet.
-- `comics-tools` is the one other exception: it sits on CLU's network (ADR-0027) and on `door-mangarr`
-  (ADR-0026) as well.
+- Two apps reach another one this way too: `comics-tools` sits on CLU's network (ADR-0027) and on
+  `door-mangarr` (ADR-0026), and BookOrbit shares `door-sabnzbd` with SABnzbd, no door on it (ADR-0029).

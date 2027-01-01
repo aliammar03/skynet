@@ -33,6 +33,7 @@ What the lab decided, and who decided it when: one file per decision, in
 | [0026](0026-mangarr-follows-the-manga.md) | mangarr follows the manga, and the agent administers it and Komga through their APIs | accepted | 2026-12-28 |
 | [0027](0027-rules-run-the-library-and-a-comics-agent-judges.md) | Rules run the library day to day, and a comics agent judges and talks | accepted | 2026-12-28 |
 | [0028](0028-the-agent-administers-bookorbit.md) | The agent administers BookOrbit through its API, with an admin account of its own | accepted | 2027-01-01 |
+| [0029](0029-bookorbit-orders-books.md) | BookOrbit orders books, and the comics librarian is the books' too | accepted | 2027-01-01 |
 
 ## A new record
 
