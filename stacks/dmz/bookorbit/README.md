@@ -1,15 +1,15 @@
 # bookorbit
 
-- **Purpose:** Ali's books, to read in the browser and in BookOrbit's iPhone and iPad app, with his
-  place kept between them. The books are Calibre's library (`stacks/dmz/calibre`), read only: books
-  are added and edited in Calibre, and BookOrbit follows.
+- **Purpose:** Ali's books, to read in the browser and in BookOrbit's iPhone and iPad app, each
+  opening where the other left off. The books are Calibre's library (`stacks/dmz/calibre`), read
+  only: they are added and edited in Calibre, and BookOrbit follows.
 - **URL:** https://bookorbit.aliammar.net (caddy-apps → `bookorbit:3000` on `edge`), not public (no
   tunnel line).
 - **Auth mode:** own (BookOrbit's accounts; nobody can sign up). The first visit makes the
   administrator and asks for the setup token:
   `ssh aliammar@10.10.100.10 sudo docker exec bookorbit printenv SETUP_BOOTSTRAP_TOKEN`.
-- **Library:** made in the app (none can be given from outside), from the folder `/books/calibre`,
-  with its defaults but for:
+- **Library:** made in the app, which takes none from git, from the folder `/books/calibre`, with its
+  defaults but for:
   - Metadata → "Book details come from": `metadata.opf file` first. That file is Calibre's record of
     a book; the tags inside the book file often have a messy title and no series. It has to be so
     when the library is made: a later change doesn't reread the books already in;
