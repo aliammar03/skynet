@@ -4,7 +4,7 @@
 services:
   sillytavern:
     container_name: sillytavern
-    image: ghcr.io/sillytavern/sillytavern:1.19.0@sha256:eef27ff0c7961f1a2f488400f581f48ff38f8b910c5d3b8d389138d71791bb14
+    image: ghcr.io/sillytavern/sillytavern:1.20.1@sha256:80f7e48a34c6f7189cef14181ab1064ab790ab7b76c0d4d18da3077a24acda57
     restart: unless-stopped
     environment:
       NODE_ENV: production
