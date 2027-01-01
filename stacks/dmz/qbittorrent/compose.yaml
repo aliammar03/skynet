@@ -1,4 +1,4 @@
-# The household's seedbox: our own releases from Unraid, for TorBox (docs/plans/own-releases.md).
+# The household's seedbox: our own releases from Unraid, for TorBox (runbooks/own-release.md).
 services:
   qbittorrent:
     container_name: qbittorrent

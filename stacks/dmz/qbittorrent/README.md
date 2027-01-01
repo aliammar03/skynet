@@ -1,6 +1,6 @@
 # qbittorrent
 
-- **Purpose:** the household's seedbox (`docs/plans/own-releases.md`). It seeds our own private
+- **Purpose:** the household's seedbox (`runbooks/own-release.md`). It seeds our own private
   torrents from Unraid, so TorBox fetches our releases and AIOStreams' Library addon offers them. It
   seeds nothing else: anything else would leave from the house's IP, and waits for a decision
   record (a VPN, gluetun).
@@ -24,6 +24,9 @@
     read-only mount;
   - queueing off, no ratio or seeding-time limit: every torrent seeds, for good;
   - port 6881; UPnP and NAT-PMP off;
+  - TCP only (`BTProtocol`): a μTP connection to TorBox can stall, sending nothing yet never
+    dropping. A setting changed after the first start goes in through the API
+    (`app/setPreferences`) and here too;
   - no login for the door's address and for localhost (`AuthSubnetWhitelist`, `LocalHostAuth`):
     Authelia is the one login, and the agent's calls from inside the container need no credential.
   - The agent, after a first start: a random WebUI password nobody keeps, so qBittorrent stops
