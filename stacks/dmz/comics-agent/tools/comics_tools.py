@@ -1287,6 +1287,16 @@ def wanted(c):
     return c["monitored"] and c["state"] != "cleaned"
 
 
+def ran(job):
+    """Whether one of mangarr's own jobs has ended, which this waits for."""
+    for _ in range(120):
+        if job["status"] not in ("queued", "started"):
+            return True
+        time.sleep(1)
+        job = mangarr("GET", f"commands/{job['id']}")
+    return False
+
+
 def search(sid, chapters=(), site=None):
     """mangarr looks for these chapters (none: all it's to have), among the copies it had given up on too (with `site`, by its link:
     that one's). What it found is queued when this returns."""
@@ -1294,13 +1304,9 @@ def search(sid, chapters=(), site=None):
     for b in mangarr("GET", f"blocklist?seriesId={q(sid)}") if theirs else ():
         if (b["seriesSourceId"], b["chapterUrl"]) in theirs:
             mangarr("DELETE", f"blocklist/{b['id']}")
-    run = mangarr("POST", f"series/{q(sid)}/search", {"chapterIds": [c["id"] for c in chapters]} if chapters else {})
-    for _ in range(120):
-        if run["status"] not in ("queued", "started"):
-            return True
-        time.sleep(1)
-        run = mangarr("GET", f"commands/{run['id']}")
-    raise Refused(504, "mangarr is busy with something else: again in a few minutes")
+    if not ran(mangarr("POST", f"series/{q(sid)}/search", {"chapterIds": [c["id"] for c in chapters]} if chapters else {})):
+        raise Refused(504, "mangarr is busy with something else: again in a few minutes")
+    return True
 
 
 # Whose copies are the publisher's own, as the sites have them: the official translation. A weekly manga's is out within days of
@@ -1605,7 +1611,7 @@ def manga_fill(a):
     return begun(a, s, at, picked, **out, fetching=said(picked))
 
 
-@verb("POST", "/manga/sources", "series_id, sources: [[source, source_id], …], best first → the sites it comes from, these and no others: the first that has a chapter gives it, the others stand in. A chapter that's followed is fetched again where a better one has it")
+@verb("POST", "/manga/sources", "series_id, sources: [[source, source_id], …], best first → the sites it comes from, these and no others: the first that has a chapter gives it, the others stand in. A chapter that's followed is fetched again where a better one has it, and what only a new site has comes by itself (`not read yet`: a new site that doesn't answer now, and why; mangarr asks it again)")
 def manga_sources(a):
     sid, at = need(a, "series_id")[0], links(a)
     had, wanted = {(x["sourceId"], x["mangaUrl"]): x["id"] for x in manga_of(sid)["sources"]}, [(x["sourceId"], x["url"]) for x in at]
@@ -1616,8 +1622,14 @@ def manga_sources(a):
         if k not in wanted:
             mangarr("DELETE", f"series/{q(sid)}/sources/{i}")
     in_order(manga_of(sid), wanted)
-    mangarr("POST", f"series/{q(sid)}/refresh")
-    return {"sites": [x["sourceName"] for x in at]}
+    # It reads a new site's list in a job of its own; till that's done no site has what only the new one has (`manga/fill`). A site
+    # that came when the job had begun isn't in it: hence the second.
+    for _ in range(2):
+        ran(mangarr("POST", f"series/{q(sid)}/refresh"))
+        unread = {x["sourceName"]: x.get("lastError") for x in manga_of(sid)["sources"] if not x.get("lastSuccessAt")}
+        if all(unread.values()):
+            break
+    return {"sites": [x["sourceName"] for x in at], **({"not read yet": {site: why or "mangarr is busy: in a few minutes" for site, why in unread.items()}} if unread else {})}
 
 
 @verb("POST", "/manga/stop", "series_id → its downloads stop, and what hasn't come isn't asked for any more; what landed stays")
