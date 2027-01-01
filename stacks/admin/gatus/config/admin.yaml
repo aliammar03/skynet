@@ -108,6 +108,8 @@ endpoints:
   # /_up is CouchDB's only path without a login.
   - { <<: *app, name: obsidian, url: https://obsidian.aliammar.net/_up, conditions: ["[STATUS] == 200"] }
   - { <<: *app, name: karakeep, url: https://karakeep.aliammar.net/api/health, conditions: ["[STATUS] == 200"] }
+  # Its health path asks its Postgres too.
+  - { <<: *app, name: bookorbit, url: https://bookorbit.aliammar.net/api/v1/health, conditions: ["[STATUS] == 200"] }
   - { <<: *forward, name: calibre, url: https://calibre.aliammar.net/ }
   - { <<: *forward, name: sillytavern, url: https://sillytavern.aliammar.net/ }
   - { <<: *forward, name: marinara, url: https://marinara.aliammar.net/ }
