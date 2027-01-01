@@ -111,9 +111,9 @@ if s == 201:
     t = call("POST", f"/admin/download-clients/{r['id']}/test", {}, ADMIN)
     ok("its test", t[0] in (200, 201) and "false" not in json.dumps(t[1])[:60], t)
 s, r = call("PUT", "/admin/book-request-automation", {
-    "autoGrabEnabled": True, "autoGrabMinScore": 60, "autoRetryEnabled": True, "maxAutoGrabAttempts": 3, "autoSearchEnabled": False, "verificationEnabled": True,
+    "autoGrabEnabled": True, "autoGrabMinScore": 50, "autoRetryEnabled": True, "maxAutoGrabAttempts": 3, "autoSearchEnabled": False, "verificationEnabled": True,
     "verificationThreshold": 70, "importFormats": "preferred",
-    "profiles": {"ebook": [{"id": "usenet", "name": "Usenet", "conditions": {"indexerIds": [FIRST]}},
+    "profiles": {"ebook": [{"id": "usenet", "name": "Usenet", "conditions": {"indexerIds": [FIRST], "formats": ["epub"]}},
                            {"id": "backup", "name": "Backup", "conditions": {"formats": ["epub"]}}]},
     "destinations": {"ebook": {"libraryId": OWN, "folderId": AT["ebooks"]}, "audiobook": {"libraryId": OWN, "folderId": AT["audiobooks"]}}}, ADMIN)
 ok("the rules", s == 200, r)
@@ -144,6 +144,10 @@ if ok("found by hand, by its title alone", bool(posts) and "RETAIL" in posts[0][
 r = order("The Island of Doctor Moreau", WELLS)
 b = shelf(OWN).get("The Island of Doctor Moreau", {})
 ok("an EPUB with a MOBI beside it: the EPUB alone", r["status"] == "available" and "mobi" not in {f.get("format") for f in b.get("files", [])}, [r.get("statusReason"), b.get("files")])
+r = order("The Sleeper Awakes", WELLS)
+ok("a post that says EPUB, though one that doesn't has a better score", r["status"] == "available" and "epub" in r["download"]["releaseTitle"], r)
+r = order("Tono-Bungay", WELLS)
+ok("only a post that doesn't say what it is: left for a person", r["status"] == "approved" and bool(r.get("statusReason")), r)
 r = order("Three Men on the Bummel", JEROME)
 ok("the first indexer's post, though the one behind has a better named one", r["status"] == "available" and "Annotated" in r["download"]["releaseTitle"], r)
 r = order("The Food of the Gods", WELLS)
