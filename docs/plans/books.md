@@ -96,8 +96,9 @@ tried. Then `comics-tools` opens each new EPUB once:
 
 Tried on 94 new copies and 18 spoiled on purpose: it turned down both damaged ones, had the librarian look at
 one that was sound, and missed two of the 18. What it often can't see is another book by the same author under
-this one's name, or a text cut so cleanly that its contents page is cut too. So with each new book the
-librarian gets its first page and its contents, and reads them before the card.
+this one's name, or a text cut so cleanly that its contents page is cut too. Nor does it know one translation
+from another: four classics came in an old, free one, where his are modern. So with each new book the
+librarian gets its first pages and its contents, and reads them before the card.
 
 An audiobook has all its parts, and lasts about as long as the book sites say.
 
