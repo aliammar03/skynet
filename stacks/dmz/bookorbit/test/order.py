@@ -98,6 +98,10 @@ KEY = r["token"]
 s, r = call("POST", "/admin/request-indexers", {"name": "Geek", "adapterType": "newznab", "baseUrl": f"{FAKE}/geek", "credential": "k", "enabled": True,
                                                 "allowPrivateAddress": True}, ADMIN)
 ok("an indexer", s == 201 and call("POST", f"/admin/request-indexers/{r['id']}/test", {}, ADMIN)[0] in (200, 201), r)
+FIRST = r["id"]
+s, r = call("POST", "/admin/request-indexers", {"name": "Backup", "adapterType": "newznab", "baseUrl": f"{FAKE}/backup", "credential": "k", "enabled": True,
+                                                "allowPrivateAddress": True}, ADMIN)
+ok("another, to stand behind it", s == 201, r)
 s, r = call("POST", "/admin/download-clients", {"name": "SABnzbd", "adapterType": "sabnzbd", "baseUrl": FAKE, "password": "k", "enabled": True, "category": "books",
                                                 "audiobookCategory": "audiobooks", "useHardlinks": False, "removeCompletedDownloads": False,
                                                 "allowPrivateAddress": True,
@@ -108,7 +112,9 @@ if s == 201:
     ok("its test", t[0] in (200, 201) and "false" not in json.dumps(t[1])[:60], t)
 s, r = call("PUT", "/admin/book-request-automation", {
     "autoGrabEnabled": True, "autoGrabMinScore": 60, "autoRetryEnabled": True, "maxAutoGrabAttempts": 3, "autoSearchEnabled": False, "verificationEnabled": True,
-    "verificationThreshold": 70, "importFormats": "preferred", "profiles": [],
+    "verificationThreshold": 70, "importFormats": "preferred",
+    "profiles": {"ebook": [{"id": "usenet", "name": "Usenet", "conditions": {"indexerIds": [FIRST]}},
+                           {"id": "backup", "name": "Backup", "conditions": {"formats": ["epub"]}}]},
     "destinations": {"ebook": {"libraryId": OWN, "folderId": AT["ebooks"]}, "audiobook": {"libraryId": OWN, "folderId": AT["audiobooks"]}}}, ADMIN)
 ok("the rules", s == 200, r)
 
@@ -138,6 +144,12 @@ if ok("found by hand, by its title alone", bool(posts) and "RETAIL" in posts[0][
 r = order("The Island of Doctor Moreau", WELLS)
 b = shelf(OWN).get("The Island of Doctor Moreau", {})
 ok("an EPUB with a MOBI beside it: the EPUB alone", r["status"] == "available" and "mobi" not in {f.get("format") for f in b.get("files", [])}, [r.get("statusReason"), b.get("files")])
+r = order("Three Men on the Bummel", JEROME)
+ok("the first indexer's post, though the one behind has a better named one", r["status"] == "available" and "Annotated" in r["download"]["releaseTitle"], r)
+r = order("The Food of the Gods", WELLS)
+ok("only the one behind has it: from there", r["status"] == "available", r)
+r = order("The Wheels of Chance", WELLS)
+ok("only a PDF there: left for a person", r["status"] == "approved" and bool(r.get("statusReason")), r)
 r = order("Three Men in a Boat", JEROME, "audiobook")
 ok("an audiobook, in three parts: on the shelf", r["status"] == "available" and "Three Men in a Boat" in shelf(OWN), r)
 s, r = call("POST", "/book-requests/availability", {"items": [{"title": t, "author": a, "mediaKind": "ebook"} for t, a in (

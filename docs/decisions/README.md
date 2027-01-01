@@ -34,6 +34,7 @@ What the lab decided, and who decided it when: one file per decision, in
 | [0027](0027-rules-run-the-library-and-a-comics-agent-judges.md) | Rules run the library day to day, and a comics agent judges and talks | accepted | 2026-12-28 |
 | [0028](0028-the-agent-administers-bookorbit.md) | The agent administers BookOrbit through its API, with an admin account of its own | accepted | 2027-01-01 |
 | [0029](0029-bookorbit-orders-books.md) | BookOrbit orders books, and the comics librarian is the books' too | accepted | 2027-01-01 |
+| [0030](0030-z-library-stands-behind-usenet.md) | Z-Library stands behind Usenet, through a plugin in BookOrbit that updates itself | accepted | 2027-01-02 |
 
 ## A new record
 

@@ -2,7 +2,8 @@
 
 - **Purpose:** Ali's books, to read in the browser and in BookOrbit's iPhone and iPad app, each
   opening where the other left off; and where new ones are ordered: it finds a book on Usenet, has
-  SABnzbd fetch it, and puts it on the shelf (ADR-0029).
+  SABnzbd fetch it, and puts it on the shelf (ADR-0029). What Usenet doesn't have, it gets from
+  Z-Library (ADR-0030).
 - **URL:** https://bookorbit.aliammar.net (caddy-apps → `bookorbit:3000` on `edge`), not public (no
   tunnel line).
 - **Auth mode:** own (BookOrbit's accounts; nobody can sign up). The first visit makes the
@@ -26,26 +27,34 @@
     book in `<author>/<series>/<number>. <title> (<year>)/`. "Watch folders" on.
 - **Ordering:** an order (the app's *Requests*, or the API) is searched for, its best release goes to
   SABnzbd, and what came is checked against the order and filed in *Books*. All of it is under
-  Settings → Server → Requests, and the agent sets it through the API, but for the two keys:
+  Settings → Server → Requests, and the agent sets it through the API, but for the sources' logins:
   - *Sources*: NZBGeek (`https://api.nzbgeek.info`) and altHUB (`https://api.althub.co.za`), Newznab
-    both. Ali types their API keys.
+    both. Ali types their API keys. And for ebooks Z-Library (`https://z-lib.sk`, its *Languages*
+    `english`), which BookOrbit downloads from itself. It comes as a plugin,
+    [bookorbit-zlib-plugin](https://github.com/thetoadsage/bookorbit-zlib-plugin): the `index.mjs` of
+    its latest release, its automatic updates on. Ali types his account's e-mail and, in the field *API
+    key*, its password.
   - *Download clients*: SABnzbd, `http://sabnzbd:8080` with its API key, its categories `books` and
     `audiobooks` (`stacks/dmz/clu/README.md` → Setup). Each one's folder is mounted here under
     SABnzbd's own path, and mapped to itself, as BookOrbit wants a mapping. "Remove completed
     downloads" is off: the mounts are read only, and the host empties the folders after 14 days.
   - *Automation*, as it ships but for: "Download the best release automatically" on, from a score of
     60 (80, the default, turns down most ordinary names); "Import formats" *Preferred only* (an EPUB
-    with a MOBI beside it: the EPUB alone); and *Books*' two folders as the default destinations. As it
-    ships, a release that fails gives way to the next, three in all, and what doesn't match the title
-    and author asked for waits in the Library Dock.
-- **Test:** `test/run.sh`, from ops, a minute: the pinned images beside a pretend indexer and a pretend
-  SABnzbd, with no way out, set up as above. It orders old, free books whose text is made up: one named
-  as it should be, another book under the name asked for, one cut short, one found only by its title, an
-  audiobook. CI runs it whenever this folder changes, so an update is tried before it merges.
+    with a MOBI beside it: the EPUB alone); *Books*' two folders as the default destinations; and two
+    tiers for ebooks, *Usenet* (the two indexers), then *Backup* (an EPUB from any other source). A
+    release of the second is taken only when the first has none that scores enough, and one that fits
+    neither only by hand. As it ships, a release that fails gives way to the next, three in all, and
+    what doesn't match the title and author asked for waits in the Library Dock.
+- **Test:** `test/run.sh`, from ops, a minute: the pinned images beside two pretend indexers, one in each
+  tier, and a pretend SABnzbd, with no way out, set up as above. It orders old, free books whose text is
+  made up: one named as it should be, another book under the name asked for, one cut short, one found
+  only by its title, one that only the backup has, an audiobook. CI runs it whenever this folder changes,
+  so an update is tried before it merges. The plugin isn't in it.
 - **Data:** `/opt/appdata/bookorbit` (backup class: data):
   - `books` → `/books/own` (owner 1000; `hosts/docker-dmz` makes it): the library *Books*, whose files
     are nowhere else;
-  - `data` → `/data` (owner 1000; the image fixes it): covers, and what BookOrbit makes itself;
+  - `data` → `/data` (owner 1000; the image fixes it): covers, the plugin, and what BookOrbit makes
+    itself;
   - `postgres` → `bookorbit-postgres` (owner 999; the image fixes it): accounts, settings, orders,
     reading progress and what it read about each book;
   - outside it, read only: Calibre's library, and SABnzbd's `/var/cache/sabnzbd/books` and
@@ -54,7 +63,8 @@
   `JWT_SECRET` (signs logins), `SETUP_BOOTSTRAP_TOKEN` (the first visit), and `EMAIL_ENCRYPTION_KEY`,
   `BOOK_REQUEST_ENCRYPTION_KEY` and `AI_ENCRYPTION_KEY`, which encrypt the credentials typed into its
   settings for a mail server, a book indexer or an AI provider: keep them, or those are lost. In its
-  database, so encrypted: the two indexers' keys (Ali's) and SABnzbd's API key (the agent copies it in).
+  database, so encrypted: the two indexers' keys and Z-Library's password (Ali's; its e-mail is there in
+  the clear), and SABnzbd's API key (the agent copies it in).
 - **Upstream:** [BookOrbit](https://bookorbit.app) ·
   [bookorbit/bookorbit](https://github.com/bookorbit/bookorbit)
 
@@ -68,7 +78,15 @@
   Calibre's layout (a folder per book, with its formats, `metadata.opf` and `cover.jpg`).
 - A source's *Test connection* says nothing of its key: it asks only what the indexer can do, which
   both tell anyone. A search does: a source whose key is wrong says so there. BookOrbit adds no source
-  without a key, so the agent gives each a stand-in, for Ali to type over.
+  without a key, so the agent gives each a stand-in, for Ali to type over. Z-Library's does log in, and
+  says how many downloads are left that day.
+- A plugin runs inside BookOrbit and can do all BookOrbit can, the other sources' keys included: read one
+  before it goes in.
+- Z-Library's releases score higher than nearly every Usenet post: the tiers alone keep them behind. A new
+  Usenet indexer goes into the first.
+- Z-Library's addresses get seized now and then. The current one is in the profile of
+  [its own account](https://mastodon.social/@Z_Lib_official); what a web search finds (`z-lib.id`) is often a
+  copy that collects logins.
 - It knows a release's job in SABnzbd by name, and takes one that the history calls completed for a
   download that's still there. So SABnzbd archives its completed jobs after 14 days, when the host
   empties the folders; else a book ordered again later would fail as "not readable".

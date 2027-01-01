@@ -7,8 +7,7 @@ minutes later it's on his shelf, checked, with the right series, number and cove
 
 **To start on it:** read `stacks/dmz/bookorbit/README.md`, `stacks/dmz/comics-agent/README.md` and ADR-0027.
 What holds there (Ali's word, what wakes the agent, how it speaks) holds here and isn't repeated. The
-ordering was rehearsed from end to end on 2027-01-01; that test is on the branch `books/rehearsal`, and
-step 1 takes it in.
+ordering has a test, `stacks/dmz/bookorbit/test`.
 
 ## What Ali decided (2027-01-01)
 
@@ -39,8 +38,8 @@ step 1 takes it in.
   that what came is the book asked for, and files it. Its website names only NZBGet; SABnzbd works too.
 - **The librarian:** Codex on Ali's ChatGPT plan through OpenAB, and `comics-tools`, which holds the keys and
   the rules. Manga joined it the same way.
-- **Room on docker-dmz:** 5 GB of memory, 93 GB on `/opt/appdata`, 11 GB on `/` (where downloads go), and 2
-  of Docker's 31 networks: step 1 takes one, and the test needs one while it runs there.
+- **Room on docker-dmz:** 5 GB of memory, 93 GB on `/opt/appdata`, 11 GB on `/` (where downloads go), and 1
+  of Docker's 31 networks, which the test needs while it runs there.
 
 ## The design
 
@@ -62,7 +61,8 @@ The stack keeps its name: its folders, its login and its networks hang on it.
 2. **Is it here?** Both libraries are asked first: an order alone doesn't notice. A collection counts for
    every book in it.
 3. **The order:** BookOrbit searches NZBGeek and altHUB, takes the best post above the floor, and files the
-   book as `Author/Series/02. Title (Year)`. When a post fails, it takes the next, three at most.
+   book as `Author/Series/02. Title (Year)`. When neither has one, it takes Z-Library's EPUB (ADR-0030). When
+   a post fails, it takes the next, three at most.
 4. **Nothing found:** `comics-tools` looks again by the title alone, as many posts leave the author out, then
    by series and number. One sound post is taken; of several, the librarian picks. Only then is he told.
 5. **Is it whole?** (below) If not, it goes, and the next post is tried.
@@ -207,36 +207,14 @@ All under `/api/v1`; the test's `order.py` makes most of these calls.
 
 ## Steps, a PR each
 
-1. **BookOrbit can order.** Start from
-   `git checkout origin/books/rehearsal -- stacks/dmz/bookorbit/test`.
-   - `stacks/dmz/bookorbit`: its own books, `/opt/appdata/bookorbit/books` → `/books/own`, with `ebooks` and
-     `audiobooks` in it; SABnzbd's two new folders, `/var/cache/sabnzbd/books` and `…/audiobooks`, read-only
-     at `/downloads/…`, SABnzbd's own paths; the network `door-sabnzbd`. Its Postgres's healthcheck asks
-     `-h 127.0.0.1`: an empty database once counted as ready too early.
-   - `stacks/dmz/clu`: SABnzbd joins `door-sabnzbd`. BookOrbit stays off CLU's network, where CLU has no login.
-   - `hosts/docker-dmz`: that network, and the folders: BookOrbit's 1000:1000; SABnzbd's 99:100, emptied of
-     what's older than 14 days. The agent makes them by hand before the merge (`runbooks/new-stack.md`).
-   - A workflow beside `.github/workflows/clu-patches.yml` runs the test (`run.sh --local`, a minute, no
-     internet) when the stack changes, so a BookOrbit update is tried before it merges.
-   - **The record, ADR-0029:** BookOrbit orders, and the comics librarian is the books' too (it adds to
-     ADR-0027 and ADR-0028). Ruled out: Bindery, Bookshelf and LazyLibrarian, which follow authors and order, as
-     a second library app beside BookOrbit; Shelfmark, which only searches and fetches; Calibre-Web Automated,
-     which takes in what it's given; Readarr, retired; `bookorbit-mcp`, which would put the key in the agent's
-     hands and can't pick a post or let in a held book; an agent for books alone, which wouldn't know his comics
-     and needs a login of its own.
-   - After the merge, the agent: SABnzbd's categories `books` and `audiobooks`, and its history kept no longer
-     than their folders (`stacks/dmz/clu/README.md` → Setup). In BookOrbit: today's library, *Books*, becomes
-     *Calibre*, and the new one, with its two folders, is *Books*; NZBGeek and altHUB, each with a stand-in for
-     its key, as BookOrbit takes no source without one; SABnzbd; the rules as in the test (the floor at 60 until
-     step 2 sets it).
-   - **Ali:** the two keys, in BookOrbit → Settings → Server → Requests → Sources: the pencil beside each, its
-     *API key*, *Save*. *Test connection* passes with any key, so the agent tries them with a search.
-   - **Done when** *Heroes* has come through it and opens in his app.
+1. **BookOrbit can order:** done (`stacks/dmz/bookorbit/README.md` → Ordering). *Heroes* was on the shelf 20
+   seconds after its order, and opens in Ali's app.
 2. **The 111 again, to compare.** No PR: its numbers go into the next one.
    - Into a library *Trial* (`/books/own/trial`), by the agent's own login. Twenty first, and a look; then the
      rest, spread out: CLU and the household's AIOStreams use the same two accounts, whose daily limits nobody
-     has looked up. Meanwhile he sees these books twice, or hides the library (Settings → You → Library
-     Visibility).
+     has looked up. From Usenet alone, as the floor is for its names; Z-Library, which allows few downloads a
+     day, is only searched for what Usenet doesn't have. Meanwhile he sees these books twice, or hides the
+     library (Settings → You → Library Visibility).
    - For each, beside Calibre's copy: found, alone or by hand; its score; the same text; whole; the cover; the
      series and number. Then the floor is set.
    - The check above is tried on the 105, and on ten copies spoiled on purpose: cut short, the first tenth
