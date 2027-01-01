@@ -74,6 +74,9 @@
 - A site that doesn't answer is asked again for ever, and the chapter waits. A copy that fails three times
   is ruled out, and the next site's taken; once every site's is, the chapter is given up. `comics-tools`
   has it try them all again after six hours, and tells the agent after a day.
+- A site added to a series is read in a job of its own, seconds later; what only that site has is unknown till
+  then, and comes by itself after it. `POST series/<id>/refresh` answers the job that's running, which leaves
+  out a site added since it began. `comics-tools` waits for it (`manga/sources`).
 - A chapter's site can count otherwise than the others (Pokémon Adventures' volumes, everywhere but at Weeb
   Central): such a site stays out of the series, or its chapters are filed as others.
 - Files of ours can be taken in as they are: laid in the recycle bin

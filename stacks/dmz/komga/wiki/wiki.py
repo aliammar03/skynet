@@ -1,12 +1,12 @@
 """komga-wiki: a manga chapter's own title, summary and release date in Komga,
 from the series' fan wiki, and from Wikipedia where the fan wiki has none. Komga's manga sources
 describe series, not chapters; fan wikis have a page per chapter. A series is linked when it has a
-link labelled "Wiki" in Komga, to its wiki's page for chapter 1, and one labelled "Chapters", to its
-Wikipedia list of chapters (the comics agent sets both: comics-tools' manga/wiki). The Wiki page's
-name gives the rest: "Chapter_1" → "Chapter_1126". For each chapter, the job reads its page through
-the wiki's MediaWiki API, takes the title from the infobox, the short summary as plain text and the
-release date, and writes them into Komga, locked: nothing overwrites them, and a chapter with all
-three is never read again. A chapter the fan wiki gives no date gets the day its volume came out in
+link labelled "Wiki" in Komga, to its wiki's page for chapter 1, and one labelled "Chapters", to the
+Wikipedia page that lists its chapters by volume (the comics agent sets both: comics-tools'
+manga/wiki). The Wiki page's name gives the rest: "Chapter_1" → "Chapter_1126". For each chapter, the
+job reads its page through the wiki's MediaWiki API, takes the title from the infobox, the short
+summary as plain text and the release date, and writes them into Komga, locked: nothing overwrites
+them, and a chapter with all three is never read again. A chapter the fan wiki gives no date gets the day its volume came out in
 Japan, and one it gives no title its English title, from the Wikipedia list, read at each start and
 weekly; an exact date found later replaces the volume's. A chapter whose page, title, summary or
 date isn't written yet is read again a week later (a day later in its first two weeks), and one
@@ -224,12 +224,12 @@ def volumes(wikitext):
     """({chapter number: (the day its volume came out in Japan, its English title)}, [sub-pages]) from
     a Wikipedia list of chapters: each {{Graphic novel list}}'s date and the chapters it holds,
     numbered as the page shows them: by a {{Numbered list}} (from its start=, else on from the list
-    before it in the volume, else from 1) or at the line's start ("*001.", "* Chapter 001:", or
-    "*008–011." for a run of chapters under one title, which none of them gets). A volume the page
+    before it in the volume, else from 1) or at the line's start ("*001.", "* Chapter 001:", "* Act 1 :",
+    or "*008–011." for a run of chapters under one title, which none of them gets). A volume the page
     numbers from 1 itself (its first list has no start=: 20th Century Boys') is counted on from the
     volumes before it in its table (a sequel's table starts again). A volume whose chapters aren't
     numbered is skipped, not guessed, and so is one numbered from 1 after it, the count lost. A long
-    series' list is split into sub-pages, "(1–186)" and on."""
+    series' list is split into sub-pages, "(1–186)" and on, which the page links to or shows as its own."""
     text, out = re.sub(r"<!--.*?-->", "", wikitext, flags=re.S), {}
     for table in re.split(r"\{\{\s*Graphic novel list/header", text, flags=re.I):
         before = 0  # the chapters in the table's volumes so far; None after one that isn't numbered
@@ -239,7 +239,7 @@ def volumes(wikitext):
             for key, value in fields.items():
                 if not key.startswith("chapterlist"):
                     continue
-                for a, b, e in re.findall(r"^\s*[*#]+\s*(?:Chapter\s+)?0*(\d+)(?:\s*[–-]\s*0*(\d+))?\s*[.:]\s*(.*)$", value, re.M):
+                for a, b, e in re.findall(r"^\s*[*#]+\s*(?:(?:Chapter|Act|Episode|Story)\s+)?0*(\d+)(?:\s*[–-]\s*0*(\d+))?\s*[.:]\s*(.*)$", value, re.M):
                     held += [(n, english(e) if not b else None) for n in range(int(a), int(b or a) + 1)]  # "008–011.": one entry
                 for numbered_list in templates(value, "Numbered list"):
                     start, entries = params(numbered_list)
@@ -255,7 +255,7 @@ def volumes(wikitext):
             before = max((n for n, _ in held), default=None)
             for n, title in held:
                 out.setdefault(n, (when, title))
-    return out, sorted(set(re.findall(r"\[\[\s*(List of [^\]|#]*? chapters \([^)\]]*\))", text)))
+    return out, sorted(set(re.findall(r"(?:\[\[|[:|])\s*(List of (?:(?!'')[^][{}|#\n])*? (?:chapters|volumes) \([^][{}|)]*\))", text)))
 
 
 def list_chapters(link, sleep):

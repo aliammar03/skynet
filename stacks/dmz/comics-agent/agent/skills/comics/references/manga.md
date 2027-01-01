@@ -2,8 +2,11 @@
 
 mangarr reads a few manga sites itself. A series comes from several of them at once, in an order: the
 first that has a chapter gives it, the others stand in where it has none or its copy fails. It fetches
-new chapters as they come out. Which sites it reads is Ali's call: tell him what's missing; never ask
-for one to be added on your own.
+new chapters as they come out.
+
+Which of its sites a series comes from is yours to choose, and to change when they fall short: a site more
+for one series needs no word. Which sites mangarr can read at all is Ali's: tell him what's missing; never
+ask for one more there on your own.
 
 ## Choosing the sites and their order
 
@@ -50,8 +53,8 @@ Comics go through CLU, never here.
   old one is kept for a week. No site's copy takes that one's place by itself any more, but for the official
   translation.
 - `manga/sources` changes the sites, or their order: name all it's to have. The chapters it follows are
-  fetched again where the new first one has them, so for a few chapters `manga/fill` with a `source` is
-  the lighter way.
+  fetched again where the new first one has them: a site added for a gap goes last, and what he has stays. For
+  a better copy of a few chapters, `manga/fill` with a `source` is the lighter way.
 - A chapter's own title and summary come from the series' fan wiki, once it's linked (`manga/wiki`); the
   sites know only the series. A chapter the wiki hasn't written yet is filled in later, by itself.
 - Gaps no site fills: report them by number. A series may skip numbers on purpose (an extra, a

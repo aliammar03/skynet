@@ -1287,6 +1287,16 @@ def wanted(c):
     return c["monitored"] and c["state"] != "cleaned"
 
 
+def ran(job):
+    """Whether one of mangarr's own jobs has ended, which this waits for."""
+    for _ in range(120):
+        if job["status"] not in ("queued", "started"):
+            return True
+        time.sleep(1)
+        job = mangarr("GET", f"commands/{job['id']}")
+    return False
+
+
 def search(sid, chapters=(), site=None):
     """mangarr looks for these chapters (none: all it's to have), among the copies it had given up on too (with `site`, by its link:
     that one's). What it found is queued when this returns."""
@@ -1294,13 +1304,9 @@ def search(sid, chapters=(), site=None):
     for b in mangarr("GET", f"blocklist?seriesId={q(sid)}") if theirs else ():
         if (b["seriesSourceId"], b["chapterUrl"]) in theirs:
             mangarr("DELETE", f"blocklist/{b['id']}")
-    run = mangarr("POST", f"series/{q(sid)}/search", {"chapterIds": [c["id"] for c in chapters]} if chapters else {})
-    for _ in range(120):
-        if run["status"] not in ("queued", "started"):
-            return True
-        time.sleep(1)
-        run = mangarr("GET", f"commands/{run['id']}")
-    raise Refused(504, "mangarr is busy with something else: again in a few minutes")
+    if not ran(mangarr("POST", f"series/{q(sid)}/search", {"chapterIds": [c["id"] for c in chapters]} if chapters else {})):
+        raise Refused(504, "mangarr is busy with something else: again in a few minutes")
+    return True
 
 
 # Whose copies are the publisher's own, as the sites have them: the official translation. A weekly manga's is out within days of
@@ -1434,6 +1440,8 @@ def manga_add(a):
 
 # A fan wiki's page for chapter 1: "Chapter_1", "Chapter_001" or "Chapter_1_(webtoon)"; komga-wiki reads
 # the others' names from it (stacks/dmz/komga/wiki/wiki.py).
+# A volume's numbered chapters on Wikipedia, as komga-wiki reads them (../../komga/wiki/wiki.py: volumes).
+NUMBERED = re.compile(r"\{\{\s*Numbered list\s*[|}]|^\s*[*#]+\s*(?:(?:Chapter|Act|Episode|Story)\s+)?\d+(?:\s*[–-]\s*\d+)?\s*[.:]", re.M | re.I)
 CHAPTER_1 = re.compile(r"(.*?/wiki/)(.*?)(?<!\d)(0*1)((?:[ _]\([^()]*\))?)")
 
 
@@ -1478,7 +1486,12 @@ def wiki_link(url, title):
     return max(((link, wiki_chapters(link)) for link in dict.fromkeys(links)), key=lambda x: x[1])
 
 
-@verb("POST", "/manga/wiki", "komga_id (a manga series in Komga, from library/find), and url (its fan wiki's page for chapter 1, or for volume 1 when it's filed by volume: …/wiki/Chapter_1, …/wiki/Chapter_1_(webtoon)) and/or chapters (its Wikipedia list of chapters: …/wiki/List_of_…_chapters) → linked in Komga (Wiki, Chapters), and locked once Komf has matched the series (locked: true), so its later matches keep them (locked: false: Komf hasn't matched it yet, and its match would drop them: link again after it has): within the hour komga-wiki fills each chapter's title, summary and release date from the fan wiki, and a chapter it has none for gets its volume's date and its English title from Wikipedia; answers what each page holds")
+def by_volume(wiki):
+    """Whether a manga is filed by volume: its fan wiki's link is to the page of volume 1."""
+    return bool(re.search("volume", urllib.parse.unquote(wiki or "").partition("/wiki/")[2], re.I))
+
+
+@verb("POST", "/manga/wiki", "komga_id (a manga series in Komga, from library/find), and url (its fan wiki's page for chapter 1, or for volume 1 when it's filed by volume: …/wiki/Chapter_1, …/wiki/Chapter_1_(webtoon)) and/or chapters (the Wikipedia page that lists its chapters by volume: …/wiki/List_of_…_chapters, or its own article) → linked in Komga (Wiki, Chapters), and locked once Komf has matched the series (locked: true), so its later matches keep them (locked: false: Komf hasn't matched it yet, and its match would drop them: link again after it has): within the hour komga-wiki fills each chapter's title, summary and release date from the fan wiki, and a chapter it has none for gets its volume's date and its English title from Wikipedia; answers what each page holds")
 def manga_wiki(a):
     sid = need(a, "komga_id")[0]
     url, listing = a.get("url"), a.get("chapters")
@@ -1486,11 +1499,13 @@ def manga_wiki(a):
         raise Refused(400, "missing: url or chapters")
     if url and (urllib.parse.urlsplit(url).scheme != "https" or not CHAPTER_1.fullmatch(urllib.parse.unquote(urllib.parse.urlsplit(url).path))):
         raise Refused(400, "url: the wiki's page for chapter 1, https://<wiki>/wiki/<its name>1, or …1_(webtoon)")
-    if listing and not re.fullmatch(r"https://[a-z-]+\.wikipedia\.org/wiki/List_of_.+_chapters(_\(.*\))?", urllib.parse.unquote(listing).replace(" ", "_")):
-        raise Refused(400, "chapters: Wikipedia's list, https://en.wikipedia.org/wiki/List_of_<series>_chapters")
+    if listing and not re.fullmatch(r"https://[a-z-]+\.wikipedia\.org/wiki/.+", listing):
+        raise Refused(400, "chapters: Wikipedia's page that lists them, https://en.wikipedia.org/wiki/List_of_<series>_chapters or its own article")
     s = call("GET", f"{KOMGA}/api/v1/series/{q(sid)}")
     if call("GET", f"{KOMGA}/api/v1/libraries/{q(s['libraryId'])}").get("name") != "Manga":
         raise Refused(400, "komga_id: a series in Komga's Manga library")
+    if listing and by_volume(url or next((x.get("url") for x in s["metadata"].get("links") or [] if (x.get("label") or "").lower() == "wiki"), None)):
+        raise Refused(409, "it's filed by volume, and that list counts chapters: the fan wiki's pages are all it needs")
     out, add = {"success": True, "series": s["metadata"].get("title") or s.get("name")}, {}
     if url:
         first = wiki_page(url, "sections")
@@ -1501,9 +1516,9 @@ def manga_wiki(a):
     if listing:
         text = wiki_page(listing, "wikitext")["wikitext"]
         out["volumes"] = len(re.findall(r"\{\{\s*Graphic novel list\s*[|}]", text, re.I))
-        out["sub_pages"] = len(set(re.findall(r"\[\[\s*(List of [^\]|#]*? chapters \([^)\]]*\))", text)))
-        if not out["volumes"] and not out["sub_pages"]:
-            raise Refused(404, "that page lists no volumes")
+        out["sub_pages"] = len(set(re.findall(r"(?:\[\[|[:|])\s*(List of (?:(?!'')[^][{}|#\n])*? (?:chapters|volumes) \([^][{}|)]*\))", text)))
+        if not out["sub_pages"] and not (out["volumes"] and NUMBERED.search(text)):
+            raise Refused(404, "that page doesn't say which chapters are in which volume: nothing there to link")
         add["chapters"] = {"label": "Chapters", "url": listing}
     links = [x for x in s["metadata"].get("links") or [] if (x.get("label") or "").lower() not in add]
     # Komf matches a series again whenever Komga's scan adds chapters to it, and replaces its links
@@ -1596,7 +1611,7 @@ def manga_fill(a):
     return begun(a, s, at, picked, **out, fetching=said(picked))
 
 
-@verb("POST", "/manga/sources", "series_id, sources: [[source, source_id], …], best first → the sites it comes from, these and no others: the first that has a chapter gives it, the others stand in. A chapter that's followed is fetched again where a better one has it")
+@verb("POST", "/manga/sources", "series_id, sources: [[source, source_id], …], best first → the sites it comes from, these and no others: the first that has a chapter gives it, the others stand in. A chapter that's followed is fetched again where a better one has it, and what only a new site has comes by itself (`not read yet`: a new site that doesn't answer now, and why; mangarr asks it again)")
 def manga_sources(a):
     sid, at = need(a, "series_id")[0], links(a)
     had, wanted = {(x["sourceId"], x["mangaUrl"]): x["id"] for x in manga_of(sid)["sources"]}, [(x["sourceId"], x["url"]) for x in at]
@@ -1607,8 +1622,14 @@ def manga_sources(a):
         if k not in wanted:
             mangarr("DELETE", f"series/{q(sid)}/sources/{i}")
     in_order(manga_of(sid), wanted)
-    mangarr("POST", f"series/{q(sid)}/refresh")
-    return {"sites": [x["sourceName"] for x in at]}
+    # It reads a new site's list in a job of its own; till that's done no site has what only the new one has (`manga/fill`). A site
+    # that came when the job had begun isn't in it: hence the second.
+    for _ in range(2):
+        ran(mangarr("POST", f"series/{q(sid)}/refresh"))
+        unread = {x["sourceName"]: x.get("lastError") for x in manga_of(sid)["sources"] if not x.get("lastSuccessAt")}
+        if all(unread.values()):
+            break
+    return {"sites": [x["sourceName"] for x in at], **({"not read yet": {site: why or "mangarr is busy: in a few minutes" for site, why in unread.items()}} if unread else {})}
 
 
 @verb("POST", "/manga/stop", "series_id → its downloads stop, and what hasn't come isn't asked for any more; what landed stays")
@@ -1705,8 +1726,8 @@ def library_shelf(a):
              "read": s["booksReadCount"], "reading": s["booksInProgressCount"], "status": s["metadata"].get("status"),
              "publisher": s["metadata"].get("publisher") or None, "genres": s["metadata"].get("genres", [])[:3]}
         if r["library"] == "Manga":  # for manga/wiki
-            labels = {(x.get("label") or "").lower() for x in s["metadata"].get("links") or []}
-            r.update(komga_id=s["id"], wiki="wiki" in labels, chapters="chapters" in labels)
+            links = {(x.get("label") or "").lower(): x.get("url") for x in s["metadata"].get("links") or []}
+            r.update(komga_id=s["id"], wiki="wiki" in links, chapters="filed by volume" if by_volume(links.get("wiki")) else "chapters" in links)
         return r
     return sorted(map(row, series), key=lambda r: (r["library"] or "", r["name"].lower()))
 
@@ -2444,17 +2465,18 @@ CHANGES_AT, BELL = "/state/changes.json", "/wake/cronjob.toml"  # BELL: the sche
 SOFT = 1600  # a comic whose pages are narrower is worth a sharper copy
 ISSUE = range(15, 101)  # how many pages an issue has: a preview has fewer, a collected edition more (ours: 15 to 60)
 MANGA = "/manga/mangarr"  # mangarr's library, as it's mounted here
+NOWHERE = ("missing", "failed")  # the kinds he's reminded of on Sundays, for as long as they can't be had
 WAKES = 8  # times a day the agent is woken, at most: a fault of ours or a loop of its own can't use up Ali's plan
 VAIN = 5  # rings, over eleven hours, that nobody came for: the agent can't be woken
 FAILED = re.compile("⚠\ufe0f?+(?! _Session expired)")  # how OpenAB begins its post for a turn that failed; that one is an answer
 # By kind of news: since when each thing is so (`seen`), what the agent has yet to see to (`due`), what of that it has been given
 # (`given`), what it has seen to, when and how often (`heard`), when the kind is next looked for (`at`), and what couldn't be,
-# since when and why (`blind`). Besides: every file of the library, with its size; the posts made here, which answer nobody; the
+# since when and why (`blind`); what's been looked for and is `nowhere`. Besides: every file of the library, with its size; the posts made here, which answer nobody; the
 # manga chapters the agent has asked for, by series, and the thread Ali asked in; what he's told by day: chapters that came, and
 # `lines`; when a missing issue was last sought; the posts a comic with small pages has been offered; of each manga's
 # chapters, by their numbers in mangarr, how far it's in the official translation (`stage`; "sent": the publisher's copy was sent
 # for); when the agent last came for its news, how often it was rung since, when it may be again, and when it was in the last day.
-CHANGES = {"seen": {}, "due": {}, "given": {}, "heard": {}, "at": {}, "blind": {}, "files": {}, "posts": [], "going": {}, "cards": {}, "lines": [],
+CHANGES = {"seen": {}, "due": {}, "given": {}, "heard": {}, "at": {}, "blind": {}, "nowhere": {}, "files": {}, "posts": [], "going": {}, "cards": {}, "lines": [],
            "sought": {}, "offered": {}, "official": {}, "came": 0, "rings": 0, "next": 0, "rung": []}
 NEWS = {}
 
@@ -2737,13 +2759,25 @@ def failed_chapters():
     return out
 
 
+@news("gaps", DAY, ripe=2 * DAY, again=(WEEK, 30 * DAY))
+def gaps():
+    """The chapters none of a manga's sites has, though they have later ones, from the first he's to have. One that's there in
+    parts is no gap."""
+    out = {}
+    for s in mangarr("GET", "series"):
+        chapters = chapters_of(s["id"]) if s["monitorNew"] == "all" else []
+        there, his = {int(c["numberSort"]) for c in chapters}, [int(c["numberSort"]) for c in chapters if wanted(c) or c.get("file")]
+        out.update({f"{s['id']} {n}": {"series": s["title"], "series_id": s["id"], "chapter": str(n)} for n in range(min(his), max(there)) if n not in there} if his else {})
+    return out
+
+
 @news("broken", DAY, again=(WEEK,))
 def broken():
     """The manga's chapters that aren't whole. The comics have the morning's look."""
     return {p: {"folder": os.path.dirname(p), "chapter": nth(p), "wrong": ails(w)} for p, w in unwhole("/manga")[0].items()}
 
 
-@news("unlinked", DAY, ripe=DAY, again=(30 * DAY,))
+@news("unlinked", DAY, ripe=DAY, again=(180 * DAY,))  # for some there's nothing to link, and it's long before there is
 def unlinked():
     """The manga without the links their chapters' titles and dates come from."""
     return {r["komga_id"]: {"series": r["name"], "komga_id": r["komga_id"], "lacks": [k for k in ("wiki", "chapters") if not r[k]]}
@@ -2862,7 +2896,7 @@ def deaf():
 @news("week", HOUR)
 def week():
     """For his digest, on Sundays from eleven: what the last seven days brought, and what waits for him. With neither, there's
-    none."""
+    none, whatever is still nowhere."""
     t, out = time.gmtime(time.time() + 5 * HOUR), {}
     if t.tm_wday != 6 or t.tm_hour < 11:
         return {}
@@ -2876,6 +2910,11 @@ def week():
         return {}
     if unread := {s["name"]: s["books"] - s["read"] for s in library_reading({})["series"] if s["read"] < s["books"]}:
         out["still to read of what he has begun"] = unread
+    nowhere = {}
+    for what in (x for its in CHANGES["nowhere"].values() for x in its):
+        nowhere.setdefault(what["series"], []).append({"n": what.get("issue") or what["chapter"]})
+    if nowhere:
+        out["looked for, and nowhere yet"] = {series: listed(ns) for series, ns in nowhere.items()}
     return {time.strftime("%Y-%m-%d", t): out}
 
 
@@ -2918,6 +2957,8 @@ def heed(kind, found):
             since, (last, times) = seen.setdefault(k, now) if again else now - ripe, heard.get(k, (0, 0))
             if now - since >= ripe and (not times or again and now - last >= again[min(times, len(again)) - 1]):
                 due[k] = what
+        if kind in NOWHERE:
+            CHANGES["nowhere"][kind] = [what for k, what in found.items() if now - seen[k] >= ripe]
 
 
 def ring():
@@ -2947,9 +2988,9 @@ def changes(a):
     now, out, before = time.time(), {}, False
     with LOCK:
         for kind, due in CHANGES["due"].items():
-            given, some = CHANGES["given"].get(kind, []), list(due.items())[:200]
+            given, some, heard = CHANGES["given"].get(kind, []), list(due.items())[:200], CHANGES["heard"].get(kind, {})
             if some:
-                out[kind] = alike([what for _, what in some])
+                out[kind] = alike([{**what, **({"seen to before": pkt(heard[k][0]).rsplit(" ", 1)[0]} if k in heard else {})} for k, what in some])
             for k, _ in some:
                 if k in given:  # the second time is the last, whatever comes of it
                     before = True

@@ -92,12 +92,14 @@ without one, does by rule what a rule can do, and writes the agent a prompt for 
 | It looks | For | By itself | The agent's |
 |---|---|---|---|
 | each hour | comics and chapters that came | what CLU or mangarr brought unasked is tested as a job's is, and gets its card. A comic that wears the cover Metron has for its issue, and has 15 to 100 pages, is what it's filed as | the others, once all of a series is in: the right issue and edition? |
-| each hour | issues on sale that he lacks | searched every 6 hours in the first week, beside CLU's nightly search | after two days with no good post: by hand, then once a week, then a month |
+| each hour | issues on sale that he lacks | searched every 6 hours in the first week, beside CLU's nightly search | after two days with no good post: by hand; again after a week, then once a month |
 | each hour | files waiting in `processed/` | filed, if CLU wants them | after an hour: a stray, or a better copy |
 | each hour | an issue left open in CLU's editor | back as it was after a day, and he's told | one that won't go back |
 | each minute while one runs | a manga the agent is fetching | | how it ended, at once: gaps, then its card |
 | each hour | chapters mangarr has given up, once every site failed it | all of them tried again, every 6 hours | after a day: another site |
-| each day | manga chapters that aren't whole, or a manga not linked to its fan wiki and chapter list | | mends them from another site, or links them |
+| each day | chapters none of a manga's sites has, though later ones are out | | after two days: another site; again after a week, then once a month |
+| each day | manga chapters that aren't whole | | another site's copy |
+| each day | a manga without its fan wiki or its list of chapters | | after a day: links what there is, and looks again after half a year |
 | each hour | a series he has read to its end | | one pick for what's next |
 | each day | manga chapters still in the fans' translation, or in the official one's small pages | the official copy once it's out, and in the end the book's pages (`stacks/dmz/mangarr`); Sunday's digest says which | what failed |
 | each week | comics whose pages are under 1,600 pixels wide | a sharper digital copy, once one is posted | |
@@ -105,10 +107,12 @@ without one, does by rule what a rule can do, and writes the agent a prompt for 
 | every 10 minutes | a fetch that got nowhere | | sorts it out |
 | each day | a series he follows with nothing new for three times as long as usual, and nothing announced | | on a break, over, or out where our sites don't see it |
 | each hour | CLU's nightly work switched off, or a manga none of whose sites answers | | after two days: another site, or he's told |
-| Sundays at 11:00 | what the week brought, and what waits for him | nothing of either: no digest | the digest |
+| Sundays at 11:00 | what the week brought, what waits for him, and what's still nowhere to be had | nothing of the first two: no digest | the digest |
 | always | an app that can't be asked | asks again | after 6 hours: what's down, and what that keeps from him |
 
-The agent reads what's new (`GET /changes`), sees to it, and says so (`POST /changes`). It comes by day
+The agent reads what's new (`GET /changes`, with the day it last saw to a thing that's back), sees to it, and
+says so (`POST /changes`), all in the back room's one conversation: a fresh one each time would need a thread
+of its own in `#comics` each time, to save 1 to 2% of the plan's five-hour window. It comes by day
 (08:00 to 23:00), at most every three hours and eight times a day; only an answer Ali waits for and a manga
 that's in can't wait. When it doesn't come it's rung again, later each time, and after half a day of that
 he's told in the desk. A turn that dies is given the same once more. What stands at the first look ever is
@@ -219,13 +223,14 @@ AniList's, its chapters and who translates which, and two inside pages of each c
 straight from the site through a preview in mangarr, which goes again, with their pixel size and KB.
 Nothing is added. The skill runs it before every manga it adds.
 
-`manga/wiki`: the series' fan wiki and its Wikipedia list of chapters, linked in Komga (the links
-labelled "Wiki", to the fan wiki's page for chapter 1, and "Chapters", each checked before it's
-set), and locked once Komf has matched the series: Komf matches it again each time Komga's scan
-adds chapters, and would replace them. `komga-wiki`, in Komga's stack, then writes each chapter's
+`manga/wiki`: the series' fan wiki and the Wikipedia page that lists its chapters by volume, linked in
+Komga (the links labelled "Wiki", to the fan wiki's page for chapter 1, and "Chapters", each checked
+before it's set), and locked once Komf has matched the series: Komf matches it again each time Komga's
+scan adds chapters, and would replace them. `komga-wiki`, in Komga's stack, then writes each chapter's
 title, summary and release date into Komga, a volume's date and the English title from Wikipedia
 where the fan wiki has none (`stacks/dmz/komga`). The skill links both for every manga it adds, and for
-any other that lacks one.
+any other that lacks one. For many, one of the two doesn't exist (of Goodnight Punpun, Wikipedia doesn't
+say which chapters a volume holds), and one that's filed by volume needs no list of chapters.
 
 The cover check lays a comic's first two pages beside Metron's picture, whose address is in CLU's patched
 `issue-dates` route. An old scan, or an issue's other cover, can be too unlike it though it's right (25 of
