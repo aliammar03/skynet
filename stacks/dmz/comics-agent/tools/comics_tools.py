@@ -829,6 +829,15 @@ def numbers(text):
     return {float(n) for n in out if not 1900 <= n <= 2099}
 
 
+def of_issue(n, series, f):
+    """Whether a file's name is an issue's: its number, and the series' name, all of it. In an event half the files have a word in
+    common, and "House of M - Avengers (2008) #004" isn't House of M's fourth. Nor is the 5 of "03 (of 5)" a number of its own."""
+    f, n = re.sub(r"(?i)\bof \d+|\.\w+$", "", re.sub(r" \(\d\)(?=\.\w+$)", "", f)), num(n)
+    name = lambda t: plain(re.sub(r"(?i)\b(the|and)\b", "", t))  # noqa: E731
+    head = re.split(r"[(\[#]", f)[0]
+    return (n in numbers(f) if isinstance(n, float) else n in plain(f)) and name(series) in {name(head), "#" not in f and name(re.sub(r"\s\d+(\.\d+)?\s*$", "", head))}
+
+
 def num(n):
     """An issue's number, as numbers() reads it; another name ("Annual 1") as plain text."""
     try:
@@ -2007,9 +2016,14 @@ def waiting():
 
 
 def fresh(it):
-    """The files that came into processed/ for an issue since its post was taken."""
+    """The files that came into processed/ for an issue since its post was taken: under its own name, or else, since a post calls
+    its file what it likes, any with its number that isn't plainly another's some job is at."""
     n = num(it["n"])
     new = [f for f, at in waiting().items() if it["there"].get(f) != at and (n in numbers(f) if isinstance(n, float) else n in plain(f))]
+    if own := [f for f in new if of_issue(n, it["series"], f)]:
+        return own
+    others = {(x["n"], x["series"]) for j in running() for x in j["items"]} if new else ()
+    new = [f for f in new if not any(of_issue(*x, f) for x in others)]
     return [f for f in new if named(it["series"], f)] or new
 
 
@@ -2018,6 +2032,12 @@ def spoken_for():
     with LOCK:
         asked = {s[4] for p in open_questions().values() for x in p["parts"] for s in x["steps"] if s[0] == "clu-replace"}
     return asked | {f"{PROCESSED}/{f}" for j in running() for it in j["items"] if it["state"] in ("clu", "coming", "ready") for f in fresh(it)}
+
+
+def lying(series, n):
+    """A copy of an issue that waits in processed/ and is nobody's, or None."""
+    mine = spoken_for() if (there := [f"{PROCESSED}/{f}" for f in sorted(waiting()) if f.lower().endswith(".cbz") and of_issue(n, series, f)]) else ()
+    return next((p for p in there if p not in mine), None)
 
 
 def kept(old):
@@ -2058,7 +2078,7 @@ def start(items, **about):
     WAKE.set()
 
 
-@verb("POST", "/comics/get", f"series_id (from find), [issues: [numbers]; else every one on sale that he lacks], [posts: {{number: [ids from search, best first]}}: yours, before CLU's choice], [wrong: what he has under that number is another comic, so the right one won't look like it: the number it really is if he has that one too, else true], [follow: false: these issues only; else CLU follows a new series from here on]; for an arc, arc (from comics/arcs) and which: [the series_ids he wants of it], or \"all\"; or your own: name, and series: [{{series_id, issues}}, …] in reading order (one may come several times): what he has of it stays as it is, and it gets a reading list in Komga, in order; [{HIS}] → fetched, checked and put in place while you talk: the next post when one fails, is damaged or lacks pages; an issue he lacks is filed, for one he has the copy goes in if it's proven better, else he's asked, with a picture. The card is posted by itself, where he asked or in the desk. Answers at once, with what it left out and why")
+@verb("POST", "/comics/get", f"series_id (from find), [issues: [numbers]; else every one on sale that he lacks], [posts: {{number: [ids from search, best first]}}: yours, before CLU's choice; for one he lacks also the path of a .cbz waiting in /downloads/processed, whatever it's called], [wrong: what he has under that number is another comic, so the right one won't look like it: the number it really is if he has that one too, else true], [follow: false: these issues only; else CLU follows a new series from here on]; for an arc, arc (from comics/arcs) and which: [the series_ids he wants of it], or \"all\"; or your own: name, and series: [{{series_id, issues}}, …] in reading order (one may come several times): what he has of it stays as it is, and it gets a reading list in Komga, in order; [{HIS}] → fetched, checked and put in place while you talk: the next post when one fails, is damaged or lacks pages; an issue he lacks is filed, for one he has the copy goes in if it's proven better, else he's asked, with a picture. The card is posted by itself, where he asked or in the desk. Answers at once, with what it left out and why")
 def comics_get(a):
     h, items, left, followed = heard(a) if a.get("message_id") else None, [], {}, []
     if a.get("arc"):
@@ -2105,14 +2125,21 @@ def comics_get(a):
                 with LOCK:
                     lift(h, {f"replace {old}"})
                     keep()
-            if why := barred(sid, n, old) or (None if old or n in sale else "not on sale yet" if n in st else "CLU knows no such issue"):
+            here = next((inside(p) for p in picks.get(num(n)) or () if str(p).startswith("/")), None)
+            if here and not (here.startswith(f"{PROCESSED}/") and here.lower().endswith(".cbz") and os.path.isfile(here) and here not in spoken_for()):
+                raise Refused(400, f"#{n}: {here} is no .cbz in /downloads/processed that's nobody's (comics/downloads has those)")
+            why = barred(sid, n, old) or (None if old or n in sale else "not on sale yet" if n in st else "CLU knows no such issue")
+            here = None if why else here or lying(series, n)
+            if old and here:
+                why = f"another copy of it is here already, {here}: look at both (comics/look), then comics/replace with it, or comics/trash it"
+            if why:
                 left[f"{series} {n}"] = why
                 if h and why == ON_ITS_WAY:
                     hasten(sid, n, h)
                 continue
             taken.append(n)
             items.append(issue(sid, series, title, n, (days.get(old) if old else sale[n]) or {}, old, [mark(RESULTS[r]) for r in picks.get(num(n)) or () if r in RESULTS],
-                               his=his, wrong=wrong.lower() not in ("", "false"), really=[really, found[really]] if really and found[really] != old else None, hurt=(JOBS["broken"].get(old) or {}).get("wrong")))
+                               his=his, wrong=wrong.lower() not in ("", "false"), really=[really, found[really]] if really and found[really] != old else None, hurt=(JOBS["broken"].get(old) or {}).get("wrong"), **({"here": here} if here else {})))
         if back := [n for n in taken if n in skipped]:
             comics_skip({"series_id": sid, "issues": back, "undo": True})
         stays = was == "there" and bool(found) or (was != "unfollowed" if follow is None else follow)  # what he follows and has does, whatever he wants now
@@ -2222,6 +2249,8 @@ def fetch(j):
     for it in [it for it in j["items"] if it["state"] in OPEN and it.get("after", 0) <= time.time()]:
         if it["state"] == "coming":
             trying([it], lambda it=it: arrive(it, taken))
+        elif it["state"] == "next" and it.get("here"):
+            trying([it], lambda it=it: take_in(it))
         elif it["state"] == "next" and (it["old"] or it["picks"]):
             trying([it], lambda it=it: seek(it))
         else:
@@ -2309,6 +2338,23 @@ def filed(it, path):
         if it.get("post"):
             JOBS["bad"][mark(it["post"])] = "damaged" if "damaged" in wrong else "short"
         it.update(old=path, hurt=wrong, filed=True, state="next", picks=[], searched=False)
+
+
+def take_in(it):
+    """A copy that lay in processed/ under a name CLU doesn't know the issue by gets one it does, and CLU files it as any other.
+    Gone meanwhile, and the issue is fetched like the rest."""
+    path, now = it["here"], time.time()
+    if os.path.isfile(path):
+        name, there = os.path.basename(path), waiting()
+        there.pop(name, None)
+        it.update(there=there, post=[name[:-4], os.path.getsize(path)], download="", since=now, down=now)
+        new = f"{PROCESSED}/" + re.sub(r'[\\/*?"<>|#]+', " ", it["title"].replace(":", " -")) + f" #{HALF.sub('0.5', it['n'])}.cbz"
+        if new != path:
+            call("POST", f"{CLU}/rename", {"old": path, "new": new})
+        it["state"] = "coming"
+    del it["here"]
+    if it["state"] == "coming":
+        comics_file({})
 
 
 def seek(it):
@@ -2453,7 +2499,8 @@ def settle(j):
     ready = [it for it in ready if it["state"] == "ready"]
     for sid, proven in dict.fromkeys((it["sid"], it["proven"]) for it in ready):
         its = [it for it in ready if (it["sid"], it["proven"]) == (sid, proven)]
-        for path in {f"{PROCESSED}/{f}" for it in its for f in waiting() if num(it["n"]) in numbers(f) and named(it["series"], f)} - {it["new"] for it in ready}:
+        names = [its[0]["series"], *comics_aliases({"series_id": sid})["aliases"]]  # as CLU finds a copy
+        for path in {f"{PROCESSED}/{f}" for it in its for f in waiting() if any(of_issue(it["n"], name, f) for name in names)} - {it["new"] for it in ready}:
             step(["clu-file", path])  # an older copy of the same issue, which CLU could take for this one
         try:
             r = swap(sid, [{"issue": it["n"], "path": it["new"]} for it in its], {}, proven)

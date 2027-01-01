@@ -543,6 +543,8 @@ class World:
                 shutil.rmtree(f) if os.path.isdir(f) else os.remove(f)
             return {"success": True, "results": [{"success": True}]}
         if path == "/rename":
+            if os.path.exists(body["new"]):
+                raise CT[0].Refused(400, "Destination already exists")
             os.rename(body["old"], body["new"])
         if path == "/api/trash/info":
             return {"size": 0, "max_size": self.holds}

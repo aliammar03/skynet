@@ -316,12 +316,23 @@ check("arc-issues", "a story arc's by the day they went on sale, or by cover dat
       got == {177: [(1, "1"), (1, "2"), (5, "1")], 178: [(5, "1"), (1, "1"), (1, "2")]}, got)
 check("arc-issues", "one Metron doesn't have is said to be missing", web.get("/api/skynet/arc/list/1").status_code == 404)
 
+# --- a file whose name CLU can't place, under one it can (comics-tools' comics/get leans on it) ---------
+
+odd, ronin = "/downloads/processed/Book Three (2021).cbz", "TMNT - The Last Ronin (2020)"
+comic(odd)
+web.post("/api/scan-downloads")
+left = os.path.exists(odd)
+got = web.post("/rename", json={"old": odd, "new": f"/downloads/processed/{ronin} #3.cbz"}).get_json()
+web.post("/api/scan-downloads")
+check("CLU's own rename", "a file it can't place is filed once it has its issue's name",
+      left and got.get("success") and os.path.exists(f"/data/IDW Publishing/{ronin}/{ronin} #003.cbz"), (left, got, os.listdir("/downloads/processed")))
+
 # --- a swap (CLU's own; comics-tools' comics/replace leans on it) -----------------------------------
 
 old = "/data/DC Comics/Watchmen (1986)/Watchmen (1986) #005.cbz"
 if not os.path.exists(old):
     comic(old)
-comic("/downloads/processed/Watchmen (1987) #005.cbz", pages=9)
+comic("/downloads/processed/Watchmen (1987) #005 (1).cbz", pages=9)  # as CLU calls a second copy
 web.post("/api/problem-files/replace", json={"path": old, "series": "Watchmen", "issue": "5"})
 got = web.post("/api/problem-files/replacements/apply", json={}).get_json()["changed"]
 pages = len(zipfile.ZipFile(old).namelist()) if os.path.exists(old) else 0

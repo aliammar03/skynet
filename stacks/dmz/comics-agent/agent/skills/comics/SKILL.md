@@ -172,6 +172,8 @@ For an issue `comics/get` found nothing for, or a better copy you have in mind.
 1. `search` with the series, the issue number and the **cover** year (`changes` gives it; `cover_date`
    in `wanted`).
    Nothing right: the name posts use may be another one: `aliases`, then search again.
+   `search` sees Usenet alone, `comics/get` GetComics too, which files an event's tie-ins under the event
+   ("House of M – Mutopia X"): add that name to the series' `aliases`, then `comics/get` it again.
 2. Judge the posts yourself (`references/judging.md`); CLU's score is only a hint.
 3. `comics/get` the issue with the right ones in `posts`, best first: digital over scan, then the
    bigger file.
@@ -209,14 +211,17 @@ Fix it yourself, then say what was wrong and that it's fixed, in a line.
 - **A comic he says is broken, short or wrong:** look at it, then `comics/get` that issue with his
   message's ids: a whole copy takes its place.
 - **A stray in `processed/`** (a duplicate, another series' issue, a broken or wrong post): look at it;
-  no use: `comics/trash` its path, at once. A wanted issue CLU can't match, or a better copy of an
-  owned one, is not a stray. `spoken_for` ones are a job's: leave them.
+  no use: `comics/trash` its path, at once. Two kinds are no strays: an issue he lacks that CLU doesn't
+  know by the file's name goes in by its path (`comics/get`, in `posts`), and a better copy of one he has
+  by `comics/replace`. `spoken_for` ones are a job's: leave them.
 - **An issue CLU's editor left unpacked** (Ali pressed Edit in CLU and never saved): untouched for a day,
   it goes back as it was by itself, and he's told. Its unpacked pages, his edits with them, wait in CLU's
   trash. `comics/unpacked` lists the ones still open.
-- **The wrong comic file** (another issue, another edition, a preview): `search` for the right one, then
-  `comics/get` it with that in `posts` and `wrong`: the number it really is if he has that one too, else
-  `true`.
+- **The wrong comic file** (another issue, a preview): `search` for the right one, then `comics/get` it
+  with that in `posts` and `wrong`: the number it really is if he has that one too, else `true`.
+- **Another edition of the right one** (a Director's Cut, a collection) is not `wrong`: the same pages are
+  in both. The issue as it came out reads better: `comics/replace` if it waits in `processed/`, else
+  `comics/get` with its posts in `posts`. He's asked, as pages of his go: tell him which (a script, sketches).
 - **The wrong manga:** if it's still downloading, `manga/stop`; ask about `manga/trash` with `whole`; on his
   yes, add the right one. The right one from the wrong site: `manga/sources`.
 - **Bad chapters** (missing pages, another language, blurred): `manga/status` with their `numbers` for the
@@ -238,10 +243,10 @@ to. What needs no judgement it does alone. You can't wake yourself: never promis
    | Kind | What it is | Yours to do |
    |---|---|---|
    | `unanswered` | Ali said it, or reacted, and got no answer: a restart took it | answer him now, there |
-   | `comics` | comics that came and may not be what they're filed as: the cover isn't the one Metron has, or the length isn't an issue's | `GET /comics/look` with `came`: every cover beside what it's filed as. Right (an issue can have several covers, and an old scan looks unlike any): done, look no further. Another issue or edition: The wrong comic file. `told: false`: its card |
+   | `comics` | comics that came and may not be what they're filed as: the cover isn't the one Metron has, or the length isn't an issue's | `GET /comics/look` with `came`: every cover beside what it's filed as. Right (an issue can have several covers, and an old scan looks unlike any): done, look no further. Another issue, or another edition: Fixing what went wrong. `told: false`: its card |
    | `missing` | on sale for two days, and found nowhere | Find it by hand |
    | `stuck` | a fetch that got nowhere, and `why` | sort that out, then `comics/get` it again |
-   | `strays` | files in `processed/` CLU won't take | a better copy of one he has: `comics/replace`. Else: A stray in `processed/` |
+   | `strays` | files in `processed/` CLU won't take | one he lacks, a better copy of one he has, or a stray: A stray in `processed/` |
    | `unpacked` | an issue CLU's editor left open that wouldn't go back, and `why` | sort that out, then `POST` its `path` to `comics/unpacked`, and `/rescan` |
    | `downloads` | a manga of yours that has ended: how much came, what failed, what isn't whole, the thread he asked in | Manga, from step 3, then its card there; with no thread, he asked for nothing: no card. `sent for by itself`: what failed, once more with `manga/fill` from Weeb Central, then leave it; no word of it |
    | `failed` | a chapter mangarr has tried to get from every site for a day, and `why` | another site for it (Manga, step 3) |

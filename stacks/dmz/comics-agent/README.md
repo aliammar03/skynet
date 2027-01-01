@@ -94,7 +94,7 @@ without one, does by rule what a rule can do, and writes the agent a prompt for 
 |---|---|---|---|
 | each hour | comics and chapters that came | what CLU or mangarr brought unasked is tested as a job's is, and gets its card. A comic that wears the cover Metron has for its issue, and has 15 to 100 pages, is what it's filed as | the others, once all of a series is in: the right issue and edition? |
 | each hour | issues on sale that he lacks | searched every 6 hours in the first week, beside CLU's nightly search | after two days with no good post: by hand; again after a week, then once a month |
-| each hour | files waiting in `processed/` | filed, if CLU wants them | after an hour: a stray, or a better copy |
+| each hour | files waiting in `processed/` | filed, if CLU wants them | after an hour: a stray, a better copy, or an issue he lacks under a name CLU doesn't know |
 | each hour | what has come since of an arc | put on its reading list | |
 | each hour | an issue left open in CLU's editor | back as it was after a day, and he's told | one that won't go back |
 | each minute while one runs | a manga the agent is fetching | | how it ended, at once: gaps, then its card |
@@ -132,6 +132,8 @@ runs, has a check for each):
 - **An issue he lacks:** CLU's own search and filing, the next post when one fails or is damaged; once every
   post on Usenet has, CLU is asked again, and goes on to GetComics. **One he has:** the posts CLU accepts, or
   the agent's picks, one after another, until one is good.
+- **What's here already** is used first. A copy left in `processed/` of an issue he lacks is filed, under any
+  name once the agent says which issue it is; one of an issue he has is for the agent to lay beside his.
 - **Every file is tested,** one CLU found by itself too: it opens to its end, and no number is missing
   between its pages'. One that fails goes to CLU's trash, the next post is taken, and that one never again.
 - **It's laid beside his copy,** page by page, by how they look. It goes in by itself when nothing of his is
