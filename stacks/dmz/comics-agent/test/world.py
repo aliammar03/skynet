@@ -126,7 +126,7 @@ class World:
         os.makedirs(NEW)
         os.makedirs("/downloads/temp")
         self.followed, self.issues, self.skipped, self.usenet, self.damaged = set(), {}, {}, {}, set()
-        self.rows, self.ops, self.trash, self.claims, self.grabbed, self.messages, self.acts, self.read = [], {}, [], [], [], [], [], {}
+        self.rows, self.ops, self.trash, self.claims, self.grabbed, self.messages, self.acts, self.read, self.failed = [], {}, [], [], [], [], [], {}, []
         self.shelf, self.ages, self.down, self.holds, self.files_at_once = set(), {}, set(), 10**9, True
         self.links, self.finished = {}, {}  # Komga's links of a manga, and how many of a series he has read
         self.ids, self.readlists, self.arcs = {}, {}, {}  # Komga's books, by file, and its reading lists; Metron's arcs
@@ -372,7 +372,8 @@ class World:
 
     # the posts, and what becomes of them
     def post(self, sid, n, title="", size=50, score=85, fate="", site="usenet", **makes):
-        """A post of an issue. `fate`: "fails", "hangs", or "damaged" as CLU finds it; what it `makes`: how the comic in it is."""
+        """A post of an issue, on Usenet or GetComics. `fate`: "fails", "hangs", or "damaged" as CLU finds it; what it `makes`:
+        how the comic in it is."""
         post = {"title": f"{NAMES[sid][0]} {n} {title}".strip(), "size": size * 10**6, "score": score, "decision": "ACCEPT" if score >= 40 else "REJECT", "fate": fate, "site": site,
                 "makes": {"what": f"{sid} {n}", **makes}}
         self.usenet.setdefault((sid, str(n)), []).append(post)
@@ -399,6 +400,7 @@ class World:
             if r["steps"] < self.takes.get(r["issue"], 3) or r["post"]["fate"] == "hangs":
                 continue
             if r["post"]["fate"]:
+                self.failed.append(r["post"])
                 r.update(status="failed", error={"fails": "Aborted, cannot be completed", "damaged": "The post is damaged: 005.jpg"}[r["post"]["fate"]])
                 if r["next"]:
                     self.take(r["sid"], r["issue"], r["next"])
@@ -501,7 +503,8 @@ class World:
             return [{"path": self.file(s, n), "number": n, "series_id": s, **i, "image": "https://static.metron.cloud/" + urllib.parse.quote(self.metron[s, n]) if (s, n) in self.metron else None}
                     for s in self.issues for n, i in self.issues[s].items() if os.path.exists(self.file(s, n)) and self.file(s, n) not in self.unlisted]
         if m := re.fullmatch(r"/api/skynet/arc/(\w+/\d+)", path):
-            return self.arcs.get(m[1]) or refuse(404, "Metron has nothing there, or does not answer")
+            x = self.arcs.get(m[1]) or refuse(404, "Metron has nothing there, or does not answer")
+            return {**x, "by": {"CBRO": "Comic Book Reading Orders", "LOCG": "League of ComicGeeks"}.get(x["by"])}  # its search has the initials
         if m := re.fullmatch(r"/api/reading-lists/metron-browse(-arcs)?", path):
             kind, key = ("arc", "results") if m[1] else ("list", "lists")
             return {"success": True, key: [{"id": int(k.split("/")[1]), "name": x["name"], **({"attribution_source": x["by"]} if key == "lists" else {})} for k, x in self.arcs.items() if k.startswith(kind) and ask["search"].lower() in x["name"].lower()]}
@@ -520,8 +523,9 @@ class World:
         if path == "/download_status_all":
             return {r["download_id"]: {"status": "in_progress" if r["status"] == "downloading" else r["status"]} for r in self.rows if r["post"]["site"] == "getcomics"}
         if path.endswith("/check-missing"):
-            for n in self.lacks(sid):
-                if good := [p for p in self.usenet.get((sid, n), []) if p["decision"] == "ACCEPT"]:
+            for n in self.lacks(sid):  # GetComics only when Usenet has no post it may take; it never takes a failed one again
+                good = [p for p in self.usenet.get((sid, n), []) if p["decision"] == "ACCEPT" and p not in self.failed]
+                if good := [p for p in good if p["site"] == "usenet"] or good:
                     self.take(sid, n, good)
             self.ops["o1"] = 3
             return {"success": True, "op_id": "o1"}

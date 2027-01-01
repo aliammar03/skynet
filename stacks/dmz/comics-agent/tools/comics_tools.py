@@ -1834,8 +1834,9 @@ AT_ONCE = 200  # issues of an arc: Metron has orders of a whole universe, thousa
 
 
 def ordered(kind, by=None):
-    """Whose order an arc of Metron's is in, for the agent and for the list's own words in Komga."""
-    return "the order it came out in" if kind == "arc" else f"the order of {ORDERS[by]}" if by in ORDERS else "a reader's own order"
+    """Whose order an arc of Metron's is in, for the agent and for the list's own words in Komga. Metron's search has the site's
+    initials, the list itself its name."""
+    return "the order it came out in" if kind == "arc" else f"the order of {ORDERS.get(by, by)}" if by else "a reader's own order"
 
 
 def arc_of(key):
@@ -2107,11 +2108,14 @@ def comics_get(a):
         if back := [n for n in taken if n in skipped]:
             comics_skip({"series_id": sid, "issues": back, "undo": True})
         stays = was == "there" and bool(found) or (was != "unfollowed" if follow is None else follow)  # what he follows and has does, whatever he wants now
+        if follow:
+            JOBS["until"] = [s for s in JOBS["until"] if s != sid]
         if stays and not taken and was != "there":
             followed.append(title)
-        elif not stays and not taken:
-            comics_follow({"series_id": sid, "follow": False})
-        elif not stays:
+        elif not stays and sid not in JOBS["until"]:  # in it, CLU follows it for what he asked for before, and has to go on
+            if not taken:
+                comics_follow({"series_id": sid, "follow": False})
+                continue
             if rest := [n for n in lacks if n not in taken]:  # which CLU would take along
                 comics_skip({"series_id": sid, "issues": rest})
             JOBS["until"] = sorted({*JOBS["until"], sid})
@@ -2244,18 +2248,20 @@ def post_of(it, taken):
 
 
 def clu_fetches(j, sid, its, taken):
-    """Issues he lacks: CLU's own search takes them, from Usenet with the next post when one fails, then from GetComics, and
-    files them."""
-    now, at = time.time(), j.setdefault("clu", {})
-    if str(sid) not in at:
+    """Issues he lacks: CLU's own search takes them, from Usenet with the next post when one fails, and files them. It goes on to
+    GetComics only for what it finds no post of: so once all it took have failed, which it then leaves alone, it's asked again;
+    and when it has been restarted, and has forgotten what it took."""
+    now, at, known, taken = time.time(), j.setdefault("clu", {}), set(taken), list(taken.values())
+    failed = lambda its: {d["download_id"] for it in its for d in rows(it, taken) if d["status"] == "failed"}  # noqa: E731
+    c = at.get(str(sid))
+    if not c or c.get("again"):
         try:
-            at[str(sid)] = {"op": call("POST", f"{CLU}/api/series/{sid}/check-missing")["op_id"], "since": now, "busy": now}
+            c = at[str(sid)] = {"op": call("POST", f"{CLU}/api/series/{sid}/check-missing")["op_id"], "since": now, "busy": now, "dead": sorted(failed(its))}
         except Refused as e:
             if e.status != 409:  # 409: it's at that series already; once that's done
                 raise
             return
-    c, st = at[str(sid)], collection(sid)["issue_status"]
-    taken = list(taken.values())
+    st = collection(sid)["issue_status"]
     for it in its:
         it["state"] = "clu"
         if path := (st.get(it["n"]) or {}).get("file_path"):
@@ -2263,6 +2269,7 @@ def clu_fetches(j, sid, its, taken):
             filed(it, path)
     if not (left := [it for it in its if it["state"] == "clu"]):
         return
+    c["took"] = sorted({*c.get("took", ()), *(d["download_id"] for it in left for d in rows(it, taken))})
     busy = (call("GET", f"{CLU}/api/operation/{q(c['op'])}").get("operation") or {}).get("status") == "running" \
         or any(d["status"] in ("downloading", "queued") for it in left for d in rows(it, taken)) \
         or any(d.get("status") in ("queued", "in_progress", "retry_pending") for d in call("GET", f"{CLU}/download_status_all").values()) \
@@ -2275,6 +2282,8 @@ def clu_fetches(j, sid, its, taken):
     elif now - c["busy"] >= QUIET and not c.get("filed"):  # what came and wasn't taken for one it wants, once more
         comics_file({})
         c.update(filed=True, busy=now)
+    elif now - c["busy"] >= QUIET and (failed(left) - {*c.get("dead", ())} or {*c["took"]} - known):
+        c["again"] = True
     elif now - c["busy"] >= QUIET:
         for it in left:
             it.update(state="none", tried={d["download_id"]: why_failed(d) for d in rows(it, taken) if d["status"] == "failed"})
@@ -2505,13 +2514,13 @@ BAD = {"damaged": "was damaged", "short": "lacked pages too", "failed": "wouldn'
 
 def card(j):
     """What a finished job has to say, and the comics whose covers go with it; "" when it's nothing worth hearing."""
-    paragraphs, files, quiet = [], [], j.get("quiet")
+    paragraphs, files, quiet, arc, lacking, late = [], [], j.get("quiet"), j.get("name"), [], []
     for sid in dict.fromkeys(it["sid"] for it in j["items"]):
         its, said = [it for it in j["items"] if it["sid"] == sid], []
         be = lambda some, one="is", more="are": one if len(some) == 1 else more  # noqa: E731
         came = [it for it in its if it["state"] == "in" or it.get("filed")]
         of = lambda state, test=lambda it: True, its=its, came=came: [it for it in its if it not in came and it["state"] == state and test(it)]  # noqa: E731
-        if came:
+        if came and not arc:
             said.append(f"{listed(came)} {be(came)} in{quality(came)}.")
         for it in [it for it in came if it["state"] in ("none", "stuck")]:
             said.append(f"The only copy of {listed([it])} I could get {ails(it['hurt'])}. I'll look for a whole one every week.")
@@ -2523,7 +2532,8 @@ def card(j):
             sharper = all(it["beside"]["wider"] >= SHARPER for it in better)
             said.append(f"{listed(better)}: {be(better, 'a ', '')}{'sharper' if sharper else 'new'} {be(better, 'copy is', 'copies are')} in{quality(better)}.")
         if lacked := of("none", lambda it: not it["old"]) if not quiet else []:
-            said.append(f"{listed(lacked)} {be(lacked)} nowhere to be found right now. I'll keep looking.")
+            lacking.append(f"{its[0]['title']} {listed(lacked)}")
+            said += [f"{listed(lacked)} {be(lacked)} nowhere to be found right now. I'll keep looking."] * (not arc)
         for it in of("none", lambda it: it.get("hurt")) if not quiet else ():
             said.append(f"{listed([it])}: I can't get you a whole copy right now, {nowhere(list(it['tried'].values()))}. I'll look again every week and tell you when there's one.")
         if astray := of("none", lambda it: it.get("wrong")):
@@ -2531,16 +2541,23 @@ def card(j):
         if same := of("none", lambda it: it["old"] and not it.get("hurt") and not it.get("wrong")) if j.get("his") else []:
             said.append(f"{listed(same)}: I found nothing better than what you have.")
         if stuck := of("stuck") if not quiet else []:
-            said.append(f"{listed(stuck)} {be(stuck)} taking longer than {be(stuck, 'it', 'they')} should. I'm on it.")
+            late.append(f"{its[0]['title']} {listed(stuck)}")
+            said += [f"{listed(stuck)} {be(stuck)} taking longer than {be(stuck, 'it', 'they')} should. I'm on it."] * (not arc)
         got = [it["path"] for it in its if it["state"] == "swapped" or it in came]
         files += got
         if said:
-            home = attempt(on_shelf, os.path.dirname(got[0])) if got and not j.get("list") else None
+            home = attempt(on_shelf, os.path.dirname(got[0])) if got and not arc else None
             link = f" [Read it](<https://komga.aliammar.net/series/{home['id']}>)" if home else ""
             paragraphs.append(f"**{its[0]['title']}** {' '.join(said)}{link}")
-    if j.get("name") and paragraphs:
-        whole = all(it["state"] in ("in", "swapped") for it in j["items"])
-        paragraphs = [f"**{j['name']}**{' is in.' if whole else ':'}", *(f"- {p}" for p in paragraphs)]
+    if arc:
+        at = lambda sid, n: (sid, num(n))  # noqa: E731
+        ours = {at(*i) for i in JOBS["arcs"].get(arc, {}).get("issues", ())} | {at(it["sid"], it["n"]) for it in j["items"]}  # of every order of it
+        here = len(ours & {*filed_comics(), *(at(it["sid"], it["n"]) for it in j["items"] if it.get("path") in files)})
+        whole = here == len(ours)
+        paragraphs = [f"**{arc}** is in{f', all {here} issues' if here > 1 else ''}." if whole else f"**{arc}**: {here or 'none'} of the {len(ours)} issues {'is' if here < 2 else 'are'} in.",
+                      *([f"Nowhere to be found right now: {'; '.join(lacking)}. I'll keep looking."] if lacking else []),
+                      *([f"Taking longer than it should: {'; '.join(late)}. I'm on it."] if late else []),
+                      *(f"- {p}" for p in paragraphs)]
         if j.get("list"):
             paragraphs.append(f"[Read it in order](<{j['list']}>)" + ("" if whole else ": what's still to come joins it there."))
     return "\n".join(paragraphs), files

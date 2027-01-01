@@ -26,10 +26,13 @@ logging.disable(logging.CRITICAL)
 import core.database as db  # noqa: E402
 import models.comicvine_sqlite as cv  # noqa: E402
 import models.download_clients as clients  # noqa: E402
+import models.download_clients.base as base  # noqa: E402
+import models.download_clients.sabnzbd_client as sabnzbd  # noqa: E402
 import models.download_sources as sources  # noqa: E402
 import models.getcomics as getcomics  # noqa: E402
 import models.indexers as indexers  # noqa: E402
 import models.usenet as usenet  # noqa: E402
+import requests  # noqa: E402
 
 CASES = {c["case"]: c for c in json.load(open("/patches/test/posts.json"))}
 failed = 0
@@ -169,6 +172,8 @@ def poll():
         usenet.time = sleep
 
 
+seen_by, alerts = usenet._statuses_for, []
+usenet._notify_terminal_status = lambda *a: alerts.append(a[1])
 usenet._statuses_for = lambda _: {str(i + 1): types.SimpleNamespace(status="failed", percent=0, stage="", storage_path=None)
                                   for i in range(len(Client.grabs))}
 app.scheduled_getcomics_download(only_series_id=4)
@@ -182,6 +187,21 @@ check("failover", "a failed post gives way to the next right one, each tried onc
 Client.grabs.clear()
 stamps = db.get_wanted_queue_stamps(4)
 check("retry-failed-downloads", "with none left, the issue is searched again next night", not stamps.get("1"), stamps)
+usenet.grab_nzb("post:by hand:1", "by hand.cbz", series="Saga", issue="1")
+poll()
+check("quiet-search", "of all that failed, only the one taken by hand is an alert", alerts == ["by hand.cbz"], alerts)
+Client.grabs.clear()
+
+# --- many downloads that end at once --------------------------------------------------------------------
+
+ended = [{"nzo_id": f"n{i}", "name": "x", "status": "Failed" if i % 2 else "Completed", "storage": "/usenet/x"} for i in range(150)]
+requests.get = lambda url, params, timeout: types.SimpleNamespace(raise_for_status=lambda: None, json=lambda: {
+    params["mode"]: {"slots": ended[:int(params.get("limit") or 10)] if params["mode"] == "history" else []}})  # as SABnzbd answers
+sab, kept = sabnzbd.SABnzbdClient(base.DownloadClientConfig(host="sab", port=8080, api_key="x")), (db.get_download_client_config, clients.get_download_client_by_name)
+db.get_download_client_config, clients.get_download_client_by_name = lambda *a: {"host": "sab"}, lambda *a, **k: sab
+got = seen_by("sabnzbd")
+check("whole-history", "how each of a search's 150 downloads ended is seen, not only of the last ten", len(got) == 150 and {s.status for s in got.values()} == {"complete", "failed"}, len(got))
+db.get_download_client_config, clients.get_download_client_by_name = kept
 
 # --- a post that was damaged before it was posted: the client calls it complete -----------------------
 
