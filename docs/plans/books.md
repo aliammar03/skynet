@@ -32,8 +32,8 @@ ordering has a test, `stacks/dmz/bookorbit/test`.
 ## What's there
 
 - **The books:** 105 EPUBs and 6 PDFs, in English. A program read every EPUB through: none is damaged, but
-  *Eat That Frog!* is photographs of its pages, one file holds six novels, one is another book by the same
-  author than its name says, and some numbers in Calibre are wrong.
+  *Eat That Frog!* is photographs of its pages, one file holds six novels, one isn't the book its name says
+  but another by the same author, and some numbers in Calibre are wrong.
 - **BookOrbit 3.14.0 orders by itself:** it searches Newznab indexers, hands the best post to SABnzbd, checks
   that what came is the book asked for, and files it. Its website names only NZBGet; SABnzbd works too.
 - **The librarian:** Codex on Ali's ChatGPT plan through OpenAB, and `comics-tools`, which holds the keys and
@@ -73,9 +73,10 @@ The stack keeps its name: its folders, its login and its networks hang on it.
 ### Which post
 
 By its name, and not by BookOrbit's score, which puts a post that says nothing but title and author first, and
-takes a book for the series named after it. The name has to hold the author, and the title word for word, with
-nothing before or after it that makes it another book. Of those: one that says EPUB before one that doesn't
-say, "retail" before the rest, a fans' translation last; never a PDF, a MOBI, a summary or another language.
+where a series is named after its first book, takes any of them for that one. The name has to hold the author,
+and the title word for word, with nothing before or after it that makes it another book. Of those: one that
+says EPUB before one that doesn't say, "retail" before the rest, a fans' translation last; never a PDF, a MOBI,
+a summary or another language.
 Tried on fourteen books that BookOrbit had got wrong, damaged or not at all: ten came so, two more once a
 person had named the post (it gave the translator, or left the author out), and two weren't there as an EPUB.
 
