@@ -1,0 +1,25 @@
+bookorbit_password: ENC[AES256_GCM,data:9LMrNgWyg/skjsbYgUkKdOH6rt+0G6TOtZkQ8XC8fx4DoIRWTFQs5EvZoGh5P7Jz,iv:7oHp/TMjojqVbNQFqnYk6J8Ho7FX/ZR9le14W47VJF4=,tag:pM8kqfMHG4UGTRrj5rhLGA==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBLeTMrN1NVY3Z3N0FUb0dD
+            c0M3SjRzbU9YMC81YlZBQmgvTEJ0QkMvaFI0ClZDWjZ0UjBsd0VUUFQwYXI2ekhE
+            MWZGWGlpSUYyNVhiaHU1ckxKdmtmUlkKLS0tIE4zNWpIY3hLRzNabDgzMWpkaTlj
+            ZVRXV0Y2Zks4V2ZLa2dkSU9WSy92TzQKh+z1SmTe993kIu5vf4OoFeDWlBOzy7r+
+            qjlsyrxrmdQl+ouraDI1+9LjanHCSC+TsZueD9fAJSF2r2h3dkLrrQ==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1wl4edsa2pvac5nt0vvyagnmk3q756ee7lcy4gs6eenasjsl8eeaq8savt2
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBDT2MwbE5vQlcwRlR5YzNE
+            SCtBSXlYM2tKZWEvWFU1T1JBRFpLSktlTFRzCjI3NUlWQXRHMkFHYk5QTjB1NGtD
+            aXVqUTBmYWkzZldhVU0zTUwxVThwOFEKLS0tIG1hejNQVmhzOFYyMHBKMUlXdExK
+            dWtRanhGL2oya2ErUkVsWFZody8wR1EKrypJsToiPAFvjtR7hs2g79HpD6rExH9u
+            tCFkCl+QhxewnFip+K3Gm4AvjwXqnz6LahG+iUHyilv9gsZUaz9QBg==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1vmh2wwd6h6pcqatnzlhf86vnc0pa6gcytga6ng3unlkp3urfrv7qah3khk
+    lastmodified: "2027-01-01T15:00:12Z"
+    mac: ENC[AES256_GCM,data:WiIRBGrPrerAqv8f0yEXluOpVNN30B1QO/PYNCRXF0+r6+/zkGBsqLkM0dZwmz9UTinvueTXBJOpQ5rPMxt8CIJ9Y6WvXylTlPxucKKaHhYtVlSrEfD5GAW1bJkJNzAxDCq/6HfkWN/odMxPe3zAD9lfEtxKrzNIgjfD3n1TeAo=,iv:dj6U6PKvXEKGjmVFJElltZHR73sx265sjc7fW1BqZPg=,tag:YXglrmgx5FUuAfeOU3YG0w==,type:str]
+    unencrypted_suffix: _unencrypted
+    version: 3.13.3

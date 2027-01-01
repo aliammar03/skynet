@@ -55,6 +55,14 @@ Claude app. VMID 9091 · 10.10.90.91 · VLAN 90 · server-proxmox-core · 4 vCPU
   `curl -X POST -H @/run/secrets/rendered/komga-claim.header https://komga.aliammar.net/api/v1/claim`.
   mangarr, the other app it administers there, has no login: the agent asks it from docker-dmz, at its
   container's own address (`stacks/dmz/mangarr/README.md` → Setup).
+- **BookOrbit (ADR-0028):** `bookorbit_password` (`hosts/ops/bookorbit.sops.yaml`), the agent's
+  administrator account `skynet`, through caddy-apps like any visitor:
+  - `bookorbit-login.json` is the body of `POST https://bookorbit.aliammar.net/api/v1/auth/login`, at
+    most five a minute. It answers `accessToken`, good for 15 minutes, which each call sends as
+    `Authorization: Bearer` from a 0600 file (`curl -H @file`), and sets the cookies (`curl -c`) that
+    `POST /auth/logout` ends the session with.
+  - Ali makes the account, as an administrator (`POST /users`, `PUT /users/<id>/superuser`), and its
+    invitation (`POST /users/<id>/reset-password`) takes this password (`POST /auth/reset-password`).
 - **Omada (ADR-0020):** `omada_password` (`hosts/ops/omada.sops.yaml`, typed by Ali, who made the
   account), the agent's administrator account `skynet`, straight to the controller:
   - `omada-login.json` is the body of `POST https://Omada:8043/<omadacId>/api/v2/login`, with

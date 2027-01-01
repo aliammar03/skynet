@@ -8,8 +8,10 @@
 - **Auth mode:** own (BookOrbit's accounts; nobody can sign up). The first visit makes the
   administrator and asks for the setup token:
   `ssh aliammar@10.10.100.10 sudo docker exec bookorbit printenv SETUP_BOOTSTRAP_TOKEN`.
-- **Library:** made in the app, which takes none from git, from the folder `/books/calibre`, with its
-  defaults but for:
+  The agent has an administrator account of its own, `skynet` (ADR-0028), which Ali makes
+  (`hosts/ops/README.md`).
+- **Library:** the agent makes it through the API, as BookOrbit takes none from git: the folder
+  `/books/calibre`, with the defaults but for:
   - Metadata → "Book details come from": `metadata.opf file` first. That file is Calibre's record of
     a book; the tags inside the book file often have a messy title and no series. It has to be so
     when the library is made: a later change doesn't reread the books already in;

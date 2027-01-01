@@ -276,6 +276,16 @@ in
         X-Komga-Password: ${config.sops.placeholder.komga_password}
       '';
     };
+    # The agent's administrator account in BookOrbit (ADR-0028), its password in its own file
+    # (agent-generated). The body of its sign-in (POST /api/v1/auth/login).
+    secrets.bookorbit_password.sopsFile = ../hosts/ops/bookorbit.sops.yaml;
+    templates."bookorbit-login.json" = {
+      owner = "skynet";
+      content = builtins.toJSON {
+        username = "skynet";
+        password = config.sops.placeholder.bookorbit_password;
+      };
+    };
     # The smoke checks' account in both Authelias (agent-generated; its digest is in both users
     # files, and an access rule denies it everything): the body of POST /api/firstfactor.
     secrets.authelia_smoke_password.sopsFile = ../hosts/ops/authelia-smoke.sops.yaml;
