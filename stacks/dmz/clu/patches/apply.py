@@ -1,4 +1,4 @@
-"""Sixteen fixes to CLU v7.6 until CLU ships its own (stacks/dmz/clu/README.md → Patches).
+"""Seventeen fixes to CLU v7.6 until CLU ships its own (stacks/dmz/clu/README.md → Patches).
 
 The container runs this as root before CLU's entrypoint. Each fix replaces one exact piece of
 CLU's code. A file is rewritten only when all its fixes apply and the result compiles; when CLU's
@@ -14,6 +14,7 @@ USENET = "/app/models/usenet.py"
 APP = "/app/app.py"
 SCORER = "/app/models/getcomics.py"
 SERIES_ROUTES = "/app/routes/series.py"
+LIST_ROUTES = "/app/routes/reading_lists.py"
 DOWNLOAD_ROUTES = "/app/routes/download_clients.py"
 DOWNLOAD_RUNS = "/app/core/download_runs.py"
 COLLECTION = "/app/helpers/collection.py"
@@ -546,6 +547,34 @@ def check_series_collection(series_id):
 ''',
 )
 
+# An arc's issues in reading order, read-only (comics-tools' comics/arcs): CLU finds Metron's reading lists and
+# story arcs by name, but gives their issues only by importing them as lists of its own, matched by name.
+ARC_ISSUES = (
+    "arc-issues",
+    "@reading_lists_bp.route('/api/reading-lists/metron-browse')\ndef metron_browse():\n",
+    '''@reading_lists_bp.route('/api/skynet/arc/<kind>/<int:arc_id>')
+def skynet_arc(kind, arc_id):
+    """Skynet patch: a Metron reading list's issues in its own order, or a story arc's by the day they came out."""
+    api, listed = get_flask_api(), kind == 'list'
+    about = (fetch_reading_list_detail if listed else fetch_arc_detail)(api, arc_id)
+    found = (fetch_reading_list_items if listed else fetch_arc_issues)(api, arc_id)
+    if not about or not found:
+        return jsonify({'error': 'Metron has nothing there, or does not answer'}), 404
+    if listed:
+        found = [{**i['issue'], 'part': i['issue_type']} for i in sorted(found, key=lambda i: (i['order'] is None, i['order'] or 0))]
+    else:
+        day = 'store_date' if all(i['store_date'] for i in found) else 'cover_date'
+        found.sort(key=lambda i: str(i[day]))
+    return jsonify({'name': about['name'], 'by': about.get('attribution_source'), 'issues': [
+        {'series_id': i['series']['id'], 'series': i['series']['name'], 'year': i['series']['year_began'], 'number': i['number'],
+         'cover_date': str(i['cover_date']), 'store_date': str(i['store_date'] or ''), 'part': i.get('part')} for i in found]})
+
+
+@reading_lists_bp.route('/api/reading-lists/metron-browse')
+def metron_browse():
+''',
+)
+
 # A full trash gives up first what went into it first: CLU went by each file's own date, so a comic from
 # October that was swapped out a minute ago went before others trashed weeks back.
 TRASH_IN_ORDER = (
@@ -578,6 +607,7 @@ FIXES = {
     ],
     SCORER: [HYPHEN_IS_SPACE, OTHER_EDITIONS],
     SERIES_ROUTES: [SEED_ALIASES, SEED_ALIASES_HELPER, ISSUE_DATES],
+    LIST_ROUTES: [ARC_ISSUES],
     DOWNLOAD_ROUTES: [ALIASES_IN_SEARCH_WINDOW],
     DOWNLOAD_RUNS: [RETRY_FAILED],
     COLLECTION: [HALF_NUMBERS, HALF_FILENAMES],

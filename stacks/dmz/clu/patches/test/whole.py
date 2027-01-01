@@ -258,6 +258,44 @@ got = {d["number"]: d for d in web.get("/api/skynet/issue-dates").get_json() or 
 check("issue-dates", "a filed issue's dates, series and cover are given with its file",
       [(got.get("5") or {}).get(k) for k in ("cover_date", "series_id", "image")] == ["1987-01-01", 1, "cover.jpg"], got)
 
+# --- an arc's issues, as Metron's client gives them ---------------------------------------------------
+
+from mokkari.schemas.issue import BaseIssue  # noqa: E402
+from mokkari.schemas.reading_list import ReadingListItem  # noqa: E402
+
+import routes.reading_lists as lists  # noqa: E402
+
+
+def issue(i, series, number, cover, sale):
+    return {"id": i, "number": number, "cover_date": cover, "store_date": sale, "modified": "2026-01-01T00:00:00Z",
+            "series": {"id": series, "name": f"Series {series}", "volume": 1, "year_began": 2005}}
+
+
+class Metron:
+    using = lambda self, **_: self  # noqa: E731
+    reading_list = lambda self, i: types.SimpleNamespace(name="House of M", attribution_source="CBRO") if i == 883 else None  # noqa: E731
+    arc = lambda self, i: types.SimpleNamespace(name="A Court of Owls")  # noqa: E731
+
+    def reading_list_items(self, i):
+        return [ReadingListItem(id=n, order=order, issue_type=kind, issue=issue(n, *it)) for n, (order, kind, it) in enumerate((
+            (3, "Tie-In", (2, "7", "2005-10-01", None)), (None, "Core Issue", (1, "3", "2005-10-01", "2005-08-17")),
+            (1, "Prologue", (3, "½", "2005-08-01", None)), (2, "Core Issue", (1, "1", "2005-08-01", "2005-06-01"))))]
+
+    def arc_issues_list(self, i):  # by cover date, #2 of the annual would come before the #1 it follows
+        dates = ((1, "2", "2011-12-01", "2011-10-19"), (1, "1", "2011-11-01", "2011-09-21"), (5, "1", "2011-10-01", "2011-11-02"))
+        return [BaseIssue(**issue(n, s, number, cover, None if i == 178 and s == 5 else sale), issue="x") for n, (s, number, cover, sale) in enumerate(dates)]
+
+
+lists.get_flask_api = lambda: Metron()
+got = web.get("/api/skynet/arc/list/883").get_json() or {}
+check("arc-issues", "a reading list's issues come in its order, with their parts, and what has no place in it last",
+      (got.get("name"), got.get("by"), [(i["series_id"], i["number"], i["part"], i["cover_date"]) for i in got.get("issues", [])]) ==
+      ("House of M", "CBRO", [(3, "½", "Prologue", "2005-08-01"), (1, "1", "Core Issue", "2005-08-01"), (2, "7", "Tie-In", "2005-10-01"), (1, "3", "Core Issue", "2005-10-01")]), got)
+got = {i: [(x["series_id"], x["number"]) for x in (web.get(f"/api/skynet/arc/arc/{i}").get_json() or {}).get("issues", [])] for i in (177, 178)}
+check("arc-issues", "a story arc's by the day they went on sale, or by cover date when Metron hasn't every day",
+      got == {177: [(1, "1"), (1, "2"), (5, "1")], 178: [(5, "1"), (1, "1"), (1, "2")]}, got)
+check("arc-issues", "one Metron doesn't have is said to be missing", web.get("/api/skynet/arc/list/1").status_code == 404)
+
 # --- a swap (CLU's own; comics-tools' comics/replace leans on it) -----------------------------------
 
 old = "/data/DC Comics/Watchmen (1986)/Watchmen (1986) #005.cbz"
