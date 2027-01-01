@@ -49,9 +49,9 @@
     Dock.
 - **What it finds** (January 2027: 106 books Ali has, ordered again, without Z-Library): 89 came as an
   EPUB, about 70 of them by itself, the rest with someone choosing by the names or letting in what it
-  held. 2 are there only as a PDF, and 15 not as a whole English copy. Of the 89, 58 are word for word
-  what he has, and 24 another edition of it. It doesn't look inside: a damaged file whose title can be
-  read goes on the shelf like any other.
+  held. 2 are there only as a PDF, 1 only in an older edition, and 14 not at all. Of the 89, 58 are word
+  for word what he has, and 24 another edition of it. It doesn't look inside: a damaged file whose title
+  can be read goes on the shelf like any other.
 - **Test:** `test/run.sh`, from ops, a minute: the pinned images beside two pretend indexers, one in each
   tier, and a pretend SABnzbd, with no way out, set up as above. It orders old, free books whose text is
   made up: one named as it should be, another book under the name asked for, one cut short, one found
