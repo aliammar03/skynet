@@ -36,7 +36,7 @@
 | login | authelia:9091 (`edge`) | it *is* the login |
 | homeassistant | http://10.10.30.50:80 | own (Home Assistant trusts this door as its proxy) |
 | speed | librespeed:8080 | none (a LAN test) |
-| obsidian · karakeep | obsidian:5984 · karakeep:3000 | own |
+| obsidian · karakeep · bookorbit | obsidian:5984 · karakeep:3000 · bookorbit:3000 | own |
 | calibre · sillytavern · marinara | calibre:8080 (`door-calibre`) · sillytavern:8000 · marinara:7860 (`dmz`) | forward (`import authelia`, admins) |
 | aiometadata · aiostreams | aiometadata:3232 · aiostreams:3000 (`dmz`) | oidc; through the tunnel, aiostreams' password routes answer 403 (its README) |
 | komga | komga:25600 (`door-komga`) | own (OIDC through the apps' Authelia) |
