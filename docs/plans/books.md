@@ -40,7 +40,7 @@ step 1 takes it in.
 - **The librarian:** Codex on Ali's ChatGPT plan through OpenAB, and `comics-tools`, which holds the keys and
   the rules. Manga joined it the same way.
 - **Room on docker-dmz:** 5 GB of memory, 93 GB on `/opt/appdata`, 11 GB on `/` (where downloads go), and 2
-  of Docker's 31 networks.
+  of Docker's 31 networks: step 1 takes one, and the test needs one while it runs there.
 
 ## The design
 
@@ -225,8 +225,9 @@ All under `/api/v1`; the test's `order.py` makes most of these calls.
      hands and can't pick a post or let in a held book; an agent for books alone, which wouldn't know his comics
      and needs a login of its own.
    - After the merge, the agent: SABnzbd's categories `books` and `audiobooks` (as `clu`'s was made,
-     `stacks/dmz/clu/README.md`); in BookOrbit the library *Books* with its two folders, NZBGeek and altHUB
-     without their keys, SABnzbd, the rules.
+     `stacks/dmz/clu/README.md`). In BookOrbit: today's library, *Books*, becomes *Calibre*, and the new one,
+     with its two folders, is *Books*; NZBGeek and altHUB, without their keys; SABnzbd; the rules as in the test
+     (the floor at 60 until step 2 sets it).
    - **Ali:** the two keys, in BookOrbit → Settings → Server → Requests → Sources: each one's *API key*, then
      *Test connection*.
    - **Done when** *Heroes* has come through it and opens in his app.
