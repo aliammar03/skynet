@@ -2,7 +2,7 @@
 
 - **Purpose:** Western comics, in one stack:
   - **CLU** (Comic Library Utilities) follows Ali's series (Metron) and finds their missing issues on
-    Usenet (NZBGeek, downloaded by SABnzbd), then GetComics, whose search runs on a local index of
+    Usenet (NZBGeek and altHUB, downloaded by SABnzbd), then GetComics, whose search runs on a local index of
     GetComics' sitemap and scores every result against the wanted issue (with Download Packs on,
     the pack holding a missing issue is taken once and the rest of its range skipped). It unpacks,
     renames and files what it gets into series folders in its library, and has a pull list, bulk
@@ -51,13 +51,13 @@
   - CLU's library `/data` = Unraid's `Books/Comics/clu` (`hosts/docker-dmz`: `/mnt/storage`), as
     `<publisher>/<series>/`. Files land there as `99:100` (Unraid's `nobody:users`, all_squash),
     the user CLU runs as (`PUID`/`PGID`).
-- **Secrets:** none in git. Ali's Metron account, ComicVine and NZBGeek keys live in CLU's database,
+- **Secrets:** none in git. Ali's Metron account, ComicVine, NZBGeek and altHUB keys live in CLU's database,
   his Easynews, Thundernews, Bulknews and Blocknews logins in SABnzbd's settings; SABnzbd's API key
   in SABnzbd's settings and CLU's database.
 - **Setup:**
   - Ali: CLU → Settings → Metadata providers: Metron (its Wanted list, pull list and subscriptions
     need it) and the ComicVine key; → Download & API → Indexers: NZBGeek
-    (`https://api.nzbgeek.info`, his API key). SABnzbd's wizard: the Easynews login; → Config →
+    (`https://api.nzbgeek.info`) and altHUB, with his API keys. SABnzbd's wizard: the Easynews login; → Config →
     Servers: the three fill servers as above, with their logins.
   - The agent, as root on docker-dmz (ADR-0011), through CLU's API: Download Packs and CBR→CBZ on;
     timezone `5` (an hour offset);
@@ -85,7 +85,7 @@
     `verify_xff_header` 0, the Easynews server above with 20 connections and 5 articles per request;
     in `sabnzbd.ini` while it's stopped (its API refuses these two), `local_ranges =
     10.10.100.35/32,` and `inet_exposure = 3`.
-- **Patches:** `patches/apply.py` fixes seventeen things in CLU v7.6 at each start, before CLU's
+- **Patches:** `patches/apply.py` fixes nineteen things in CLU v7.6 at each start, before CLU's
   entrypoint (its `clu-patch:` lines in the log). By name:
   - `bigger-post-wins-ties`: among results with the same score the bigger post wins (CLU takes the
     first: All Star Superman #1 came as a scan);
@@ -111,6 +111,11 @@
   - `failover`: when SABnzbd fails a post (articles missing or damaged), CLU grabs the next-best accepted
     one, until one completes or none is left, and never takes a failed post again (kept, as title and
     size, in `/config/skynet_failed_posts.json`);
+  - `whole-history`: CLU asks SABnzbd for its last 200 finished downloads. SABnzbd tells of ten unless asked
+    for more: when more end between two looks, as a big order's dead posts do, CLU shows the others as
+    downloading until it restarts, and never files what came;
+  - `quiet-search`: what CLU's own search downloads sends no alert, done or failed (an arc of 64 issues sent
+    143): comics-tools tells what came, CLU's digest what it filed. A download started by hand still alerts;
   - `damaged-posts`: a finished download is read to its end before it's unpacked and filed, and one that's
     damaged is a failed post, so the next is taken. SABnzbd calls it complete (what was posted was
     damaged already), CLU can't unpack it, and the issue stays missing with a broken file in
@@ -143,7 +148,7 @@
     and `comics/undo` couldn't bring it back.
 
   A fix whose text CLU's code no longer has (after an update) is left out with a `clu-patch:` line,
-  and that whole file runs as shipped, so one moved line in `usenet.py` drops its five fixes. The test
+  and that whole file runs as shipped, so one moved line in `usenet.py` drops its six fixes. The test
   fails on that, in CI too, so an update merges only once `apply.py` fits it. On a CLU update or a
   change to `apply.py`, from ops: `patches/test/run.sh --each`. It runs, with no network:
   - CLU's matcher on `test/posts.json`: 517 real posts for 15 issues that tripped it, each labelled. It
@@ -158,6 +163,9 @@
   [SABnzbd](https://sabnzbd.org/wiki/)
 
 **Gotchas**
+- It goes on to GetComics only for an issue it finds no post of on Usenet. One whose posts all turn out
+  dead, as an old comic's often do, gets there with the next search, which leaves those out. comics-tools
+  asks for that one itself, within the same order.
 - CLU's entrypoint runs CLU as root (its *Container user* notice) when `/downloads/temp`,
   `/downloads/processed`, `/data` or `/cache` isn't writable by `PUID:PGID`: the host makes them as
   `99:100` first (`hosts/docker-dmz`).

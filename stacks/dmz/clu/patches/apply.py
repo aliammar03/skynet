@@ -1,10 +1,10 @@
-"""Seventeen fixes to CLU v7.6 until CLU ships its own (stacks/dmz/clu/README.md → Patches).
+"""Nineteen fixes to CLU v7.6 until CLU ships its own (stacks/dmz/clu/README.md → Patches).
 
 The container runs this as root before CLU's entrypoint. Each fix replaces one exact piece of
 CLU's code. A file is rewritten only when all its fixes apply and the result compiles; when CLU's
 code has changed (an update), the fix is reported in the log and that file runs as shipped. With
 --strict (the test, so CI on an update's PR) that is an error: one line CLU moved in usenet.py would
-otherwise drop its five fixes in silence. --without <name> leaves one out: the test then has to
+otherwise drop its six fixes in silence. --without <name> leaves one out: the test then has to
 fail, or CLU no longer needs it (test/run.sh --each).
 """
 
@@ -19,6 +19,7 @@ DOWNLOAD_ROUTES = "/app/routes/download_clients.py"
 DOWNLOAD_RUNS = "/app/core/download_runs.py"
 COLLECTION = "/app/helpers/collection.py"
 TRASH = "/app/helpers/trash.py"
+SABNZBD = "/app/models/download_clients/sabnzbd_client.py"
 
 # Among results with the same score, the bigger post wins: CLU kept the first one the indexers
 # returned, often a small, low-resolution copy.
@@ -292,6 +293,26 @@ DAMAGED_POSTS = (
     "                    _skynet_try_next(download_id)\n"
     "                    continue\n"
     '                imported = _import_completed(status.storage_path, job["filename"])\n',
+)
+
+# SABnzbd tells of its last ten finished downloads unless asked for more. When more than that end between
+# two looks, CLU never hears of the others and shows them as downloading until it restarts; one that came is
+# never filed. A search takes at most 150 (MAX_DOWNLOADS_PER_SWEEP).
+WHOLE_HISTORY = (
+    "whole-history",
+    '                params={"mode": "history", "output": "json", "apikey": cfg.api_key},\n',
+    "                # Skynet patch: SABnzbd tells of the last ten unless asked for more.\n"
+    '                params={"mode": "history", "output": "json", "apikey": cfg.api_key, "limit": 200},\n',
+)
+
+# CLU sends an alert for each download that ends: with the failover, one for every dead post of every issue,
+# 143 in ten minutes for an arc of 64. What its own search takes is told by comics-tools, and by CLU's digest
+# of what it filed; only a download started by hand alerts.
+QUIET_SEARCH = (
+    "quiet-search",
+    '    _notify_terminal_status(status, filename, error, "Usenet")\n',
+    '    if not (job or {}).get("skynet_post"):  # Skynet patch: not for what its own search took\n'
+    '        _notify_terminal_status(status, filename, error, "Usenet")\n',
 )
 
 # A series' search aliases are searched on Usenet too, not only used to score: Metron's
@@ -594,6 +615,7 @@ FIXES = {
         FAILOVER_SKIP_FAILED,
         DAMAGED_POSTS_HELPER,
         DAMAGED_POSTS,
+        QUIET_SEARCH,
         ALIASES_SEARCHED,
         POST_NAMES_HELPER,
         POST_NAMES,
@@ -612,6 +634,7 @@ FIXES = {
     DOWNLOAD_RUNS: [RETRY_FAILED],
     COLLECTION: [HALF_NUMBERS, HALF_FILENAMES],
     TRASH: [TRASH_IN_ORDER],
+    SABNZBD: [WHOLE_HISTORY],
 }
 
 

@@ -29,8 +29,9 @@
 - **Discord:** only `#comics` and the threads in it, and only Ali (config.toml). The desk is his
   standing thread there: once the bot has answered in it, no @mention is needed; an @mention in the
   channel opens a thread of its own. It's woken in the back room, another thread of his, so nothing he
-  writes waits for that; what he should know of it is posted in the desk. CLU's own alerts arrive in the
-  channel through its webhook (CLU → Settings → Notifications) and are ignored by the bot.
+  writes waits for that; what he should know of it is posted in the desk. CLU's own alerts (what it
+  filed, in one message; a download started by hand in it) arrive in the channel through its webhook (CLU →
+  Settings → Notifications) and are ignored by the bot.
 - **URL:** none: no door, no DNS name, no Gatus row. Its containers' health checks make doco-cd restart a
   dead one, and `comics-tools` tells Ali in the desk when the agent couldn't be woken for half a day.
 - **Auth mode:** none.
@@ -128,8 +129,9 @@ for the day. Times are Pakistan time.
 One call, `comics/get`, and `comics-tools` does the rest while the agent talks (`test/jobs.py`, which CI
 runs, has a check for each):
 
-- **An issue he lacks:** CLU's own search and filing, the next post when one fails or is damaged. **One he
-  has:** the posts CLU accepts, or the agent's picks, one after another, until one is good.
+- **An issue he lacks:** CLU's own search and filing, the next post when one fails or is damaged; once every
+  post on Usenet has, CLU is asked again, and goes on to GetComics. **One he has:** the posts CLU accepts, or
+  the agent's picks, one after another, until one is good.
 - **Every file is tested,** one CLU found by itself too: it opens to its end, and no number is missing
   between its pages'. One that fails goes to CLU's trash, the next post is taken, and that one never again.
 - **It's laid beside his copy,** page by page, by how they look. It goes in by itself when nothing of his is
@@ -141,7 +143,8 @@ runs, has a check for each):
   asked.
 - **Then** the series' cover, the issues' on-sale days in Komga, and one card, where he asked or in the
   desk: what came, with the covers; what's nowhere to be found. What the agent gets unasked is one card,
-  whatever the series. When some hang, he hears of the rest once nothing more has come for half an hour.
+  whatever the series; an arc's says how much is in of all he has asked of it. When some hang, he hears of
+  the rest once nothing more has come for half an hour.
 - **The morning's look** (09:00): the pages of every comic counted, in seconds, and what CLU's own health
   scan found damaged. A new one is told once and another copy sought, then every week without a word
   until there is one. `library/whole` is the same look at any time, the manga's chapters too, which the
@@ -151,7 +154,7 @@ runs, has a check for each):
   of it goes on a reading list in Komga, in that order, and what comes later in its place there; what he
   changes on it stays, and one he deletes isn't made again.
 - **Of an arc, or a few issues,** nothing else comes: the series is followed until they're in, and the rest of
-  it marked skipped.
+  it marked skipped. A later order of the same series leaves what's still to come of the first as it is.
 - **18+:** nobody looks inside a title rated 18+ (Komga's rating, or the comic's own), nor a manga Komga
   has no rating for: what the agent looks at goes to OpenAI, and what Ali is shown to Discord.
 
