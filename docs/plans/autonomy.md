@@ -272,7 +272,9 @@ Steps 1–4 are built (above).
      reboots, which run in the window.
 6. **Live, on Ali's call** after the dry-run week and a drill (a bad update to a real stack, merged
    in a window, rolled back with its data): the window merges and the incident fixes apply; a
-   record superseding ADR-0013, rule 1 and `AGENTS.md`.
+   record superseding ADR-0013, rule 1 and `AGENTS.md`. The evening review then keeps the images it
+   pulls for the window, and replaced ones go sooner than the weekly prune takes them (7 to 14 days):
+   docker-dmz's system disk has about 14 GB to spare.
 7. **Hosts PR:** `packages/skynet-activate/`, drilled on each host with a change that cuts its
    network and comes back by the timer; then B merges, and comin's pin goes.
 8. **Provisioning PR:** each host's `vm.nix`, `infra/proxmox/`, the `provision` token (Ali), the

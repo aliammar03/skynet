@@ -85,9 +85,11 @@ let
 
   # `skynet-review`, each evening: the open PRs the window could take (Renovate's and the agent's,
   # tier A or B) with no review on their newest commit, oldest first, up to the budget. For each, the
-  # stack's new images are pulled on its host first, so the window's deploy only switches and an
-  # image that won't pull is in the data. Then one run of runbooks/review.md (`skynet-run`, with the
-  # web), whose answer goes on the PR, marked with the commit it read and its first line's verdict.
+  # stack's new images are pulled on its host first, so an image that won't pull is in the data.
+  # Then one run of runbooks/review.md (`skynet-run`, with the web), whose answer goes on the PR,
+  # marked with the commit it read and its first line's verdict. While the window merges nothing,
+  # the images go again after it: those of every open PR don't fit on docker-dmz's disk. From step 6
+  # they stay, so the window's deploy only switches.
   # `ali` labels the PR tier:C, `steps` labels it steps. By hand, as skynet: `skynet-review <pr>`
   # reviews that one now (outside the budget); `DRY_RUN=1` prints the review instead of posting it.
   review = pkgs.writeShellApplication {
@@ -131,7 +133,7 @@ let
         read -r tier stack <<<"$(skynet-merge --tier "$n")"
         case "$tier" in A | B) ;; *) continue ;; esac
         diff=$(ghx pr diff "$n" --repo "$repo")
-        pulls=
+        pulls="" pulled=()
         if [ "$tier" = A ]; then
           case "''${stack%%/*}" in
           admin) dest=${hosts.docker-admin} ;;
@@ -140,6 +142,7 @@ let
           while IFS= read -r img; do
             if ssh -n -o BatchMode=yes -o ConnectTimeout=15 "$dest" "sudo docker pull -q $img" >/dev/null 2>&1; then
               pulls+="$img: pulled on ''${dest#*@}"$'\n'
+              pulled+=("$img")
             else
               pulls+="$img: did NOT pull on ''${dest#*@}"$'\n'
             fi
@@ -156,6 +159,9 @@ let
           printf '\n## The PR body (up to 15,000 characters; Renovate puts the release notes here)\n'
           jq -r '.body[:15000]' <<<"$j"
         } | DRY_RUN=1 skynet-run review "Review of #$n" web) || true
+        for img in "''${pulled[@]}"; do # one a container uses stays: Docker refuses
+          ssh -n -o BatchMode=yes -o ConnectTimeout=15 "$dest" "sudo docker image rm $img" >/dev/null 2>&1 || true
+        done
         verdict=$(sed -nE '1,3{s/^[*_ ]*Verdict[*_ ]*:?[*_ ]* *(merge|hold|steps|ali)\b.*/\1/p}' <<<"$out" | head -n 1)
         if [ -z "$verdict" ]; then
           echo "skynet-review: #$n: the run gave no verdict, so no review; it's tried again next evening" >&2

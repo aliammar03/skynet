@@ -121,7 +121,7 @@ Claude app. VMID 9091 · 10.10.90.91 · VLAN 90 · server-proxmox-core · 4 vCPU
   - `skynet-review` (19:00) reviews up to 6 open PRs a night that the window could take
     (Renovate's and the agent's, tier A or B), each once per commit (`runbooks/review.md`). It
     pulls a stack's new images on its host first, then posts the run's answer on the PR, marked
-    with the commit and its verdict.
+    with the commit and its verdict. Until step 6 it then removes those images again.
   - `skynet-window` (05:00) puts every open PR through `skynet-merge` and logs what would merge,
     then `skynet-verify all`, then the host a new kernel would have it reboot: one a night, from
     comin's `comin_need_to_reboot` and PBS's installed kernels, its guest read with the PVE
