@@ -15,7 +15,7 @@ from PIL import Image
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # which `python3 -I` leaves out
 from world import (ALI, BACK, BATMAN, BOT, CHANNEL, CT, DESK, LINK, NEW, SAGA, THREAD, check, clock, comic, done, fresh, load,  # noqa: E402
-                   refused, serve, today, told, whole)
+                   refused, serve, today, told, weeb, whole)
 
 BELL = "/wake/cronjob.toml"
 NOTHING = {"nothing": "all is as it was"}
@@ -588,6 +588,29 @@ check("a chapter none of a manga's sites has, though later ones are out, is the 
       rung[0] == [] and [r for _, r in rung[1]] == [{"gaps": [lacks]}] and [[{k: v for k, v in x.items() if k != "seen to before"} for x in r["gaps"]] for _, r in rung[2]] == [[lacks]], rung)
 w.manga("Vagabond", 3, 6, 7)
 check("… until one of them has it", hours(40 * 24, 3600) == [] and not ct.CHANGES["seen"]["gaps"], ct.CHANGES["seen"])
+
+
+def site_more(site, *names, down=()):
+    """Chapter 3 is at one site alone, which the series doesn't have: the agent adds these sites, and has 3 fetched at once."""
+    global w, ct
+    w, ct = fresh()
+    w.manga("Vagabond", 1, 2, 4)
+    s, w.alone, w.down = w.series["Vagabond"], {("Vagabond", site): (3,)}, set(down)
+    s["sources"] = s["sources"][:1]
+    hours(1)
+    added = ct.manga_sources({"series_id": 1, "sources": [[x, weeb("Vagabond") if x == "WeebCentral" else "Vagabond"] for x in ("MangaDot", *names)]})
+    return added, ct.manga_fill({"series_id": 1, "numbers": [3]}), w.fetching("Vagabond"), len([run for run in w.commands if "reads" in run])
+
+
+r = site_more("Atsumaru", "Atsumaru")
+check("a site more that has it: once it's added, a fetch that's asked for at once finds it", r[0] == {"sites": ["MangaDot", "Atsumaru"]} and r[1].get("fetching") == "3" and "no site lists" not in r[1] and r[2:] == ({3: "Atsumaru"}, 1), r)
+w.manga("Vagabond", 3)
+rung = hours(1)
+check("… and it comes without a word to him", [r["downloads"][0]["got"] for _, r in rung] == ["1 of 1"] and "asked in" not in rung[0][1]["downloads"][0] and told() == [], (rung, told()))
+r = site_more("WeebCentral", "Atsumaru", "WeebCentral")
+check("two sites more at once: the second is read too, though mangarr was at the first's list when it came", r[0] == {"sites": ["MangaDot", "Atsumaru", "WeebCentral"]} and r[2:] == ({3: "WeebCentral"}, 2), r)
+r = site_more("WeebCentral", "WeebCentral", down=["weeb"])
+check("one that doesn't answer is named, and not asked twice", r == ({"sites": ["MangaDot", "WeebCentral"], "not read yet": {"WeebCentral": "timed out"}}, {"no site lists": "3", "note": "nothing to fetch"}, {}, 1), r)
 
 # --- what goes quiet, and the week --------------------------------------------------------------------------------------------
 w, ct = fresh()
