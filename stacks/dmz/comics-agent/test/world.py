@@ -501,7 +501,8 @@ class World:
             return [{"path": self.file(s, n), "number": n, "series_id": s, **i, "image": "https://static.metron.cloud/" + urllib.parse.quote(self.metron[s, n]) if (s, n) in self.metron else None}
                     for s in self.issues for n, i in self.issues[s].items() if os.path.exists(self.file(s, n)) and self.file(s, n) not in self.unlisted]
         if m := re.fullmatch(r"/api/skynet/arc/(\w+/\d+)", path):
-            return self.arcs.get(m[1]) or refuse(404, "Metron has nothing there, or does not answer")
+            x = self.arcs.get(m[1]) or refuse(404, "Metron has nothing there, or does not answer")
+            return {**x, "by": {"CBRO": "Comic Book Reading Orders", "LOCG": "League of ComicGeeks"}.get(x["by"])}  # its search has the initials
         if m := re.fullmatch(r"/api/reading-lists/metron-browse(-arcs)?", path):
             kind, key = ("arc", "results") if m[1] else ("list", "lists")
             return {"success": True, key: [{"id": int(k.split("/")[1]), "name": x["name"], **({"attribution_source": x["by"]} if key == "lists" else {})} for k, x in self.arcs.items() if k.startswith(kind) and ask["search"].lower() in x["name"].lower()]}

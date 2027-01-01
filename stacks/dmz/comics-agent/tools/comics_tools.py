@@ -1834,8 +1834,9 @@ AT_ONCE = 200  # issues of an arc: Metron has orders of a whole universe, thousa
 
 
 def ordered(kind, by=None):
-    """Whose order an arc of Metron's is in, for the agent and for the list's own words in Komga."""
-    return "the order it came out in" if kind == "arc" else f"the order of {ORDERS[by]}" if by in ORDERS else "a reader's own order"
+    """Whose order an arc of Metron's is in, for the agent and for the list's own words in Komga. Metron's search has the site's
+    initials, the list itself its name."""
+    return "the order it came out in" if kind == "arc" else f"the order of {ORDERS.get(by, by)}" if by else "a reader's own order"
 
 
 def arc_of(key):

@@ -239,7 +239,7 @@ r = ct.comics_arcs({"q": "house of"})
 check("Metron's arcs are found by name, and whose order each is in", [(x["arc"], x["order"]) for x in r] == [("list/883", "the order of Comic Book Reading Orders"), ("list/92", "the order of League of Comic Geeks"), ("arc/360", "the order it came out in")], r)
 r = ct.comics_arcs({"arc": "list/883"})
 check("one of them has its series, what he has of them, which are marked as tie-ins, and the order", r["series"] == [{"series_id": SPIDEY, "series": "Ultimate Spider-Man (2000)", "issues": "1 to 3", "he has": "1 to 3"}, {"series_id": SPAWN, "series": "Spawn (1992)", "issues": "1 and 2", "tie-ins": "1 and 2"}, {"series_id": SAGA, "series": "Saga (2012)", "issues": "1"}]
-      and r["in order"] == ["Ultimate Spider-Man 1", "Spawn 1", "Ultimate Spider-Man 2", "Saga 1", "Spawn 2", "Ultimate Spider-Man 3"], r)
+      and r["in order"] == ["Ultimate Spider-Man 1", "Spawn 1", "Ultimate Spider-Man 2", "Saga 1", "Spawn 2", "Ultimate Spider-Man 3"] and r["order"] == "the order of Comic Book Reading Orders", r)
 check("only what Metron has is asked for", refused(ct.comics_arcs, {"arc": "../wanted"}).startswith("400") and refused(ct.comics_get, {"arc": "list/1"}).startswith("404"))
 check("nothing of an arc comes unless it's said which of its series", all(refused(ct.comics_get, {"arc": "list/883", **w}).startswith("400 which: those of its 3 series") for w in ({}, {"which": []}, {"which": SPIDEY}, {"which": "core"}, {"which": [SPIDEY, BATMAN]})) and not ct.JOBS["arcs"] and not ct.running())
 r = ct.comics_get({"arc": "list/883", "which": [SPIDEY]})
@@ -266,7 +266,8 @@ w.on_sale(SAGA, 1)
 for sid, n in ((SPIDEY, 2), (SPAWN, 1), (SAGA, 1)):
     w.post(sid, n)
 w.arc("list/7", "Lost Souls", (SPIDEY, 1), (SPAWN, 1), (SAGA, 1), (SPIDEY, 2))
-w.arc("list/8", "Everything", *((SPIDEY, n) for n in range(1, 202)))
+w.arc("list/8", "Everything", *((SPIDEY, n) for n in range(1, 202)), by=None)
+check("an order that's no site's is a reader's own", ct.comics_arcs({"arc": "list/8"})["order"] == ct.comics_arcs({"q": "everything"})[0]["order"] == "a reader's own order")
 w.readlists["r0"] = {"id": "r0", "name": "Lost Souls", "bookIds": ["his"], "summary": "", "ordered": True}
 w.unknown, w.waits = {SPAWN}, {SAGA}
 r = ct.comics_get({"arc": "list/7", "which": "all"})
