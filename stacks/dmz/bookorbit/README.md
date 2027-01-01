@@ -39,17 +39,24 @@
     SABnzbd's own path, and mapped to itself, as BookOrbit wants a mapping. "Remove completed
     downloads" is off: the mounts are read only, and the host empties the folders after 14 days.
   - *Automation*, as it ships but for: "Download the best release automatically" on, from a score of
-    60 (80, the default, turns down most ordinary names); "Import formats" *Preferred only* (an EPUB
-    with a MOBI beside it: the EPUB alone); *Books*' two folders as the default destinations; and two
-    tiers for ebooks, *Usenet* (the two indexers), then *Backup* (an EPUB from any other source). A
-    release of the second is taken only when the first has none that scores enough, and one that fits
-    neither only by hand. As it ships, a release that fails gives way to the next, three in all, and
-    what doesn't match the title and author asked for waits in the Library Dock.
+    50, the lowest there is (80, the default, turns down most ordinary names); "Import formats"
+    *Preferred only* (an EPUB with a MOBI beside it: the EPUB alone); *Books*' two folders as the
+    default destinations; and two tiers for ebooks, *Usenet* (the two indexers), then *Backup* (any
+    other source), each for a release that says it's an EPUB. One of the second is taken only when the
+    first has none that scores enough, and one that fits neither only by hand: of eleven it took that
+    didn't say what they are, four were the book wanted. As it ships, a release that fails gives way to
+    the next, three in all, and what doesn't match the title and author asked for waits in the Library
+    Dock.
+- **What it finds** (January 2027: 106 books Ali has, ordered again, without Z-Library): 89 came as an
+  EPUB, about 70 of them by itself, the rest with someone choosing by the names or letting in what it
+  held. 2 are there only as a PDF, and 15 not as a whole English copy. Of the 89, 58 are word for word
+  what he has, and 24 another edition of it. It doesn't look inside: a damaged file whose title can be
+  read goes on the shelf like any other.
 - **Test:** `test/run.sh`, from ops, a minute: the pinned images beside two pretend indexers, one in each
   tier, and a pretend SABnzbd, with no way out, set up as above. It orders old, free books whose text is
   made up: one named as it should be, another book under the name asked for, one cut short, one found
-  only by its title, one that only the backup has, an audiobook. CI runs it whenever this folder changes,
-  so an update is tried before it merges. The plugin isn't in it.
+  only by its title, one that doesn't say what it is, one that only the backup has, an audiobook. CI runs
+  it whenever this folder changes, so an update is tried before it merges. The plugin isn't in it.
 - **Data:** `/opt/appdata/bookorbit` (backup class: data):
   - `books` → `/books/own` (owner 1000; `hosts/docker-dmz` makes it): the library *Books*, whose files
     are nowhere else;

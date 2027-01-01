@@ -59,6 +59,9 @@ POSTS = {
     7: ("Jerome K. Jerome - Three Men in a Boat (MP3)", 90_000_000, {"category": "3030"}, lambda: {
         f"Three Men in a Boat {i:02}.mp3": mp3("Three Men in a Boat", JEROME) for i in (1, 2, 3)}),
     9: ("Jerome K. Jerome - Three Men on the Bummel Annotated (epub)", 1_400_000, {}, lambda: {"c.epub": epub("Three Men on the Bummel", JEROME)}),
+    10: ("H. G. Wells - The Sleeper Awakes", 400_000, {}, lambda: {"g.pdf": b"%PDF-1.4"}),
+    11: ("H. G. Wells - [Scientific Romances 05] - The Sleeper Awakes (retail) (epub)", 1_500_000, {}, lambda: {"h.epub": epub("The Sleeper Awakes", WELLS)}),
+    12: ("H. G. Wells - Tono-Bungay", 500_000, {}, lambda: {"i.epub": epub("Tono-Bungay", WELLS)}),
 }
 # The second indexer's, which stands behind the first (README → Ordering).
 BACKUP = {

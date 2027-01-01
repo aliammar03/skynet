@@ -32,8 +32,8 @@ ordering has a test, `stacks/dmz/bookorbit/test`.
 ## What's there
 
 - **The books:** 105 EPUBs and 6 PDFs, in English. A program read every EPUB through: none is damaged, but
-  *Eat That Frog!* is photographs of its pages, one file holds six novels, and some numbers in Calibre are
-  wrong.
+  *Eat That Frog!* is photographs of its pages, one file holds six novels, one is another book by the same
+  author than its name says, and some numbers in Calibre are wrong.
 - **BookOrbit 3.14.0 orders by itself:** it searches Newznab indexers, hands the best post to SABnzbd, checks
   that what came is the book asked for, and files it. Its website names only NZBGet; SABnzbd works too.
 - **The librarian:** Codex on Ali's ChatGPT plan through OpenAB, and `comics-tools`, which holds the keys and
@@ -60,27 +60,44 @@ The stack keeps its name: its folders, its login and its networks hang on it.
    translation.
 2. **Is it here?** Both libraries are asked first: an order alone doesn't notice. A collection counts for
    every book in it.
-3. **The order:** BookOrbit searches NZBGeek and altHUB, takes the best post above the floor, and files the
-   book as `Author/Series/02. Title (Year)`. When neither has one, it takes Z-Library's EPUB (ADR-0030). When
-   a post fails, it takes the next, three at most.
-4. **Nothing found:** `comics-tools` looks again by the title alone, as many posts leave the author out, then
-   by series and number. One sound post is taken; of several, the librarian picks. Only then is he told.
+3. **The order:** BookOrbit searches NZBGeek and altHUB, and `comics-tools` chooses the post, by its name
+   (below). BookOrbit fetches it, and files the book as `Author/Series/02. Title (Year)`. When neither has
+   one, it's Z-Library's EPUB (ADR-0030). When a post fails, the next is tried, four at most.
+4. **Nothing found:** it looks again by the title alone, as many posts leave the author out. What a program
+   can't know, the librarian does: the book's name in Britain or America, who wrote the story a collection is
+   sold under, which omnibus holds it. Only then is he told.
 5. **Is it whole?** (below) If not, it goes, and the next post is tried.
 6. **Its place and its face:** the number from the series' list, and a cover that matches the others.
 7. **The card** in `#books`: its cover, what it is, its link (`https://bookorbit.aliammar.net/book/<id>`).
 
+### Which post
+
+By its name, and not by BookOrbit's score, which puts a post that says nothing but title and author first, and
+takes a book for the series named after it. The name has to hold the author, and the title word for word, with
+nothing before or after it that makes it another book. Of those: one that says EPUB before one that doesn't
+say, "retail" before the rest, a fans' translation last; never a PDF, a MOBI, a summary or another language.
+Tried on fourteen books that BookOrbit had got wrong, damaged or not at all: ten came so, two more once a
+person had named the post (it gave the translator, or left the author out), and two weren't there as an EPUB.
+
 ### Is it the right book, and whole?
 
 BookOrbit holds what doesn't match its title and author. It asks the book sites too, so now and then it holds
-a right book because they only know another of that name: the librarian reads its first page and lets it in, or
-not. Then `comics-tools` opens each new EPUB once:
+a right book because they only know another of that name, or an older edition: the librarian reads its first
+page and lets it in, or not. One held for having "no readable title" is a damaged file. Then `comics-tools`
+opens each new EPUB once:
 
-- every part its reading order names is in the file. A missing cover page, or a listed picture that no page
-  uses, is no damage (four of the 105);
-- it has the words its page count calls for. Photographed pages and samples fall far short: *Eat That Frog!*
-  has 2,064, the shortest real book here about 10,000;
+- every part its reading order and its contents page name is in the file, and can be read. A missing cover
+  page, or a listed picture that no page uses, is no damage;
+- it has the words its page count calls for, 45 a page at the least, by the lowest count the book sites give
+  (the highest are nonsense). Photographed pages and samples fall far short;
 - its text is in the language asked for, whatever the file says;
-- it isn't copy-protected (`META-INF/encryption.xml`, for more than fonts).
+- it isn't copy-protected (`META-INF/encryption.xml`, for more than fonts);
+- its title is in the text, and its author or the names in its blurb. If not, the librarian looks.
+
+Tried on 94 new copies and 18 spoiled on purpose: it turned down both damaged ones, had the librarian look at
+one that was sound, and missed two of the 18. What it often can't see is another book by the same author under
+this one's name, or a text cut so cleanly that its contents page is cut too. So with each new book the
+librarian gets its first page and its contents, and reads them before the card.
 
 An audiobook has all its parts, and lasts about as long as the book sites say.
 
@@ -180,14 +197,19 @@ All under `/api/v1`; the test's `order.py` makes most of these calls.
 - **An order:** `POST /book-requests` `{mediaKind: "ebook", title, authors, language: "en", preferredFormats:
   ["epub"]}`, then `GET /book-requests/<id>` until its `status` is `available` (with `matchedBookId`),
   `needs_review` (held, why in `statusReason`), `failed`, or `approved` with a `statusReason`: nothing was
-  good enough. Whether there was nothing at all, only a search by hand tells.
-- **By hand:** `POST /admin/book-requests/<id>/releases/search` `{title, authors: []}` gives each post's score
-  and reasons; `…/grab` `{indexerId, releaseGuid}`; a held one: `…/review`, `…/force-file`,
-  `…/discard-import`.
+  good enough. Whether there was nothing at all, only a search by hand tells. Given the book sites' `isbn13`
+  and `publishedYear` too, it holds a file four years older with another ISBN: both times a poorer copy.
+- **Choosing the post oneself:** `selfServe: true` in the order, and BookOrbit takes none; ten such orders at a
+  time. `POST /admin/book-requests/<id>/releases/search` `{title, authors: []}` gives the posts, and `…/grab`
+  `{indexerId, releaseGuid}` takes one that was found under this very order. A held one: `…/review`,
+  `…/force-file`, `…/discard-import`, after which the next can be grabbed.
+- **A second copy** of a book that's there is held when the two would have one name ("already exists at the
+  target location"). The first has to go, or get another title (`PATCH /books/<id>/metadata`, then `POST
+  /books/<id>/write-and-rename`). An EPUB of a book that's there as a PDF joins it.
 - **Is it here:** `POST /book-requests/availability` `{items: [{title, author, mediaKind}]}` →
   `ownedBookId`.
-- **Scores:** a Usenet post gets 83 at most (61 for its name, 12 for EPUB, 10 for its size), one with the
-  series in brackets about 62. The default floor, 80, turns down most ordinary names; the lowest allowed is 50.
+- **Scores** decide only what he orders in the app. A Usenet post gets 83 at most: 61 for its name, 12 for
+  EPUB, 10 for its size. One that names the series, and "retail", gets 55 to 70.
 - **It searches** "title author", and the title alone only if that gave nothing at all: a German post that
   names the author hides an English one that doesn't.
 - **SABnzbd:** each category's folder is mapped to itself; reading it is enough, as BookOrbit copies.
@@ -196,9 +218,13 @@ All under `/api/v1`; the test's `order.py` makes most of these calls.
   rating; `GET /books/files/<file>/progress` gives `percentage` and `cfi`. `epubcfi(/6/10!…` is the fifth part
   of the `spine` in `GET /epub/<book>/info`; `GET /epub/<book>/file/<part>` is that part's text.
 - **The book sites:** `GET /metadata-fetch/stream?title=&author=&mediaKind=ebook`, 9 to 14 seconds. Goodreads
-  gives a series and the number in it; nobody gives the whole series.
-- **Covers:** `GET /books/cover/search?title=&author=`: 25 in a second, with their sizes, up to 1000×1500.
-  `POST /books/<id>/cover/from-url` `{url}` sets one (not tried).
+  gives a series and the number in it; nobody gives the whole series. Goodreads turns away many questions in
+  a row, and Amazon nearly all.
+- **What a new book's record gets wrong:** the language, in one of twelve; the series, in one of three: none at
+  all, another that holds it too, or a number by the year it came out where his are in the story's order.
+- **Covers:** a new book comes with one from the book sites. Nine in ten are as sharp as Calibre's or sharper,
+  but a series of seven came in three different sets. `GET /books/cover/search?title=&author=`: 25 in a
+  second, with their sizes, up to 1000×1500. `POST /books/<id>/cover/from-url` `{url}` sets one (not tried).
 - **A number put right** (`PATCH /books/<id>/metadata` `{seriesIndex: "2"}`) holds when Calibre's library is
   read again, and Calibre's own stays.
 - **A better copy:** `POST /books/<id>/files`, then `DELETE /books/files/<old>`. His rating and status stay;
@@ -209,23 +235,15 @@ All under `/api/v1`; the test's `order.py` makes most of these calls.
 
 1. **BookOrbit can order:** done (`stacks/dmz/bookorbit/README.md` → Ordering). *Heroes* was on the shelf 20
    seconds after its order, and opens in Ali's app.
-2. **The 111 again, to compare.** No PR: its numbers go into the next one.
-   - Into a library *Trial* (`/books/own/trial`), by the agent's own login. Twenty first, and a look; then the
-     rest, spread out: CLU and the household's AIOStreams use the same two accounts, whose daily limits nobody
-     has looked up. From Usenet alone, as the floor is for its names; Z-Library, which allows few downloads a
-     day, is only searched for what Usenet doesn't have. Meanwhile he sees these books twice, or hides the
-     library (Settings → You → Library Visibility).
-   - For each, beside Calibre's copy: found, alone or by hand; its score; the same text; whole; the cover; the
-     series and number. Then the floor is set.
-   - The check above is tried on the 105, and on ten copies spoiled on purpose: cut short, the first tenth
-     alone, another book under its name, another language.
-   - **The report** is a file for Ali, in chat: the repo is public, so only its numbers go into the README.
-   - *Eat That Frog!*, once its new copy is good, comes out of Calibre, through Calibre. Its old folder is kept
-     30 days.
-   - **Done when** Ali has seen the report. The trial library then goes, on his word.
+2. **The 111 again, to compare:** done, his textbooks and Calibre's own guide left out
+   (`stacks/dmz/bookorbit/README.md` → What it finds). The copies are in a library *Trial*
+   (`/books/own/trial`), which goes on Ali's word. *Eat That Frog!* isn't on Usenet: it's looked for on
+   Z-Library once that has his login. Then it comes out of Calibre, through Calibre, and its old folder is
+   kept 30 days.
 3. **The librarian in `#books`.** Two PRs at most: first what comics and books share moves out of
-   `comics_tools.py`, its tests unchanged; then the books: the verbs, the check (`whole.py`, in the test's
-   folder, is its beginning), the skill, the channel.
+   `comics_tools.py`, its tests unchanged; then the books: the verbs, the skill, the channel. The choice of a
+   post and the check are written, as they were tried in step 2: the branch `books/rehearsal`,
+   `stacks/dmz/bookorbit/rehearsal`.
    - **Ali, before it:** the channel `#books`, a thread in it for the desk, and that thread's link, in chat. In
      BookOrbit → Settings → You → API Keys → *Create key*: name `librarian`, expires *Never*, access *Read and
      write*, all libraries, not *Administrator access*, and under *Extra permissions* Download books, Upload
@@ -260,8 +278,6 @@ of the two starts from the other's merge.
 - **BookOrbit is young:** begun in May 2026, a release every week or two, most of it one developer's. Its image
   stays pinned, an update passes the test first, and the books are plain files in plain folders. What would be
   lost with it is his places and ratings.
-- **Real posts are named worse than the made-up ones.** That's what step 2 measures, before anything
-  depends on it.
 - **SABnzbd says "Completed" a moment before it says where** (BookOrbit's issue 2884, open): that attempt
   fails. The next post is tried, and the same one can be grabbed again.
 - **For whoever builds it:** new code runs against the test, never inside the live containers or with Ali's
