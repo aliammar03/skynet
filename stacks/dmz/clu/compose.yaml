@@ -70,7 +70,7 @@ services:
     volumes:
       - /opt/appdata/clu/sabnzbd:/config # its settings (Easynews' login, its API key), queue, history
       # Downloads in progress and finished, on the host's ext4: outside /opt/appdata's snapshots and
-      # the backup.
+      # the backup. `books` and `audiobooks` in it are BookOrbit's categories.
       - /var/cache/sabnzbd:/downloads
       # Its `clu` category's folder, at the same path as in CLU.
       - /var/cache/sabnzbd/clu:/usenet
@@ -82,6 +82,9 @@ services:
         ipv4_address: 10.10.100.66 # ROLE_USENET_CLIENTS (rule 820: usenet ports 119/563)
       # CLU, by name; internal.
       backend: {}
+      # BookOrbit, which orders books through it (stacks/dmz/bookorbit); internal, from the host's Nix
+      # config. Not `backend`: CLU there has no login.
+      door-sabnzbd: {}
     healthcheck:
       test: [CMD, curl, -fsS, -o, /dev/null, "http://127.0.0.1:8080/api?mode=version"]
       interval: 30s
@@ -90,6 +93,8 @@ services:
       start_period: 30s
 networks:
   door-clu:
+    external: true
+  door-sabnzbd:
     external: true
   dmz:
     external: true

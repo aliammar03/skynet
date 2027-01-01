@@ -1,6 +1,7 @@
 # BookOrbit (bookorbit.aliammar.net): Ali's books, read in the browser and in its iPhone and iPad app.
-# Its own login. It reads Calibre's library and can't write to it. Its Postgres sits on this stack's
-# own network, out of `edge`'s reach.
+# Its own login. It reads Calibre's library and can't write to it, and orders new books into a library
+# of its own: it searches the indexers, and SABnzbd (stacks/dmz/clu) downloads. Its Postgres sits on
+# this stack's own network, out of `edge`'s reach.
 services:
   bookorbit:
     container_name: bookorbit
@@ -28,8 +29,15 @@ services:
     volumes:
       # Calibre's library (stacks/dmz/calibre), read only: Calibre is where books are added and edited.
       - /opt/appdata/calibre/config/Calibre Library:/books/calibre:ro
+      # Its own library, `ebooks` and `audiobooks` (1000:1000, hosts/docker-dmz): what it orders.
+      - /opt/appdata/bookorbit/books:/books/own
+      # SABnzbd's two categories for it, at SABnzbd's own paths, as BookOrbit looks for a finished
+      # download where SABnzbd says it is. It copies out of them: reading is enough.
+      - /var/cache/sabnzbd/books:/downloads/books:ro
+      - /var/cache/sabnzbd/audiobooks:/downloads/audiobooks:ro
       - /opt/appdata/bookorbit/data:/data # covers, and what it makes itself
-    networks: [edge, backend]
+    # door-sabnzbd: SABnzbd, by name, and nothing else of its stack (CLU has no login).
+    networks: [edge, backend, door-sabnzbd]
     depends_on:
       bookorbit-postgres:
         condition: service_healthy
@@ -52,7 +60,9 @@ services:
       - /opt/appdata/bookorbit/postgres:/var/lib/postgresql
     networks: [backend]
     healthcheck:
-      test: [CMD, pg_isready, -U, bookorbit, -d, bookorbit]
+      # Over TCP: while the image sets up an empty database it answers on the socket alone, and
+      # BookOrbit would start too early.
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, bookorbit, -d, bookorbit]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -60,6 +70,8 @@ services:
       start_interval: 2s
 networks:
   edge:
+    external: true
+  door-sabnzbd:
     external: true
   backend:
     internal: true

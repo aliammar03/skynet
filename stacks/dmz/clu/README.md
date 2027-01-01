@@ -8,7 +8,7 @@
     renames and files what it gets into series folders in its library, and has a pull list, bulk
     CBR→CBZ, a CBZ editor and ComicInfo tools. It tags from Metron and ComicVine, ComicVine first
     from a local copy of its database.
-  - **SABnzbd** downloads CLU's NZBs from Easynews.
+  - **SABnzbd** downloads CLU's NZBs from Easynews, and BookOrbit's: the books (`stacks/dmz/bookorbit`).
 
   Manga is mangarr's: CLU tags manga but has no manga sources, and its scorer rejects
   volume-numbered releases (2026-10-30).
@@ -21,7 +21,9 @@
     (GetComics, MEGA, Pixeldrain, Metron, NZBGeek, ComicVine) and `backend` (`http://sabnzbd:8080`).
   - SABnzbd: on the `dmz` macvlan at 10.10.100.66, in OPNsense's `ROLE_USENET_CLIENTS` (rule 820:
     usenet ports 119/563), so it alone leaves on the usenet ports (`stacks/README.md` →
-    Networks); and on the internal `backend`. caddy-apps reaches it on the macvlan by name, and it
+    Networks); on the internal `backend`; and on `door-sabnzbd` (internal, from `hosts/docker-dmz`)
+    with BookOrbit alone, as CLU, on `backend`, has no login (ADR-0029). caddy-apps reaches it on the
+    macvlan by name, and it
     shows its pages to that address only: `local_ranges` 10.10.100.35, `inet_exposure` 3 (from
     anywhere else, its API with its key and nothing more), `verify_xff_header` 0 (the client in
     `X-Forwarded-For` is Ali's, not the door's). Easynews: `news.us.easynews.com`, port 119, no SSL;
@@ -44,8 +46,9 @@
     the zip and the new one. The mirror answers 404 since some time in November or December 2026, so
     the copy is 2026-10-30's); `/var/cache/clu/downloads` →
     CLU's `/downloads` (`temp/`, where downloads arrive, and `processed/`, before filing);
-    `/var/cache/sabnzbd` → SABnzbd's `/downloads`; and
-    `/var/cache/sabnzbd/clu` → `/usenet` in both CLU and SABnzbd: SABnzbd's `clu` category, where
+    `/var/cache/sabnzbd` → SABnzbd's `/downloads`, in it `books` and `audiobooks`, BookOrbit's
+    categories: BookOrbit copies each book out, and the host empties both of what's older than 14 days;
+    and `/var/cache/sabnzbd/clu` → `/usenet` in both CLU and SABnzbd: SABnzbd's `clu` category, where
     finished jobs wait for CLU (CLU looks for a job at the path SABnzbd reports, so the path is the
     same in both);
   - CLU's library `/data` = Unraid's `Books/Comics/clu` (`hosts/docker-dmz`: `/mnt/storage`), as
@@ -53,7 +56,7 @@
     the user CLU runs as (`PUID`/`PGID`).
 - **Secrets:** none in git. Ali's Metron account, ComicVine, NZBGeek and altHUB keys live in CLU's database,
   his Easynews, Thundernews, Bulknews and Blocknews logins in SABnzbd's settings; SABnzbd's API key
-  in SABnzbd's settings and CLU's database.
+  in SABnzbd's settings, CLU's database and BookOrbit's.
 - **Setup:**
   - Ali: CLU → Settings → Metadata providers: Metron (its Wanted list, pull list and subscriptions
     need it) and the ComicVine key; → Download & API → Indexers: NZBGeek
@@ -81,8 +84,11 @@
     unsaved, its monitor used them as defaults, but its path guard refused `processed/`, so no CBR
     was converted.
   - The agent, in SABnzbd: through its API, `sabnzbd.aliammar.net` in `host_whitelist`, folders
-    `/downloads/incomplete` and `/downloads/complete`, the category `clu` → `/usenet`,
-    `verify_xff_header` 0, the Easynews server above with 20 connections and 5 articles per request;
+    `/downloads/incomplete` and `/downloads/complete`, the categories `clu` → `/usenet`, `books` →
+    `/downloads/books` and `audiobooks` → `/downloads/audiobooks`, completed jobs archived after 14 days
+    (`history_retention_option` `days-archive`, `history_retention_number` 14: why, in
+    `stacks/dmz/bookorbit/README.md` → Gotchas), `verify_xff_header` 0, the Easynews server above with
+    20 connections and 5 articles per request;
     in `sabnzbd.ini` while it's stopped (its API refuses these two), `local_ranges =
     10.10.100.35/32,` and `inet_exposure = 3`.
 - **Patches:** `patches/apply.py` fixes nineteen things in CLU v7.6 at each start, before CLU's

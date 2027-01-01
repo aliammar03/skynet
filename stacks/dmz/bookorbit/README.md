@@ -1,8 +1,8 @@
 # bookorbit
 
 - **Purpose:** Ali's books, to read in the browser and in BookOrbit's iPhone and iPad app, each
-  opening where the other left off. The books are Calibre's library (`stacks/dmz/calibre`), read
-  only: they are added and edited in Calibre, and BookOrbit follows.
+  opening where the other left off; and where new ones are ordered: it finds a book on Usenet, has
+  SABnzbd fetch it, and puts it on the shelf (ADR-0029).
 - **URL:** https://bookorbit.aliammar.net (caddy-apps → `bookorbit:3000` on `edge`), not public (no
   tunnel line).
 - **Auth mode:** own (BookOrbit's accounts; nobody can sign up). The first visit makes the
@@ -10,22 +10,51 @@
   `ssh aliammar@10.10.100.10 sudo docker exec bookorbit printenv SETUP_BOOTSTRAP_TOKEN`.
   The agent has an administrator account of its own, `skynet` (ADR-0028), which Ali makes
   (`hosts/ops/README.md`).
-- **Library:** the agent makes it through the API, as BookOrbit takes none from git: the folder
-  `/books/calibre`, with the defaults but for:
-  - Metadata → "Book details come from": `metadata.opf file` first. That file is Calibre's record of
-    a book; the tags inside the book file often have a messy title and no series. It has to be so
-    when the library is made: a later change doesn't reread the books already in;
-  - Automation: "Watch folders" on, which brings a new book in within seconds, and a scan every
-    hour, which brings what was edited in Calibre;
-  - File updates: "Read-only library" on.
+- **Network:** `edge`; `backend`, with its Postgres; and `door-sabnzbd` (internal, from
+  `hosts/docker-dmz`), with SABnzbd alone.
+- **Libraries:** two, side by side. The agent makes them through the API, as BookOrbit takes none
+  from git, with the defaults but for:
+  - *Calibre*, the folder `/books/calibre`: Calibre's library (`stacks/dmz/calibre`), read only. Its
+    books are added and edited in Calibre, and BookOrbit follows:
+    - Metadata → "Book details come from": `metadata.opf file` first. That file is Calibre's record
+      of a book; the tags inside the book file often have a messy title and no series. It has to be
+      so when the library is made: a later change doesn't reread the books already in;
+    - Automation: "Watch folders" on, which brings a new book in within seconds, and a scan every
+      hour, which brings what was edited in Calibre;
+    - File updates: "Read-only library" on.
+  - *Books*, the folders `/books/own/ebooks` and `/books/own/audiobooks`: what BookOrbit fetched, each
+    book in `<author>/<series>/<number>. <title> (<year>)/`. "Watch folders" on.
+- **Ordering:** an order (the app's *Requests*, or the API) is searched for, its best release goes to
+  SABnzbd, and what came is checked against the order and filed in *Books*. All of it is under
+  Settings → Server → Requests, and the agent sets it through the API, but for the two keys:
+  - *Sources*: NZBGeek (`https://api.nzbgeek.info`) and altHUB (`https://api.althub.co.za`), Newznab
+    both. Ali types their API keys.
+  - *Download clients*: SABnzbd, `http://sabnzbd:8080` with its API key, its categories `books` and
+    `audiobooks` (`stacks/dmz/clu/README.md` → Setup). Each one's folder is mounted here under
+    SABnzbd's own path, and mapped to itself, as BookOrbit wants a mapping. "Remove completed
+    downloads" is off: the mounts are read only, and the host empties the folders after 14 days.
+  - *Automation*, as it ships but for: "Download the best release automatically" on, from a score of
+    60 (80, the default, turns down most ordinary names); "Import formats" *Preferred only* (an EPUB
+    with a MOBI beside it: the EPUB alone); and *Books*' two folders as the default destinations. As it
+    ships, a release that fails gives way to the next, three in all, and what doesn't match the title
+    and author asked for waits in the Library Dock.
+- **Test:** `test/run.sh`, from ops, a minute: the pinned images beside a pretend indexer and a pretend
+  SABnzbd, with no way out, set up as above. It orders old, free books whose text is made up: one named
+  as it should be, another book under the name asked for, one cut short, one found only by its title, an
+  audiobook. CI runs it whenever this folder changes, so an update is tried before it merges.
 - **Data:** `/opt/appdata/bookorbit` (backup class: data):
+  - `books` → `/books/own` (owner 1000; `hosts/docker-dmz` makes it): the library *Books*, whose files
+    are nowhere else;
   - `data` → `/data` (owner 1000; the image fixes it): covers, and what BookOrbit makes itself;
-  - `postgres` → `bookorbit-postgres` (owner 999; the image fixes it): accounts, reading progress and
-    what it read about each book.
+  - `postgres` → `bookorbit-postgres` (owner 999; the image fixes it): accounts, settings, orders,
+    reading progress and what it read about each book;
+  - outside it, read only: Calibre's library, and SABnzbd's `/var/cache/sabnzbd/books` and
+    `/var/cache/sabnzbd/audiobooks`, which aren't backed up.
 - **Secrets:** `secret.sops.env`, agent-generated: `POSTGRES_PASSWORD` (both containers read it),
   `JWT_SECRET` (signs logins), `SETUP_BOOTSTRAP_TOKEN` (the first visit), and `EMAIL_ENCRYPTION_KEY`,
   `BOOK_REQUEST_ENCRYPTION_KEY` and `AI_ENCRYPTION_KEY`, which encrypt the credentials typed into its
-  settings for a mail server, a book indexer or an AI provider: keep them, or those are lost.
+  settings for a mail server, a book indexer or an AI provider: keep them, or those are lost. In its
+  database, so encrypted: the two indexers' keys (Ali's) and SABnzbd's API key (the agent copies it in).
 - **Upstream:** [BookOrbit](https://bookorbit.app) ·
   [bookorbit/bookorbit](https://github.com/bookorbit/bookorbit)
 
@@ -37,3 +66,11 @@
 - A book taken out of Calibre stays listed here, marked missing, until it is deleted here too.
 - A library's "How files become books" can't be changed later; "Folder as Book", the default, is
   Calibre's layout (a folder per book, with its formats, `metadata.opf` and `cover.jpg`).
+- A source's *Test connection* says nothing of its key: it asks only what the indexer can do, which
+  both tell anyone. A search does: a source whose key is wrong says so there. BookOrbit adds no source
+  without a key, so the agent gives each a stand-in, for Ali to type over.
+- It knows a release's job in SABnzbd by name, and takes one that the history calls completed for a
+  download that's still there. So SABnzbd archives its completed jobs after 14 days, when the host
+  empties the folders; else a book ordered again later would fail as "not readable".
+- SABnzbd calls a job completed a moment before it says where it is (BookOrbit's issue 2884). A
+  download caught in that moment fails, and the next release is tried.

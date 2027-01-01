@@ -224,12 +224,13 @@ All under `/api/v1`; the test's `order.py` makes most of these calls.
      which takes in what it's given; Readarr, retired; `bookorbit-mcp`, which would put the key in the agent's
      hands and can't pick a post or let in a held book; an agent for books alone, which wouldn't know his comics
      and needs a login of its own.
-   - After the merge, the agent: SABnzbd's categories `books` and `audiobooks` (as `clu`'s was made,
-     `stacks/dmz/clu/README.md`). In BookOrbit: today's library, *Books*, becomes *Calibre*, and the new one,
-     with its two folders, is *Books*; NZBGeek and altHUB, without their keys; SABnzbd; the rules as in the test
-     (the floor at 60 until step 2 sets it).
-   - **Ali:** the two keys, in BookOrbit → Settings → Server → Requests → Sources: each one's *API key*, then
-     *Test connection*.
+   - After the merge, the agent: SABnzbd's categories `books` and `audiobooks`, and its history kept no longer
+     than their folders (`stacks/dmz/clu/README.md` → Setup). In BookOrbit: today's library, *Books*, becomes
+     *Calibre*, and the new one, with its two folders, is *Books*; NZBGeek and altHUB, each with a stand-in for
+     its key, as BookOrbit takes no source without one; SABnzbd; the rules as in the test (the floor at 60 until
+     step 2 sets it).
+   - **Ali:** the two keys, in BookOrbit → Settings → Server → Requests → Sources: the pencil beside each, its
+     *API key*, *Save*. *Test connection* passes with any key, so the agent tries them with a search.
    - **Done when** *Heroes* has come through it and opens in his app.
 2. **The 111 again, to compare.** No PR: its numbers go into the next one.
    - Into a library *Trial* (`/books/own/trial`), by the agent's own login. Twenty first, and a look; then the

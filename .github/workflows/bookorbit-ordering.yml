@@ -1,0 +1,22 @@
+name: bookorbit-ordering
+# Does BookOrbit still order books the way the lab counts on (stacks/dmz/bookorbit/test)? Whenever the
+# stack changes: a Renovate bump of the image is tried before it merges. Its pinned image beside a
+# pretend indexer and a pretend SABnzbd, in throwaway containers on the runner, with no way out.
+on:
+  pull_request:
+    paths:
+      - stacks/dmz/bookorbit/**
+      - .github/workflows/bookorbit-ordering.yml
+  push:
+    branches: [main]
+    paths:
+      - stacks/dmz/bookorbit/**
+      - .github/workflows/bookorbit-ordering.yml
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: stacks/dmz/bookorbit/test/run.sh --local

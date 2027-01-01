@@ -35,13 +35,15 @@ in
   };
   # calibre, CLU, mangarr, Suwayomi and Zilean have no login of their own: caddy-apps reaches each on
   # a network only the two share (and, on mangarr's, the comics agent's comics-tools: ADR-0026). Komga
-  # has one, but reads Ali's files, so nothing else on `edge` reaches it either. (SABnzbd has no login
-  # either: caddy-apps reaches it on the macvlan, where OPNsense names it for usenet.)
+  # has one, but reads Ali's files, so nothing else on `edge` reaches it either. SABnzbd has no login
+  # either: caddy-apps reaches it on the macvlan, where OPNsense names it for usenet, and door-sabnzbd
+  # is the one it shares with BookOrbit, which orders books through its API (ADR-0029).
   skynet.docker.doorNetworks = [
     "door-calibre"
     "door-clu"
     "door-komga"
     "door-mangarr"
+    "door-sabnzbd"
     "door-suwayomi"
     "door-zilean"
   ];
@@ -150,6 +152,14 @@ in
     "d /var/cache/clu/comicvine 0755 99 100 -"
     # SABnzbd's `clu` category folder, mounted in SABnzbd and CLU at the same path.
     "d /var/cache/sabnzbd/clu 0755 99 100 -"
+    # Its two categories for BookOrbit (stacks/dmz/bookorbit), which copies each book out and leaves the
+    # download behind: what's older than two weeks goes.
+    "d /var/cache/sabnzbd/books 0755 99 100 14d"
+    "d /var/cache/sabnzbd/audiobooks 0755 99 100 14d"
+    # BookOrbit's own library: it runs as 1000:1000 and takes over only its /data.
+    "d /opt/appdata/bookorbit/books 0755 1000 1000 -"
+    "d /opt/appdata/bookorbit/books/ebooks 0755 1000 1000 -"
+    "d /opt/appdata/bookorbit/books/audiobooks 0755 1000 1000 -"
     # mangarr's database (stacks/dmz/mangarr): it runs as 99:100 and can't make its own folder.
     "d /opt/appdata/mangarr/config 0750 99 100 -"
     # Zilean's working files (stacks/dmz/zilean): its image runs as 100:101 and doesn't take its
