@@ -408,7 +408,8 @@ check("one that lacks pages of his is a question, with a picture of both", say =
 waits = ct.desk({})["waiting"]
 check("the desk says where both copies are, to look at", ct.comics_look(waits[0]["both copies"]["1"])[:2] == b"\xff\xd8", waits)
 check("which counts as asked", len(waits) == 1 and waits[0]["asked"] != "not yet", waits)
-check("its file is no stray", "is no stray" in refused(ct.comics_trash, {"paths": [f"{NEW}/Absolute Batman (2009) #1.cbz"]}) and ct.comics_downloads({})["processed"] == [])
+his = f"{NEW}/Absolute Batman (2009) #1.cbz"
+check("its file is no stray, and isn't given for another issue", "is no stray" in refused(ct.comics_trash, {"paths": [his]}) and ct.comics_downloads({})["processed"] == [] and "that's nobody's" in refused(ct.comics_get, {"series_id": BATMAN, "posts": {"2": [his]}}))
 check("asked again, the agent hears it has been", "Ali has been asked" in refused(ct.comics_get, {"series_id": BATMAN, "issues": [1]}))
 r = ct.answer({**w.says(ALI, "yeah take it", to=w.messages[-1]), "yes": [waits[0]["question"]]})
 check("his yes swaps it", r["done"] and w.trash == [w.file(BATMAN, 1)] and whole(w.file(BATMAN, 1)), r)
@@ -444,7 +445,9 @@ ct.comics_get({"series_id": BATMAN, "posts": {"13": found(BATMAN, 13)}})
 go()
 check("a copy laid out another way is his to say", told() == [("I found another copy of **Absolute Batman (2024)** 13, digital. It's laid out unlike yours. Do you want it, or keep yours?", 1)], told())
 ct.answer({**w.says(ALI, "keep mine", to=w.messages[-1]), "no": [ct.desk({})["waiting"][0]["question"]]})
-check("his no is kept: it isn't fetched again", "he said no to another copy" in refused(ct.comics_get, {"series_id": BATMAN, "issues": [13]}), refused(ct.comics_get, {"series_id": BATMAN, "issues": [13]}))
+comic(f"{NEW}/Absolute Batman (2024) #13 (1).cbz", f"{BATMAN} 13")
+check("his no is kept: it isn't fetched again, nor is a copy that waits here offered", "he said no to another copy" in refused(ct.comics_get, {"series_id": BATMAN, "issues": [13]}), refused(ct.comics_get, {"series_id": BATMAN, "issues": [13]}))
+os.remove(f"{NEW}/Absolute Batman (2024) #13 (1).cbz")
 r = ct.comics_get({"series_id": BATMAN, "issues": [13], **w.says(ALI, "ok get me the other batman 13 after all")})
 check("until he asks for it himself", r["getting"], r)
 
@@ -583,10 +586,67 @@ w, ct = fresh()
 w.has(SPIDEY, 130, gone=(4,))
 w.post(SPIDEY, 130, "a")
 comic(f"{NEW}/Ultimate Spider-Man (2000) #130.cbz", "an older try")
-clock.on += 100
-ct.comics_get({"series_id": SPIDEY, "issues": [130]})
-go()
+morning()
 check("an older copy left in processed/ isn't taken for the new one", whole(w.file(SPIDEY, 130)) and zipfile.ZipFile(w.file(SPIDEY, 130)).read("Ultimate Spider-Man (2009) 130-004.jpg") == draw(f"{SPIDEY} 130/4"), told())
+
+# --- what's here already ----------------------------------------------------------------------------------------------------
+w, ct = fresh()
+w.has(SAGA, 1, extra=("script 1", "script 2"))
+w.has(BATMAN, 1)
+plainer, other = f"{NEW}/Saga (2012) #001 (1).cbz", f"{NEW}/Absolute Batman - Ark M (2024) #001.cbz"
+comic(plainer, f"{SAGA} 1", wide=400)
+comic(other, "another series")
+why = refused(ct.comics_get, {"series_id": SAGA, "issues": [1], "wrong": True})
+check("another copy of his that waits here isn't sought elsewhere: the agent is pointed to it", plainer in why and "comics/replace" in why and not ct.running(), why)
+w.post(BATMAN, 1, "(digital)", wide=400)
+ct.comics_get({"series_id": BATMAN, "posts": {"1": found(BATMAN, 1)}})
+go()
+check("a series with words in common is another: its file is no copy of his, and a swap leaves it be", "1: a sharper copy is in" in told()[0][0] and os.path.exists(other) and w.trash == [w.file(BATMAN, 1)], (told(), w.trash))
+
+w, ct = fresh()
+w.has(SAGA, 1)
+w.on_sale(SAGA, 2, 3, 4)
+w.files_at_once = False
+odd, plain = f"{NEW}/The Beginning (2012).cbz", f"{NEW}/Saga (2012) #4.cbz"
+comic(odd, f"{SAGA} 2")
+comic(plain, f"{SAGA} 4")
+check("only a file that waits here can be given for an issue", all("is no .cbz in" in refused(ct.comics_get, {"series_id": SAGA, "posts": {"2": [p]}}) for p in (w.file(SAGA, 1), f"{NEW}/../../data/Image Comics/Saga (2012)/Saga (2012) #1.cbz", f"{NEW}/nothing.cbz")))
+w.post(SAGA, 4)
+ct.comics_get({"series_id": SAGA, "issues": [4]})
+since = clock.on
+go()
+check("one he lacks that waits here under its own name is in within minutes, and isn't downloaded again", "4 is in." in told()[0][0] and whole(w.file(SAGA, 4)) and not w.grabbed and clock.on - since < 600, (told(), w.grabbed, clock.on - since))
+w.files_at_once = False
+ct.comics_get({"series_id": SAGA, "posts": {"2": [odd]}})
+go()
+check("a file CLU can't place goes in as the issue the agent says it is, and he hears it's in", "2 is in." in told()[1][0] and whole(w.file(SAGA, 2)) and not w.grabbed and not os.listdir(NEW), (told(), w.grabbed, os.listdir(NEW)))
+comic(odd, f"{SAGA} 3")
+w.post(SAGA, 3)
+ct.comics_get({"series_id": SAGA, "posts": {"3": [odd]}})
+os.remove(odd)
+go()
+check("and when it's gone by then, the issue is fetched like any other", "3 is in." in told()[2][0] and len(w.grabbed) == 1, (told(), w.grabbed))
+
+w, ct = fresh()
+w.has(SPIDEY, 5, gone=(4,))
+w.has(BATMAN, 5, gone=(4,))
+w.post(SPIDEY, 5, fate="hangs")
+w.post(BATMAN, 5, fate="hangs")
+clock.on += 86400
+while len(w.rows) < 2:
+    ct.tend()
+    clock.on += 10
+w.rows.clear()  # CLU has restarted, and forgotten both; what was unpacked by then is one of them
+comic(f"{NEW}/Absolute Batman (2009) #5.cbz", f"{BATMAN} 5")
+go()
+check("of two issues with one number on their way, neither takes the other's file", whole(w.file(BATMAN, 5)) and w.trash == [w.file(BATMAN, 5)] and "**Absolute Batman (2024)** 5 is complete again." in str(told()), (told(), w.trash))
+of = ct.of_issue
+check("a file is an issue's by the whole of its series' name, however it's written", all(of(n, s, f) for n, s, f in (
+    ("1", "House of M", "House of M (2005) #001 (1).cbz"), ("462", "The Uncanny X-Men", "Uncanny X-Men (2005) #462.cbz"), ("3", "Civil War: House of M", "Civil War- House of M 03 (of 5) (2008) (Digital).cbz"),
+    ("17", "Cable / Deadpool", "Cable & Deadpool 017 (2005).cbz"), ("1", "Spider-Man 2099", "Spider-Man 2099 001.cbz"), ("130", "Ultimate Spider-Man", "Ultimate Spider-Man (2009) 130.cbz"), ("½", "Batman and Robin", "Batman & Robin #000.5.cbz"))))
+check("and no other's", not any(of(n, s, f) for n, s, f in (
+    ("4", "House of M", "House of M - Avengers (2008) #004.cbz"), ("4", "House of M: Avengers", "House of M - Masters of Evil (2010) #004.cbz"), ("5", "Civil War: House of M", "Civil War- House of M 03 (of 5) (2008) (Digital).cbz"),
+    ("1", "House of M: Avengers", "House of M- Avengers (2008) #004 (1).cbz"), ("1", "Spider-Man", "Spider-Man 2099 (2014) #001.cbz"))))
 
 # --- eyes, for the agent and for him ----------------------------------------------------------------------------------------
 w, ct = fresh()
