@@ -1717,26 +1717,19 @@ def manga_undo(a):
 
 # --- what Ali has, and reads ---------------------------------------------------------------------
 
-def shelves(name=None):
-    """The comics and the manga in Komga, by library: their names, and the end of a question that stays within them. Ali's books
-    are in Komga too (stacks/dmz/komga), and a novel isn't to pass for the comic of the same name."""
-    own = {x["id"]: x["name"] for x in call("GET", f"{KOMGA}/api/v1/libraries") if x["name"] in ("Comics", "Manga")}
-    own = {i: n for i, n in own.items() if n.lower() == str(name).lower()} or own
-    return own, "".join(f"&library_id={q(i)}" for i in own)
-
-
 @verb("GET", "/library/find", "q → that series in Komga (id, books, how many Ali has read), whose id makes his link, and in mangarr (id, for manga/…)")
 def library_find(a):
     term = need(a, "q")[0]
-    komga = call("GET", f"{KOMGA}/api/v1/series?search={q(term)}&size=10{shelves()[1]}")["content"]
+    komga = call("GET", f"{KOMGA}/api/v1/series?search={q(term)}&size=10")["content"]
     return {"komga": [{"id": s["id"], "name": s["name"], "books": s["booksCount"], "read": s["booksReadCount"]} for s in komga],
             "mangarr": manga_library({"q": term})}
 
 
-@verb("GET", "/library/shelf", "[library: Comics | Manga] → every comic and manga on the NAS, from Komga: each series, its books, how many Ali read, its status, publisher and genres; a manga's Komga id and whether its fan wiki and its Wikipedia list of chapters are linked")
+@verb("GET", "/library/shelf", "[library: Comics | Manga] → everything on the NAS, from Komga: each series, its books, how many Ali read, its status, publisher and genres; a manga's Komga id and whether its fan wiki and its Wikipedia list of chapters are linked")
 def library_shelf(a):
-    libraries, within = shelves(a.get("library"))
-    series = call("GET", f"{KOMGA}/api/v1/series?unpaged=true&deleted=false{within}")["content"]
+    libraries = {lib["id"]: lib["name"] for lib in call("GET", f"{KOMGA}/api/v1/libraries")}
+    want = [i for i, n in libraries.items() if not a.get("library") or n.lower() == str(a["library"]).lower()]
+    series = call("GET", f"{KOMGA}/api/v1/series?unpaged=true&deleted=false" + "".join(f"&library_id={q(i)}" for i in want))["content"]
 
     def row(s):
         r = {"library": libraries.get(s["libraryId"]), "name": s["name"], "books": s["booksCount"],
@@ -1751,9 +1744,8 @@ def library_shelf(a):
 
 @verb("GET", "/library/reading","→ what Ali reads, from Komga: the books he read last, and each series he has started with how far he is")
 def library_reading(a):
-    within = shelves()[1]
-    books = call("GET", f"{KOMGA}/api/v1/books?read_status=READ&read_status=IN_PROGRESS&sort=readProgress.readDate,desc&size=30{within}")["content"]
-    series = call("GET", f"{KOMGA}/api/v1/series?read_status=READ&read_status=IN_PROGRESS&size=200{within}")["content"]
+    books = call("GET", f"{KOMGA}/api/v1/books?read_status=READ&read_status=IN_PROGRESS&sort=readProgress.readDate,desc&size=30")["content"]
+    series = call("GET", f"{KOMGA}/api/v1/series?read_status=READ&read_status=IN_PROGRESS&size=200")["content"]
     return {"latest": [{"series": b["seriesTitle"], "book": b["metadata"]["title"], "number": b["metadata"]["number"],
                         "read": (b.get("readProgress") or {}).get("readDate"), "finished": (b.get("readProgress") or {}).get("completed")} for b in books],
             "series": [{"id": s["id"], "name": s["name"], "books": s["booksCount"], "read": s["booksReadCount"],

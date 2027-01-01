@@ -436,7 +436,7 @@ class World:
         if self.reads and clock.time() >= self.reads:
             self.shelf, self.reads = self.files(), None
         folders = sorted({os.path.dirname(f) for f in self.shelf})
-        libraries = [{"id": "L1", "name": "Comics"}, {"id": "L2", "name": "Manga"}, {"id": "L3", "name": "Books"}]
+        libraries = [{"id": "L1", "name": "Comics"}, {"id": "L2", "name": "Manga"}]
         if path.endswith("/libraries"):
             return libraries
         if m := re.search(r"/libraries/L(\d)$", path):
@@ -449,9 +449,7 @@ class World:
                      "metadata": {"title": os.path.basename(f), "ageRating": self.ages.get(f), "links": [{"label": x} if isinstance(x, str) else dict(zip(("label", "url"), x)) for x in self.links.get(os.path.basename(f), ("Wiki", "Chapters"))]}} for i, f in enumerate([*folders, *self.ages])]
             if m[1]:
                 return rows[int(m[1])]
-            # a novel he has read, which is none of the agent's business
-            rows.append({"id": "k999", "name": "Treasure Island", "url": "/config/books/_oneshots/Treasure Island.epub", "libraryId": "L3", "booksCount": 1, "booksReadCount": 1, "booksInProgressCount": 0, "metadata": {"title": "Treasure Island", "links": []}})
-            return {"content": [r for r in rows if r["libraryId"] in ask.get("library_id", r["libraryId"]) and ("read_status" not in ask or r["booksReadCount"])]}
+            return {"content": [r for r in rows if ask.get("library_id") in (None, r["libraryId"]) and ("read_status" not in ask or r["booksReadCount"])]}
         if path.endswith("/api/v1/books"):
             return {"content": []}
         if path.endswith("/books/list"):
@@ -569,7 +567,7 @@ class World:
 
     def call(self, method, url, body=None, timeout=120, raw=False, pictures=()):
         u = urllib.parse.urlsplit(url)
-        ask, where = {k: v if k == "library_id" else v[-1] for k, v in urllib.parse.parse_qs(u.query).items()}, next(k for k, v in {"discord": "discord.com", "komga": "komga", "mangarr": "mangarr:", "clu": "clu:", "metron": "static.metron.cloud", "weeb": "weebcentral.com"}.items() if v in url)
+        ask, where = dict(urllib.parse.parse_qsl(u.query)), next(k for k, v in {"discord": "discord.com", "komga": "komga", "mangarr": "mangarr:", "clu": "clu:", "metron": "static.metron.cloud", "weeb": "weebcentral.com"}.items() if v in url)
         if where in self.down:
             self.asked += where == "metron"
             raise urllib.error.URLError("away")

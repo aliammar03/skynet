@@ -757,8 +757,6 @@ w.has(SAGA, 3)
 w.finished["Saga (2012)"] = 3
 rung = hours(6)
 check("a series he has read to its end is news once", [list(r) for _, r in rung] == [["comics"]], rung)
-seen = {"found": ct.library_find({"q": "Treasure"})["komga"], "shelf": ct.library_shelf({}), "Books": ct.library_shelf({"library": "Books"}), "reading": ct.library_reading({})["series"]}
-check("his books are in Komga too, and it sees the comics and the manga alone", all("Saga (2012)" in (names := [x["name"] for x in v]) and "Treasure Island" not in names for v in seen.values()), seen)
 
 w, ct = fresh()
 w.has(SAGA, 1)
