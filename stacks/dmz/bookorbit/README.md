@@ -56,8 +56,8 @@
     for word what he has, and 24 another edition of it. It doesn't look inside: a damaged file whose title
     can be read goes on the shelf like any other (the librarian does look). Z-Library lists an EPUB of 14 of
     the 17 that Usenet has none of.
-- **The librarian's key** is Ali's, made under his account, so his place and his stars are his own, and held
-  to the permissions it was given (`stacks/dmz/comics-agent/README.md` → Secrets).
+- **The librarian's key** is Ali's, made under his account, so his place and his stars are his own
+  (`stacks/dmz/comics-agent/README.md` → Secrets).
 - **Test:** `test/run.sh`, from ops, a minute: the pinned images beside two pretend indexers, one in each
   tier, a pretend SABnzbd, and a pretend source that gives its files itself and two downloads a day, with no
   way out, set up as above. Two tests run against them at once. `test/order.py` orders old, free books whose

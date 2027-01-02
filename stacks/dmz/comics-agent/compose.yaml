@@ -6,8 +6,8 @@ x-discord: &discord
   COMICS_CHANNEL: "1567143468554256395" # #comics
   COMICS_DESK: "1567143806191804476" # the desk: Ali's standing thread in #comics
   COMICS_BACK: "1586713208515727493" # the back room: the thread it's woken in when something has changed
-  BOOKS_CHANNEL: "BOOKS_CHANNEL_ID" # #books
-  BOOKS_DESK: "1588870528121311232" # the desk there, its own standing thread
+  BOOKS_CHANNEL: "1588870528121311232" # #books
+  BOOKS_DESK: "1588939323712217403" # the desk there, its own standing thread
   COMICS_ALI: "1351159625533362258" # Ali, the one person it answers and whose word counts
   COMICS_ROLE: "1567143228409647185" # the bot's own role, which Discord's @ list offers beside it
 services:
