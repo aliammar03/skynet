@@ -38,8 +38,8 @@ ordering has a test, `stacks/dmz/bookorbit/test`.
   that what came is the book asked for, and files it. Its website names only NZBGet; SABnzbd works too.
 - **The librarian:** Codex on Ali's ChatGPT plan through OpenAB, and `comics-tools`, which holds the keys and
   the rules. Manga joined it the same way.
-- **Room on docker-dmz:** 5 GB of memory, 93 GB on `/opt/appdata`, 11 GB on `/` (where downloads go), and 1
-  of Docker's 31 networks, which the test needs while it runs there.
+- **Room on docker-dmz:** 5 GB of memory, 93 GB on `/opt/appdata`, 11 GB on `/` (where downloads go), and none of
+  Docker's 31 networks once step 4 has its own (`runbooks/new-stack.md` → Networks); the test brings its own.
 
 ## The design
 
@@ -62,8 +62,9 @@ The stack keeps its name: its folders, its login and its networks hang on it.
    every book in it.
 3. **The order:** BookOrbit searches NZBGeek and altHUB, and `comics-tools` chooses the post, by its name
    (below). BookOrbit fetches it, and files the book as `Author/Series/02. Title (Year)`. When a post fails, the
-   next is tried, four at most. When neither has one, it's Z-Library's EPUB (ADR-0030), and there each download
-   counts: the librarian gets its copies side by side, looks at their covers, and chooses before one is fetched.
+   next is tried, four at most. When neither has one, it's one from MyAnonamouse (ADR-0031) or Z-Library
+   (ADR-0030), and there each one fetched costs something: the librarian gets the copies side by side, looks at
+   their covers, and chooses before one is fetched.
 4. **Nothing found:** it looks again by the title alone, as many posts leave the author out. What a program
    can't know, the librarian does: the book's name in Britain or America, who wrote the story a collection is
    sold under, which omnibus holds it. Only then is he told.
@@ -168,7 +169,7 @@ Not to be had:
 ### Eyes, ears and hands
 
 Verbs of `comics-tools`, as for comics; a call it doesn't know is refused. Those of step 3 are built
-(`stacks/dmz/comics-agent/README.md` → comics-tools' verbs); *follow* and *series* come with step 4.
+(`stacks/dmz/comics-agent/README.md` → comics-tools' verbs); *follow* and *series* come with step 5.
 
 | | Verb | What it's for |
 |---|---|---|
@@ -241,26 +242,31 @@ All under `/api/v1`; the test's `order.py` makes most of these calls.
 1. **BookOrbit can order:** done (`stacks/dmz/bookorbit/README.md` → Ordering). *Heroes* was on the shelf 20
    seconds after its order, and opens in Ali's app.
 2. **The 111 again, to compare:** done, his textbooks and Calibre's own guide left out
-   (`stacks/dmz/bookorbit/README.md` → What it finds). The copies are in a library *Trial*
-   (`/books/own/trial`), which goes on Ali's word. *Eat That Frog!* isn't on Usenet; Z-Library's is whole, and
-   on his shelf. The old one comes out of Calibre, through Calibre, and its folder is kept 30 days.
+   (`stacks/dmz/bookorbit/README.md` → What it finds). *Eat That Frog!* isn't on Usenet; Z-Library's is
+   whole, and on his shelf. The old one comes out of Calibre, through Calibre, and its folder is kept 30 days.
 3. **The librarian in `#books`:** built (`stacks/dmz/comics-agent/README.md` → A book comes in). The books are a file of
    their own beside the comics' (`tools/books.py`), which use the comics' desk, news and pictures as they are, so
    nothing of the comics moved. Tried against a real BookOrbit (`stacks/dmz/bookorbit/test`), and by the librarian
    itself in the arena (`books-talk`; `books-comics` for what the comics' conversations share).
    - **Done when** Ali has asked for the rest of *Percy Jackson* and of the Greek myths in his own words, and
      they're on his shelf, each with its card.
-4. **What it does by itself:** the next in a series, new books, the note when he finishes one, covers, wrong
+4. **MyAnonamouse** (Ali, 2027-01-02), a private tracker for books and audiobooks: between Usenet and Z-Library,
+   through the qBittorrent there is (ADR-0031). After the merge the agent gives qBittorrent its new settings and
+   BookOrbit the plugin, the source, the client and the tiers.
+   - **Ali:** an account there, and a session of it typed into BookOrbit (`stacks/dmz/bookorbit/README.md` →
+     Ordering).
+   - **Done when** a book that Usenet lacks has come from it, and its three days of seeding are counted there.
+5. **What it does by itself:** the next in a series, new books, the note when he finishes one, covers, wrong
    numbers, Sundays.
    - **Done when** each has happened once for real, and a week in which he read nothing cost no model turn.
-5. **"Who is this again?" in the app.** No PR: a line in the README with step 6.
+6. **"Who is this again?" in the app.** No PR: a line in the README with step 7.
    - **Ali:** an account with an AI provider that's paid by use (a ChatGPT or Claude subscription doesn't count
      here), with a spending limit. In BookOrbit → Settings → Server → AI: the provider and its key, a model in
      the slot *Fast*, a monthly limit, and the feature *Reading help*. It sends only passages from before his
      place, and stops at a dollar a month unless he raises that. *Story guides* stays off: it sends whole
      books.
    - **Done when** it answers on his iPhone (iOS 26 or later).
-6. **Close,** after two weeks: what it took of the ChatGPT plan, what it asked and needn't have; the READMEs;
+7. **Close,** after two weeks: what it took of the ChatGPT plan, what it asked and needn't have; the READMEs;
    this plan and the branch `books/rehearsal` deleted.
 
 Comics' own last step (`docs/plans/librarian.md`, step 8, about 10 January) touches the same stack: the later
