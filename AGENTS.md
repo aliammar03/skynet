@@ -11,8 +11,9 @@ each kind of thing lives; work in flight is in `docs/plans/`.
 2. **The system rebuilds from git.** Only app data restores from backup. No hand-made changes on hosts
    that git doesn't describe.
 3. **Secrets:** sops+age only. You never print a secret value or decrypt one on purpose (as root you
-   could); Ali types third-party tokens in with `nix run .#secret -- <file> <KEY>`. You may create
-   encrypted files from values you generate (random passwords) using public keys.
+   could); Ali types third-party tokens in on his workstation, which has his key:
+   `nix run .#secret -- <file> <KEY>`. You may create encrypted files from values you generate (random
+   passwords) using public keys.
 4. **Lanes:** diagnose (read anything except secrets) · operate (only the granted verbs: root on
    docker-admin, docker-dmz, PBS and the two DNS servers, both Docker hosts' doco-cd MCP restart and
    job tools, and an Alertmanager silence for your own planned work, ending within 4 hours, its
