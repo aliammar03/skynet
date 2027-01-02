@@ -61,8 +61,9 @@ The stack keeps its name: its folders, its login and its networks hang on it.
 2. **Is it here?** Both libraries are asked first: an order alone doesn't notice. A collection counts for
    every book in it.
 3. **The order:** BookOrbit searches NZBGeek and altHUB, and `comics-tools` chooses the post, by its name
-   (below). BookOrbit fetches it, and files the book as `Author/Series/02. Title (Year)`. When neither has
-   one, it's Z-Library's EPUB (ADR-0030). When a post fails, the next is tried, four at most.
+   (below). BookOrbit fetches it, and files the book as `Author/Series/02. Title (Year)`. When a post fails, the
+   next is tried, four at most. When neither has one, it's Z-Library's EPUB (ADR-0030), and there each download
+   counts: the librarian gets its copies side by side, looks at their covers, and chooses before one is fetched.
 4. **Nothing found:** it looks again by the title alone, as many posts leave the author out. What a program
    can't know, the librarian does: the book's name in Britain or America, who wrote the story a collection is
    sold under, which omnibus holds it. Only then is he told.
@@ -166,25 +167,27 @@ Not to be had:
 
 ### Eyes, ears and hands
 
-Verbs of `comics-tools`, as for comics; a call it doesn't know is refused.
+Verbs of `comics-tools`, as for comics; a call it doesn't know is refused. Those of step 3 are built
+(`stacks/dmz/comics-agent/README.md` → comics-tools' verbs); *follow* and *series* come with step 4.
 
 | | Verb | What it's for |
 |---|---|---|
 | **Eyes** | `GET /books/shelf` | both libraries: each book, its series and number, where he is in it, when he finished, his rating |
 | | `GET /books/find` | what the book sites know of a title |
-| | `GET /books/posts` | what the indexers have, scored, with the reasons; under any name it tries |
+| | `GET /books/posts` | every copy there is, side by side, and what each costs; under any name it tries |
 | | `GET /books/look` | one book: its first page, its contents, what the check said |
-| | `GET /books/covers` | the covers to be had, numbered on one picture, beside the series' others |
+| | `GET /books/covers` | the covers of the copies to choose from; or those to be had for a book, beside the series' others |
 | | `GET /books/upto` | passages that name someone, from the text before his place and no further |
 | | `GET /books/jobs` | what's on its way, and how it stands |
 | **Ears** | `/desk`, `/answer`, `/rulings`, as they are | his words, replies and reactions in `#books`; a photo ("what's this? get it"); a book file he drops in |
 | **Hands** | `POST /books/get` | one book or several: steps 2 to 7 above, while the agent talks on |
-| | `POST /books/grab` | a post it picked itself |
-| | `POST /books/held` | a held book let in, or turned away |
+| | `POST /books/grab` | the copies it chose, best first |
+| | `POST /books/wrong` | what came isn't it: out again, and the next |
 | | `POST /books/fix`, `/books/cover` | a series, number or title put right; a cover |
 | | `POST /books/read` | read or not, where he is, his rating: on his word, in his account |
 | | `POST /books/series`, `/books/follow` | a series' list as it was looked up; an author or a series followed, or no longer |
 | | `POST /books/trash`, `/books/undo` | out, and back: on his word |
+| | `POST /books/add` | a file he dropped into the chat |
 
 What it reads goes to OpenAI, as the chat does, so ADR-0027's rule holds: nothing from inside a title rated
 18+.
@@ -239,24 +242,12 @@ All under `/api/v1`; the test's `order.py` makes most of these calls.
    seconds after its order, and opens in Ali's app.
 2. **The 111 again, to compare:** done, his textbooks and Calibre's own guide left out
    (`stacks/dmz/bookorbit/README.md` → What it finds). The copies are in a library *Trial*
-   (`/books/own/trial`), which goes on Ali's word. *Eat That Frog!* isn't on Usenet: it's looked for on
-   Z-Library once that has his login. Then it comes out of Calibre, through Calibre, and its old folder is
-   kept 30 days.
-3. **The librarian in `#books`.** Two PRs at most: first what comics and books share moves out of
-   `comics_tools.py`, its tests unchanged; then the books: the verbs, the skill, the channel. The choice of a
-   post and the check are written, as they were tried in step 2: the branch `books/rehearsal`,
-   `stacks/dmz/bookorbit/rehearsal`.
-   - **Ali, before it:** the channel `#books`, a thread in it for the desk, and that thread's link, in chat. In
-     BookOrbit → Settings → You → API Keys → *Create key*: name `librarian`, expires *Never*, access *Read and
-     write*, all libraries, not *Administrator access*, and under *Extra permissions* Download books, Upload
-     books, Edit metadata, Delete books, Request books, Manage book requests, Auto-approve requests, Download
-     books directly. It goes into `stacks/dmz/comics-agent/tools.sops.env` as `BOOKORBIT_API_KEY`; the PR has
-     the commands.
-   - OpenAB: the channel allowed, its desk marked as `#comics`' is, `max_sessions = 3` (two desks, one back
-     room).
-   - How the two skills speak, and Ali's word, move into `agent/AGENTS.md`, so they're written once.
-   - Tests: the verbs against the test of step 1, Ali's word as in `desk.py`. Then the arena: the comics tests
-     as they are, and one in `#books`. The agent starts it and stops it.
+   (`/books/own/trial`), which goes on Ali's word. *Eat That Frog!* isn't on Usenet; Z-Library's is whole, and
+   on his shelf. The old one comes out of Calibre, through Calibre, and its folder is kept 30 days.
+3. **The librarian in `#books`:** built (`stacks/dmz/comics-agent/README.md` → A book comes in). The books are a file of
+   their own beside the comics' (`tools/books.py`), which use the comics' desk, news and pictures as they are, so
+   nothing of the comics moved. Tried against a real BookOrbit (`stacks/dmz/bookorbit/test`), and by the librarian
+   itself in the arena (`books-talk`; `books-comics` for what the comics' conversations share).
    - **Done when** Ali has asked for the rest of *Percy Jackson* and of the Greek myths in his own words, and
      they're on his shelf, each with its card.
 4. **What it does by itself:** the next in a series, new books, the note when he finishes one, covers, wrong

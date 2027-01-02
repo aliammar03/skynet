@@ -3,7 +3,9 @@
 - **Purpose:** Ali's books, to read in the browser and in BookOrbit's iPhone and iPad app, each
   opening where the other left off; and where new ones are ordered: it finds a book on Usenet, has
   SABnzbd fetch it, and puts it on the shelf (ADR-0029). What Usenet doesn't have, it gets from
-  Z-Library (ADR-0030).
+  Z-Library (ADR-0030). Ali orders in `#books`, in plain words: the librarian chooses the copy, looks into
+  what came, and tells him (`stacks/dmz/comics-agent/README.md` → A book comes in). The app's own *Requests*
+  work too, by the rules below.
 - **URL:** https://bookorbit.aliammar.net (caddy-apps → `bookorbit:3000` on `edge`), not public (no
   tunnel line).
 - **Auth mode:** own (BookOrbit's accounts; nobody can sign up). The first visit makes the
@@ -32,8 +34,9 @@
     both. Ali types their API keys. And for ebooks Z-Library (`https://z-lib.sk`, its *Languages*
     `english`), which BookOrbit downloads from itself. It comes as a plugin,
     [bookorbit-zlib-plugin](https://github.com/thetoadsage/bookorbit-zlib-plugin): the `index.mjs` of
-    its latest release, its automatic updates on. Ali types his account's e-mail and, in the field *API
-    key*, its password.
+    its latest release, its automatic updates on, and *Enhanced release titles*, which puts a copy's
+    publisher and year into its name: what tells sixty copies of one book apart. Ali types his account's
+    e-mail and, in the field *API key*, its password.
   - *Download clients*: SABnzbd, `http://sabnzbd:8080` with its API key, its categories `books` and
     `audiobooks` (`stacks/dmz/clu/README.md` → Setup). Each one's folder is mounted here under
     SABnzbd's own path, and mapped to itself, as BookOrbit wants a mapping. "Remove completed
@@ -50,13 +53,19 @@
 - **What it finds** (January 2027: 106 books Ali has, ordered again, without Z-Library): 89 came as an
   EPUB, about 70 of them by itself, the rest with someone choosing by the names or letting in what it
   held. 2 are there only as a PDF, 1 only in an older edition, and 14 not at all. Of the 89, 58 are word
-  for word what he has, and 24 another edition of it. It doesn't look inside: a damaged file whose title
-  can be read goes on the shelf like any other.
+    for word what he has, and 24 another edition of it. It doesn't look inside: a damaged file whose title
+    can be read goes on the shelf like any other (the librarian does look). Z-Library lists an EPUB of 14 of
+    the 17 that Usenet has none of.
+- **The librarian's key** is Ali's, made under his account, so his place and his stars are his own, and held
+  to the permissions it was given (`stacks/dmz/comics-agent/README.md` → Secrets).
 - **Test:** `test/run.sh`, from ops, a minute: the pinned images beside two pretend indexers, one in each
-  tier, and a pretend SABnzbd, with no way out, set up as above. It orders old, free books whose text is
-  made up: one named as it should be, another book under the name asked for, one cut short, one found
-  only by its title, one that doesn't say what it is, one that only the backup has, an audiobook. CI runs
-  it whenever this folder changes, so an update is tried before it merges. The plugin isn't in it.
+  tier, a pretend SABnzbd, and a pretend source that gives its files itself and two downloads a day, with no
+  way out, set up as above. Two tests run against them at once. `test/order.py` orders old, free books whose
+  text is made up, as the app does: one named as it should be, another book under the name asked for, one
+  cut short, one found only by its title, one that doesn't say what it is, one that only the backup has, an
+  audiobook. The librarian's own (`stacks/dmz/comics-agent/test/books.py`) tries every verb it has. CI runs
+  both whenever this folder or the librarian's tools change, so an update is tried before it merges. The
+  plugin isn't in it.
 - **Data:** `/opt/appdata/bookorbit` (backup class: data):
   - `books` → `/books/own` (owner 1000; `hosts/docker-dmz` makes it): the library *Books*, whose files
     are nowhere else;
