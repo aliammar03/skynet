@@ -81,7 +81,12 @@ by = {"delivery": "file", "format": "epub", "reasons": [{"code": "authorMatch"}]
 check("a source that keeps the author apart", isinstance(copies.judge(post("Kipps (Macmillan, 1905)", **by), want("Kipps")), int))
 check("and one that only knows the title", isinstance(copies.judge(post("Kipps (Macmillan, 1905)", delivery="file", format="epub", reasons=[{"code": "titleMatch"}]), want("Kipps")), str))
 check("the very edition, by its ISBN, before the others", copies.choose([post("Kipps", **by), post("Kipps (Dover)", **{**by, "reasons": [{"code": "isbnMatch"}]})], want("Kipps"))[0][0]["title"] == "Kipps (Dover)")
+seeded = {**by, "delivery": "torrent"}
+check("a tracker's, and one of its packs, which goes by the name of the first book", isinstance(copies.judge(post("Kipps", **seeded, series=[{"name": "Kipps", "position": "1"}]), want("Kipps")), int)
+      and [copies.judge(post("Kipps", **seeded, series=[{"name": "Kipps", "position": x}]), want("Kipps")) for x in ("1-5", "1, 3")] == ["several books in one"] * 2)
+check("one that only its VIP members get, and one that nobody seeds", [copies.judge(post("Kipps", **seeded, **x), want("Kipps")) for x in ({"vipOnly": True}, {"seeders": 0})] == ["only for the VIP members there", "nobody seeds it"])
 aloud = want("Kipps", kind="audiobook")
+check("a shortened reading", copies.judge(post("Kipps", **{**seeded, "format": "m4b"}, sizeBytes=3e8, abridged=True), aloud) == "not the book itself")
 looks = [copies.edition(post(f"Kipps{tag}", sizeBytes=mb * 1e6)) for tag, mb in ((" (Penguin Classics, 2005)", 1.2), (" (2011)", 1.2), (" (Feedbooks, 1905)", 1.2), (" (Penguin Classics, 2005)", 0.1))]
 check("of copies alike, a publisher's own before the others", looks[0] > looks[1] > looks[2] and looks[0] > looks[3], looks)
 check("an audiobook", isinstance(copies.judge(post("H G Wells - Kipps (Unabridged) (mp3)", sizeBytes=3e8), aloud), int) and "no sound" in copies.judge(post("H G Wells - Kipps (epub)", sizeBytes=3e8), aloud))

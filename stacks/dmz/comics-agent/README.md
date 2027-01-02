@@ -184,13 +184,14 @@ Rules alone were tried on 106 books Ali has (`stacks/dmz/bookorbit/README.md` â†
   the title word for word, with nothing before or after it that makes it another book, and the author, unless its
   source keeps that apart. An EPUB in English, of a likely size. The ISBN asked for goes first, then "retail"; a
   fans' translation last.
-- **What it costs.** A post on Usenet costs nothing: the best is fetched, then the next, four at most. Z-Library
-  gives ten downloads a day, his own in the app included, and **nothing is fetched there by itself**. When only it
-  has the book, the agent is given the copies side by side, a line each (number, source, name, format, size),
-  publishers' own before nameless ones, with what's left of today's ten. Names, sizes and covers
+- **What it costs.** A post on Usenet costs nothing: the best is fetched, then the next, four at most. What comes
+  from MyAnonamouse has to be seeded for three days, and only so many may be waiting for that; Z-Library gives ten
+  downloads a day, his own in the app included. So **nothing is fetched from those two by itself**. When only they
+  have the book, the agent is given the copies side by side, a line each (number, source, name, format, size),
+  MyAnonamouse's first, then publishers' own before nameless ones, with what each costs. Names, sizes and covers
   (`books/covers`, every copy's on one picture) cost nothing to look at. It picks two or three, best first
-  (`books/grab`), and the second is fetched only when the first is no good. When the day's are used up, the order
-  waits for the next.
+  (`books/grab`), and the second is fetched only when the first is no good or can't be had today: the day's are used
+  up, or the tracker lets no more in. With none left to go to, the order waits.
 - **Is it that book, and whole?** (`epubs.py`) Every part its reading order and its contents name is there and can
   be read; it has the words its page count calls for, in English, not garbled or copy-protected; its title is in
   the text, and its author or the people of its blurb. What surely fails is thrown out and the next copy tried;

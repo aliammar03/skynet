@@ -1,7 +1,8 @@
 """Which copy is the book that was ordered, by what its source says of it; and is the file that came that book, and whole? Rules
 alone, tried on 106 books (stacks/dmz/bookorbit/README.md → What it finds); `test/copies.py` has a check for each.
 
-A copy is what BookOrbit lists: title (its name), sizeBytes, format, language, reasons, and `delivery`, how it comes. What's wanted:
+A copy is what BookOrbit lists: title (its name), sizeBytes, format, language, reasons, `delivery`, how it comes, and what a tracker says
+of it: seeders, series, abridged, vipOnly. What's wanted:
 {title, full (with its subtitle), author, series, subtitles, kind, pages, blurb}."""
 import difflib
 import html
@@ -100,7 +101,7 @@ def judge(copy, want):
     known = {w for s in want.get("subtitles") or () for w in plain(s)} | told | rest  # this book's own, and its title as the sites write it
     fits = {r.get("code") for r in copy.get("reasons") or ()} if copy.get("delivery") not in (None, "usenet") else set()
     flat = re.sub(r"[^A-Za-z0-9]+", " ", html.unescape(copy["title"]))
-    if NOT_IT.search(flat) and not NOT_IT.search(title) or not sound and HEARD.search(flat):
+    if (NOT_IT.search(flat) or copy.get("abridged")) and not NOT_IT.search(title) or not sound and HEARD.search(flat):
         return "not the book itself"
     want_, who = bare(plain(title)), plain(author)
     if want_ not in (w[i:i + len(want_)] for w in [bare(plain(text))] for i in range(len(w))):
@@ -139,6 +140,12 @@ def judge(copy, want):
         return OTHER
     if not same_author(words, author) and not fits & {"authorMatch", "isbnMatch"}:
         return "its name doesn't say by whom, or says someone else"
+    if any(re.search(r"\d\s*[-,]\s*\d", x.get("position") or "") for x in copy.get("series") or ()):
+        return "several books in one"
+    if copy.get("vipOnly"):
+        return "only for the VIP members there"
+    if copy.get("seeders") == 0:
+        return "nobody seeds it"
     more = [x for p in best[1] for x in bare(plain(p)) if x not in own | known | set(want_) and not x.isdigit()]
     return (100 * bool(formats & good) + 60 * ("isbnMatch" in fits) + 30 * ("retail" in words) + 20 * bool(rest and rest <= set(words)) + 15 * bool(re.search(r"(?i)\bv5(\.0)?\b", html.unescape(copy["title"])))
             - 120 * ({"fan", "translation"} <= inside) - 10 * bool(more) - 5 * bool(inside & {"illus", "illustrated", "annotated", "variant"}))
