@@ -3,8 +3,8 @@
 - **Purpose:** Ali's books, to read in the browser and in BookOrbit's iPhone and iPad app, each
   opening where the other left off; and where new ones are ordered: it finds a book on Usenet, has
   SABnzbd fetch it, and puts it on the shelf (ADR-0029). What Usenet doesn't have, it gets from
-  MyAnonamouse, a private tracker (ADR-0031), or from Z-Library (ADR-0030). Ali orders in `#books`, in
-  plain words: the librarian chooses the copy, looks into what came, and tells him
+  Z-Library (ADR-0030), and as the last resort from MyAnonamouse, a private tracker (ADR-0031). Ali orders in
+  `#books`, in plain words: the librarian chooses the copy, looks into what came, and tells him
   (`stacks/dmz/comics-agent/README.md` → A book comes in). The app's own *Requests* work too, by the rules
   below.
 - **URL:** https://bookorbit.aliammar.net (caddy-apps → `bookorbit:3000` on `edge`), not public (no
@@ -53,8 +53,8 @@
   - *Automation*, as it ships but for: "Download the best release automatically" on, from a score of
     50, the lowest there is (80, the default, turns down most ordinary names); "Import formats"
     *Preferred only* (an EPUB with a MOBI beside it: the EPUB alone); *Books*' two folders as the
-    default destinations; and tiers: for ebooks *Usenet* (the two indexers), *MyAnonamouse*, then *Backup*
-    (any other source), each for a release that says it's an EPUB; for audiobooks the first two. One of
+    default destinations; and tiers: for ebooks *Usenet* (the two indexers), *Backup* (Z-Library), then
+    *MyAnonamouse*, each for a release that says it's an EPUB; for audiobooks the first and the last. One of
     a later tier is taken only when those before it have none that scores enough, and one that fits
     none only by hand: of eleven it took that didn't say what they are, four were the book wanted. As
     it ships, a release that fails gives way to the next, three in all, and what doesn't match the title
@@ -72,7 +72,7 @@
   and two downloads a day, with no way out, set up as above. Two tests run against them at once.
   `test/order.py` orders old, free books whose text is made up, as the app does: one named as it should be,
   another book under the name asked for, one cut short, one found only by its title, one that doesn't say
-  what it is, one that only the tracker has and one that only the backup has, an audiobook. The librarian's
+  what it is, one that only the tracker has and one that the backup has too, an audiobook. The librarian's
   own (`stacks/dmz/comics-agent/test/books.py`) tries every verb it has. CI runs both whenever this folder,
   qBittorrent or the librarian's tools change, so an update is tried before it merges. The two plugins
   aren't in it: made-up ones stand in for them.

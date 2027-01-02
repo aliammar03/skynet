@@ -105,8 +105,10 @@ PAID = {
     "p5": ("The Soul of a Bishop (Cassell, 1917)", WELLS, "epub", 800_000, (240, 200, 60)),
     "p6": ("The Dream (Cape, 1924)", WELLS, "epub", 800_000, (30, 160, 90)),
     "p7": ("The Wonderful Visit (Dent, 1895)", WELLS, "epub", 800_000, (90, 30, 160)),
+    "p8": ("The World Set Free (Macmillan, 1914)", WELLS, "epub", 800_000, (160, 90, 30)),
 }
-A_DAY, GIVEN = 2, []
+CUT = ["p8"]  # this one's file ends in the middle
+A_DAY, GIVEN = 3, []
 # The tracker's: a title, its author, its size, the series it's filed under, and whether only VIP members get it.
 SEEDED = {
     "t1": ("The History of Mr Polly", WELLS, 900_000, [], False),
@@ -114,6 +116,7 @@ SEEDED = {
     "t3": ("The Wonderful Visit", WELLS, 1_200_000, [], True),
     "t4": ("The Wonderful Visit", WELLS, 9_000_000, [{"name": "Scientific Romances", "position": "1-5"}], False),
     "t5": ("The World Set Free", WELLS, 900_000, [], False),
+    "t6": ("The Food of the Gods", WELLS, 900_000, [], False),
 }
 FULL = ["t5"]  # asked for this, it says once that too many wait to be seeded, in the words of MyAnonamouse's plugin
 AWAY = ["researchmagnificent"]  # SABnzbd hangs up once when asked for this
@@ -206,7 +209,7 @@ class Fake(BaseHTTPRequestHandler):
                 return self.send({"error": "download limit reached"})
             GIVEN.append(which)
             return self.send({"url": f"{at}/file/{which}"})
-        return self.send(epub(title.split(" (")[0], author), "application/epub+zip")
+        return self.send(epub(title.split(" (")[0], author, cut=which in CUT), "application/epub+zip")
 
     def tracker(self, what, which, q):
         """search/all?q=, torrent/<id>"""

@@ -62,9 +62,9 @@ The stack keeps its name: its folders, its login and its networks hang on it.
    every book in it.
 3. **The order:** BookOrbit searches NZBGeek and altHUB, and `comics-tools` chooses the post, by its name
    (below). BookOrbit fetches it, and files the book as `Author/Series/02. Title (Year)`. When a post fails, the
-   next is tried, four at most. When neither has one, it's one from MyAnonamouse (ADR-0031) or Z-Library
-   (ADR-0030), and there each one fetched costs something: the librarian gets the copies side by side, looks at
-   their covers, and chooses before one is fetched.
+   next is tried, four at most. When neither has one, it's one from Z-Library (ADR-0030) or, as the last resort,
+   from MyAnonamouse (ADR-0031), and there each one fetched costs something: the librarian gets the copies side
+   by side, looks at their covers, and chooses before one is fetched.
 4. **Nothing found:** it looks again by the title alone, as many posts leave the author out. What a program
    can't know, the librarian does: the book's name in Britain or America, who wrote the story a collection is
    sold under, which omnibus holds it. Only then is he told.
@@ -250,12 +250,9 @@ All under `/api/v1`; the test's `order.py` makes most of these calls.
    itself in the arena (`books-talk`; `books-comics` for what the comics' conversations share).
    - **Done when** Ali has asked for the rest of *Percy Jackson* and of the Greek myths in his own words, and
      they're on his shelf, each with its card.
-4. **MyAnonamouse** (Ali, 2027-01-02), a private tracker for books and audiobooks: between Usenet and Z-Library,
-   through the qBittorrent there is (ADR-0031). After the merge the agent gives qBittorrent its new settings and
-   BookOrbit the plugin, the source, the client and the tiers.
-   - **Ali:** an account there, and a session of it typed into BookOrbit (`stacks/dmz/bookorbit/README.md` →
-     Ordering).
-   - **Done when** a book that Usenet lacks has come from it, and its three days of seeding are counted there.
+4. **MyAnonamouse** (Ali, 2027-01-02), a private tracker for books and audiobooks: set up, as the last resort
+   behind Z-Library, through the qBittorrent there is (ADR-0031; `stacks/dmz/bookorbit/README.md` → Ordering).
+   - **Done when** a book that the others lack has come from it, and its three days of seeding are counted there.
 5. **What it does by itself:** the next in a series, new books, the note when he finishes one, covers, wrong
    numbers, Sundays.
    - **Done when** each has happened once for real, and a week in which he read nothing cost no model turn.

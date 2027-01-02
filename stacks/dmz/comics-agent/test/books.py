@@ -136,6 +136,10 @@ def on_disk():
 
 
 books.AGAIN = 2
+one = {"state": "next", "title": "Kipps", "list": [{"indexerId": 1, "guid": "t", "indexerName": "MyAnonamouse", "delivery": "torrent", "rank": 1}], "looked": time.time(), "request": 1, "picks": [], "tried": {},
+       "tries": 0, "fails": 0, "after": 0, "shut": {}, "away": {"Z-Library": "no answer"}}
+books.begin(one)
+check("only the last resort has it, and a source didn't answer: that one is asked again first", one["state"] == "next" and one["fails"] == 1 and one["after"] > time.time(), one)
 threading.Thread(target=books.work, daemon=True).start()
 pool = concurrent.futures.ThreadPoolExecutor(8)
 
@@ -198,31 +202,41 @@ check("one nobody asked for isn't fetched", "message_id" in refused(books.books_
 check("a PDF only on his yes to that", "ask him, naming The War in the Air" in refused(books.books_grab, {"order": war, "copies": [scan], **say(ALI, "get me that one")}))
 r = verb("POST", "/books/grab", {"order": war, "copies": [number(second)], **say(ALI, "the war in the air, that second one"), "wait": 60})
 check("the second one, as picked", (r.get("ended") or [{}])[0].get("copy") == second.split(" | ")[2], r)
-books.A_DAY["Z-Library"] = 2
+
+# --- a tracker, his last resort: seeded for three days ---------------------------------------------------------------------------------
+LAST = "last resort, when nobody else has the right one"
+r = verb("GET", "/books/posts", {"title": "The World Set Free", "author": WELLS})
+r = verb("POST", "/books/grab", {"order": r["order"], "copies": [number(r[LAST][0]), number(r["fit, best first"][0])], **say(ALI, "and the world set free"), "wait": 60})
+free = (r.get("on its way") or r["ended"])[0]
+check("both picked: the tracker's is asked for last, whatever its place, once the other has come and is no good", spent() == 3 and len(free.get("tried", [])) == 1, r)
+check("too many wait to be seeded there: it waits, and says so", "still has to be seeded" in free.get("waits", ""), r)
+books.BOOKS["orders"][free["order"]].update(after=0, shut={})
+books.WAKE.set()
+check("and comes once there's room", until(lambda: books.BOOKS["orders"][free["order"]]["state"] == "in") and books.BOOKS["orders"][free["order"]]["copy"]["indexerName"] == "MyAnonamouse", books.BOOKS["orders"][free["order"]])
+
+# --- nothing more to be had today --------------------------------------------------------------------------------------------------------
+books.A_DAY["Z-Library"] = 3
 r = verb("GET", "/books/posts", {"title": "The Dream", "author": WELLS})
 check("when the day's are used up, it's said", "used up" in r["what one costs"]["Z-Library"], r)
 r = verb("POST", "/books/grab", {"order": r["order"], "copies": [1], **say(ALI, "get the dream then"), "wait": 60})
 dream = (r.get("on its way") or r["ended"])[0]["order"]
-check("and it waits, without trying", "used up" in str(r.get("on its way")) and spent() == 2, r)
+check("and it waits, without trying", "used up" in str(r.get("on its way")) and spent() == 3, r)
 books.A_DAY["Z-Library"] = 10
 books.BOOKS["orders"][dream].update(after=0, shut={})
 books.WAKE.set()
 check("the source says so itself: it waits too, and the copy isn't held against it", until(lambda: books.BOOKS["orders"][dream]["after"] > time.time() + 3600) and not books.BOOKS["orders"][dream]["tried"], books.BOOKS["orders"][dream])
 
-# --- a tracker: seeded for three days ------------------------------------------------------------------------------------------------
 r = verb("GET", "/books/posts", {"title": "The Wonderful Visit", "author": WELLS})
-fit = [x.split(" | ", 1)[1] for x in r["fit, best first"]]
-check("a torrent beside the others: before what uses up a download, with how many seed it", fit == ["MyAnonamouse | The Wonderful Visit | epub | 0.90 MB | 7 seeders | no cover", "Z-Library | The Wonderful Visit (Dent, 1895) | epub | 0.80 MB"], r)
-check("what it costs; and one for VIP members alone, or of several books, doesn't fit", r["what one costs"]["MyAnonamouse"].startswith("three days of seeding") and r["not shown"] == {"only for the VIP members there": 1, "several books in one": 1}, r)
-r = verb("POST", "/books/grab", {"order": r["order"], "copies": [number(x) for x in reversed(r["fit, best first"])], **say(ALI, "get me the wonderful visit"), "wait": 60})
-check("two picked, and the first one's source gives no more today: the other, without a wait", (r.get("ended") or [{}])[0].get("from") == "MyAnonamouse" and r["ended"][0]["is"] == "on the shelf" and "tried" not in r["ended"][0] and spent() == 2, r)
-r = verb("GET", "/books/posts", {"title": "The World Set Free", "author": WELLS})
-r = verb("POST", "/books/grab", {"order": r["order"], "copies": [1], **say(ALI, "and the world set free"), "wait": 60})
-free = (r.get("on its way") or r["ended"])[0]
-check("too many wait to be seeded there: it waits, and says so", "still has to be seeded" in free.get("waits", "") and "tried" not in free, r)
-books.BOOKS["orders"][free["order"]].update(after=0, shut={})
-books.WAKE.set()
-check("and comes once there's room", until(lambda: books.BOOKS["orders"][free["order"]]["state"] == "in"), books.BOOKS["orders"][free["order"]])
+visit = r["order"]
+check("the tracker's stand apart from the others, with how many seed each", [[x.split(" | ", 1)[1] for x in r.get(k, [])] for k in ("fit, best first", LAST)]
+      == [["Z-Library | The Wonderful Visit (Dent, 1895) | epub | 0.80 MB"], ["MyAnonamouse | The Wonderful Visit | epub | 0.90 MB | 7 seeders | no cover"]], r)
+check("what one costs; and one for VIP members alone, or of several books, doesn't fit", r["what one costs"]["MyAnonamouse"].startswith("three days of seeding") and r["not shown"] == {"only for the VIP members there": 1, "several books in one": 1}, r)
+r = verb("POST", "/books/grab", {"order": visit, "copies": [number(r["fit, best first"][0]), number(r[LAST][0])], **say(ALI, "get me the wonderful visit"), "wait": 60})
+check("both picked, and the day's downloads are used up: those are waited for", "Z-Library" in (r.get("on its way") or [{}])[0].get("waits", "") and "tried" not in r["on its way"][0], r)
+r = verb("GET", "/books/posts", {"order": visit})
+check("while it waits, its copies can be looked at, and it waits on", bool(r.get(LAST)) and books.BOOKS["orders"][visit]["state"] == "next" and len(books.BOOKS["orders"][visit]["picks"]) == 2, r)
+r = verb("POST", "/books/grab", {"order": visit, "copies": [number(r[LAST][0])], **say(ALI, "cant wait till tomorrow"), "wait": 60})
+check("he won't wait: the tracker's alone, and it comes", (r.get("ended") or [{}])[0].get("from") == "MyAnonamouse" and r["ended"][0]["is"] == "on the shelf" and spent() == 3, r)
 
 # --- several, while the agent talks on -------------------------------------------------------------------------------------------------
 r = several.result()

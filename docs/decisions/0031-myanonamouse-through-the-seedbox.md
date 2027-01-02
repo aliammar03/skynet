@@ -30,8 +30,9 @@ nothing else: anything else shows the house's address, which was left to a decis
 Chosen option: **the house's address, through the qBittorrent that's there**, because it's a closed club that
 wants its members at a steady address of their own, and there's nothing more to pay for or keep running.
 
-- **When it's used:** after Usenet and before Z-Library, for ebooks and audiobooks. The librarian compares its
-  copies with the others' and chooses; none is taken unseen.
+- **When it's used:** as the last resort, for ebooks and audiobooks: when neither Usenet nor Z-Library has a good
+  copy. The librarian compares its copies with the others' and chooses; none is taken unseen. Z-Library's ten for
+  the day being used up is no reason: the book waits for tomorrow's, unless Ali says he can't wait.
 - **The account** is Ali's. He makes a session for BookOrbit alone and types it in. No agent opens the
   tracker's site, which forbids them: BookOrbit's plugin asks the interface the tracker offers to programs.
 - **What came is seeded on** from docker-dmz, apart from the library's copy.
@@ -40,8 +41,7 @@ wants its members at a steady address of their own, and there's nothing more to 
 
 ### Consequences
 
-- Good, because a book that Usenet lacks can come without one of Z-Library's ten downloads a day, and audiobooks
-  have a second source.
+- Good, because a book that neither Usenet nor Z-Library has can still come, and audiobooks have a second source.
 - Bad, because the members who share a torrent see the house's address, and the tracker sees each book that's
   searched for.
 - Bad, because the lab opens no port: it seeds only to members it can reach itself. The 72 hours count all the
@@ -52,6 +52,7 @@ wants its members at a steady address of their own, and there's nothing more to 
 
 ## More Information
 
-Ali, 2027-01-02, in chat; he has an account there. The address is his choice, made by merging this record. How
+Ali, 2027-01-02, in chat; he has an account there. The address is his choice, made by merging this record; "use
+it as the last resort" is his word of the same day, once it was set up. How
 it's set up: `stacks/dmz/bookorbit/README.md` → Ordering, and `stacks/dmz/qbittorrent/README.md`. The tracker's
 rules can only be read with an account; these are from members' copies of them.

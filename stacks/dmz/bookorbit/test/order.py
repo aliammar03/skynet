@@ -119,11 +119,12 @@ FIRST = r["id"]
 s, r = call("POST", "/admin/request-indexers", {"name": "Backup", "adapterType": "newznab", "baseUrl": f"{FAKE}/backup", "credential": "k", "enabled": True,
                                                 "allowPrivateAddress": True}, ADMIN)
 ok("another, to stand behind it", s == 201, r)
+BEHIND = r["id"]
 with open("/t/seeded.mjs", "rb") as f:
     s, r = upload("/admin/request-indexers/plugins", "index.mjs", f.read(), ADMIN, "text/javascript")
 ok("a tracker's plugin", s in (200, 201), r)
 s, r = call("POST", "/admin/request-indexers", {"name": "MyAnonamouse", "adapterType": "made-up-tracker", "baseUrl": f"{FAKE}/seeded", "enabled": True, "allowPrivateAddress": True}, ADMIN)
-ok("the tracker, between the two", s == 201, r)
+ok("the tracker, to stand behind both", s == 201, r)
 TRACKER = r["id"]
 s, r = call("POST", "/admin/download-clients", {"name": "SABnzbd", "adapterType": "sabnzbd", "baseUrl": FAKE, "password": "k", "enabled": True, "category": "books",
                                                 "audiobookCategory": "audiobooks", "useHardlinks": False, "removeCompletedDownloads": False,
@@ -144,8 +145,8 @@ s, r = call("PUT", "/admin/book-request-automation", {
     "autoGrabEnabled": True, "autoGrabMinScore": 50, "autoRetryEnabled": True, "maxAutoGrabAttempts": 3, "autoSearchEnabled": False, "verificationEnabled": True,
     "verificationThreshold": 70, "importFormats": "preferred",
     "profiles": {"ebook": [{"id": "usenet", "name": "Usenet", "conditions": {"indexerIds": [FIRST], "formats": ["epub"]}},
-                           {"id": "tracker", "name": "MyAnonamouse", "conditions": {"indexerIds": [TRACKER], "formats": ["epub"]}},
-                           {"id": "backup", "name": "Backup", "conditions": {"formats": ["epub"]}}],
+                           {"id": "backup", "name": "Backup", "conditions": {"indexerIds": [BEHIND], "formats": ["epub"]}},
+                           {"id": "tracker", "name": "MyAnonamouse", "conditions": {"indexerIds": [TRACKER], "formats": ["epub"]}}],
                  "audiobook": [{"id": "usenet", "name": "Usenet", "conditions": {"indexerIds": [FIRST]}}, {"id": "tracker", "name": "MyAnonamouse", "conditions": {"indexerIds": [TRACKER]}}]},
     "destinations": {"ebook": {"libraryId": OWN, "folderId": AT["ebooks"]}, "audiobook": {"libraryId": OWN, "folderId": AT["audiobooks"]}}}, ADMIN)
 ok("the rules", s == 200, r)
@@ -196,7 +197,7 @@ ok("only a post that doesn't say what it is: left for a person", r["status"] == 
 r = went["Three Men on the Bummel"]
 ok("the first indexer's post, though the one behind has a better named one", r["status"] == "available" and "Annotated" in r["download"]["releaseTitle"], r)
 r = went["The Food of the Gods"]
-ok("only the one behind has it: from there", r["status"] == "available", r)
+ok("the one behind has it, and the tracker too: from the one behind", r["status"] == "available" and r["download"]["indexerName"] == "Backup", r)
 r = went["The History of Mr Polly"]
 ok("only the tracker has it: from there", r["status"] == "available" and "The History of Mr Polly" in shelf(OWN), r)
 r = seeding().get("/torrents/books/The History of Mr Polly.epub") or {}

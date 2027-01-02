@@ -1,9 +1,9 @@
 """The books: the librarian's verbs over BookOrbit, beside the comics' (`comics_tools.py`, whose desk, news and pictures they share).
 
 BookOrbit searches its sources, fetches and files. Here is what it leaves open: which copy to take (`copies.py`), whether what came is that
-book and whole (`epubs.py`), and what a copy costs. A post on Usenet costs nothing, so those are taken and tried without asking anyone. A
-tracker wants each torrent seeded for days, and another source gives only so many downloads a day: neither is asked for anything until the
-librarian has laid the copies side by side and chosen.
+book and whole (`epubs.py`), and what a copy costs. A post on Usenet costs nothing, so those are taken and tried without asking anyone. One
+source gives only so many downloads a day, and a tracker, Ali's last resort, wants each torrent seeded for days: neither is asked for
+anything until the librarian has laid the copies side by side and chosen.
 An order runs here while the agent talks, and it's woken when it has ended. A book is taken out on Ali's word alone, and its file kept 30
 days; Calibre's library is only read.
 """
@@ -284,9 +284,19 @@ def free(c):
     return c.get("delivery") == "usenet"
 
 
+def last_resort(c):
+    """A tracker's copy: one of those is for what nobody else has, or has only in a copy that's no good (ADR-0031)."""
+    return c.get("delivery") == "torrent"
+
+
 def dear(c):
-    """What a copy costs, as the order to take them in: nothing, a place among those being seeded, one of the day's downloads."""
-    return 0 if free(c) else 1 if c.get("delivery") == "torrent" else 2
+    """What a copy costs, as the order to take them in: nothing, one of the day's downloads, a place among those being seeded."""
+    return 0 if free(c) else 2 if last_resort(c) else 1
+
+
+def waiting(it):
+    """Whether an order only waits for a source to give more again. Another copy can be picked for it meanwhile."""
+    return it["state"] == "next" and it["after"] > time.time() and bool(it.get("waits"))
 
 
 def ask_for(it):
@@ -358,7 +368,7 @@ def cost(c, left):
     """What a copy costs to fetch."""
     if free(c):
         return "nothing"
-    if c.get("delivery") == "torrent":
+    if last_resort(c):
         return "three days of seeding, which goes by itself; only so many can wait for that at a time"
     n = left.get(c["indexerName"])
     return "a download" if n is None else "a download, and today's are used up: it would come tomorrow" if not n else "the last download left there today" if n == 1 else f"one of the {n} downloads left there today"
@@ -382,21 +392,22 @@ def seen_as(c):
 
 
 def compared(it, everything=False):
-    """An order's copies side by side: those that fit, best first; those that may be it under another name; what was tried; and how many
-    more there are, and why not. What nobody could use is shown only when nothing else is there."""
+    """An order's copies side by side: those that fit, best first, and the last resort's apart; those that may be it under another name;
+    what was tried; and how many more there are, and why not. What nobody could use is shown only when nothing else is there."""
     there = {key(c): c for c in it["list"]}
     fit, others = [c for k, c in there.items() if "rank" in c and k not in it["tried"]], [c for k, c in there.items() if "why" in c and k not in it["tried"]]
-    some = [*[c for c in fit if free(c)][:15], *[c for c in fit if not free(c)][:60 if everything else 15]]
-    near = others if everything else [c for c in others if nearness(c) < 2][:8] or ([] if some else [c for c in others if nearness(c) < 9][:12])
+    some, last = [*[c for c in fit if free(c)][:15], *[c for c in fit if dear(c) == 1][:60 if everything else 15]], [c for c in fit if last_resort(c)][:15]
+    near = others if everything else [c for c in others if nearness(c) < 2][:8] or ([] if some or last else [c for c in others if nearness(c) < 9][:12])
     left, maybe, no = left_today([*some, *near]), {}, {}
     for c in near:
         maybe.setdefault(c["why"], []).append(seen_as(c))
     for c in [*fit, *others]:
-        if c not in some and c not in near:
+        if c not in some and c not in last and c not in near:
             why = re.split("[:,]", c["why"])[0] if "why" in c else "more that fit"
             no[why] = no.get(why, 0) + 1
-    out = {"fit, best first": [seen_as(c) for c in some], "not sure": maybe, "tried": [f"{seen_as(there[k])} → {why}" if k in there else why for k, why in it["tried"].items()], "not shown": no,
-           "what one costs": {c["indexerName"]: cost(c, left) for c in [*some, *near]}, "didn't answer": it.get("away")}
+    out = {"fit, best first": [seen_as(c) for c in some], "last resort, when nobody else has the right one": [seen_as(c) for c in last], "not sure": maybe,
+           "tried": [f"{seen_as(there[k])} → {why}" if k in there else why for k, why in it["tried"].items()], "not shown": no,
+           "what one costs": {c["indexerName"]: cost(c, left) for c in [*some, *last, *near]}, "didn't answer": it.get("away")}
     return {k: v for k, v in out.items() if v}
 
 
@@ -421,7 +432,7 @@ def begin(it):
     if not todo:
         todo = [c for c in it["list"] if "rank" in c and free(c) and key(c) not in it["tried"]] if it["tries"] < TRIES else []
     if not todo:
-        if it.get("away") and it["fails"] < 3 and not any("rank" in c and key(c) not in it["tried"] for c in it["list"]):  # a source is away: again in a while
+        if it.get("away") and it["fails"] < 3 and not any("rank" in c and not last_resort(c) and key(c) not in it["tried"] for c in it["list"]):  # a source is away: again in a while
             it.update(fails=it["fails"] + 1, after=time.time() + AGAIN * 6 * 4 ** it["fails"], list=[])
             return
         it["state"] = "pick" if any("rank" in c and key(c) not in it["tried"] and not free(c) for c in it["list"]) else "none"
@@ -432,6 +443,8 @@ def begin(it):
     it["shut"] = {source: x for source, x in it["shut"].items() if x[0] > time.time()}
     for c in todo:
         source = c["indexerName"]
+        if last_resort(c) and not last_resort(todo[0]):
+            break  # those picked before it are only used up for today: they're waited for
         if source not in it["shut"] and len(gone := used(source) if source in A_DAY else []) >= A_DAY.get(source, 1):
             shut(it, c, gone)
         if source in it["shut"]:
@@ -449,7 +462,7 @@ def begin(it):
             it.update(state="coming", copy={k: c.get(k) for k in ("indexerId", "indexerName", "guid", "title", "delivery")}, since=time.time(), held=None, waits=None)
         it["tries"] += free(c)
         return
-    back, why = min(it["shut"][c["indexerName"]] for c in todo)
+    back, why = min(it["shut"][c["indexerName"]] for c in todo if c["indexerName"] in it["shut"])
     it.update(after=back, waits=why)
 
 
@@ -710,13 +723,14 @@ def order_of(a):
 def books_posts(a):
     if a.get("order"):
         code, it = order_of(a)
-        if it["state"] not in ("pick", "none", "stuck"):
+        if it["state"] not in ("pick", "none", "stuck") and not waiting(it):
             raise T.Refused(409, "it's on his shelf: give title and author to see what else there is" if it["state"] == "in" else "it's on its way: GET /books/jobs")
         it["also"] = list(dict.fromkeys([*it["also"], *([a["also"]] if a.get("also") else [])]))
     else:
         code, it = secrets.token_hex(2), wanted({**a, "also": [a["also"]] if a.get("also") else []})
         BOOKS["orders"][code] = it
-    it["state"] = "pick"  # nothing is fetched until one is picked
+    if not waiting(it):
+        it["state"] = "pick"  # nothing is fetched until one is picked
     search(it)
     keep()
     if it["state"] == "coming":
@@ -725,13 +739,13 @@ def books_posts(a):
     return {"order": code, **({"he has it": have} if (have := owned([(it["title"], it["author"])], it["kind"] == "audiobook")[0]) else {}), **compared(it, T.yes(a, "all"))}
 
 
-@T.verb("POST", "/books/grab", "order, copies: [their n in its list, best first], [" + T.HIS + ": for an order he hasn't asked for, and for a copy that's no EPUB or in another language, to which he said yes] → those are tried, one after another, until one is good; it answers once the book is here. What costs something is spent here: compare first (books/posts, books/covers)")
+@T.verb("POST", "/books/grab", "order, copies: [their n in its list, best first], [" + T.HIS + ": for an order he hasn't asked for, and for a copy that's no EPUB or in another language, to which he said yes] → those are tried, one after another, until one is good, the last resort's after all others; it answers once the book is here. What costs something is spent here: compare first (books/posts, books/covers). An order that waits for tomorrow's downloads takes another pick too")
 def books_grab(a):
     code, it = order_of(a)
-    if it["state"] in OPEN:
+    if it["state"] in OPEN and not waiting(it):
         raise T.Refused(409, "it's being fetched already")
     ns, h = T.need(a, "copies")[0], asked(a) if a.get("message_id") or not it["his"] else None
-    chosen = [c for n in (ns if isinstance(ns, list) else [ns]) for c in it["list"] if str(c["n"]) == str(n)]
+    chosen = sorted((c for n in (ns if isinstance(ns, list) else [ns]) for c in it["list"] if str(c["n"]) == str(n)), key=last_resort)
     if not chosen:
         raise T.Refused(400, "copies: the n of copies in that order's list")
     if (odd := [c for c in chosen if c.get("why", "").startswith(("no ", "in another"))]) and not T.his_word(h, it["title"], []):
@@ -742,7 +756,7 @@ def books_grab(a):
             job = BOOKS["jobs"][secrets.token_hex(3)] = {"made": time.time(), "at": h["at"], "orders": [code], "told": []}
             it["his"] = h["id"]
         job["told"] = [c for c in job["told"] if c != code]
-        it.update(state="next", picks=[key(c) for c in chosen], after=0, shut={}, fails=0, tried={k: v for k, v in it["tried"].items() if k not in {key(c) for c in chosen}})
+        it.update(state="next", picks=[key(c) for c in chosen], after=0, waits=None, shut={}, fails=0, tried={k: v for k, v in it["tried"].items() if k not in {key(c) for c in chosen}})
     keep()
     WAKE.set()
     return told_of(job, [code], float(a.get("wait", 100)))
@@ -844,7 +858,8 @@ def books_covers(a):
             if it["state"] in OPEN or it["state"] == "in":
                 raise T.Refused(409, "its copies are gone from the list: books/posts first")
             search(it)
-        some = [c for c in it["list"] if c.get("hasCover") and ("rank" in c or T.yes(a, "all"))][:15]
+        some = [c for c in it["list"] if c.get("hasCover") and ("rank" in c or T.yes(a, "all"))]
+        some = [*[c for c in some if not last_resort(c)][:15], *[c for c in some if last_resort(c)][:5]]
         with concurrent.futures.ThreadPoolExecutor(3) as pool:
             got = pool.map(lambda c: image(f"/admin/book-requests/{it['request']}/releases/cover?" + urllib.parse.urlencode({"indexerId": c["indexerId"], "releaseGuid": c["guid"], "size": "large"})), some)
         tiles = [(im, f"{c['n']}  {(c.get('sizeBytes') or 0) / 1e6:.1f} MB", True) for c, im in zip(some, got) if im]
