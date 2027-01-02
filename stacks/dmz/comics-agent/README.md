@@ -1,9 +1,11 @@
 # comics-agent
 
 - **Purpose:** Ali's librarian (ADR-0027): Codex on his ChatGPT subscription, in Discord through OpenAB:
-  graphic novels in `#comics`, books in `#books`. He writes to it as he'd talk, and it answers once,
-  short and in plain words. It talks comics, manga and books and recommends from what he has and reads
-  (each shelf in one call), searching the web for arcs, reading orders, news and reviews. It adds series
+  graphic novels in `#comics`, books in `#books`. He writes to it as he'd talk, and it answers once, as
+  the owner of a small bookshop would whose favourite regular he is (`agent/AGENTS.md` → Who you are), with
+  the covers of what it speaks of ([How it looks](#how-it-looks)). It talks comics, manga and books and
+  recommends from what he has and reads (each shelf in one call), searching the web for arcs, reading
+  orders, news and reviews. It adds series
   and arcs and fills them (comics through CLU, manga through mangarr, after comparing every site's
   pages), gets books through BookOrbit ([A book comes in](#a-book-comes-in)), can look at any comic, page
   by page, at a book's cover, and at a picture he sends, and finds the right post when CLU or BookOrbit
@@ -23,15 +25,16 @@
     list of verbs (below); anything else is refused, and it answers only the agent's container (by its name
     on `backend`), not the others on its networks. It fetches comics and books by itself while the agent
     talks ([A comic comes in](#a-comic-comes-in)), looks round for what has changed and wakes the agent for
-    what needs it. It reads what Ali says back from Discord before it touches a file in the library, posts
-    the news in the desk, and keeps his rulings. Grabs are capped at 360 an hour. Its answers carry no link
+    what needs it. It reads what Ali says back from Discord before it touches a file in the library, makes
+    the cards below the agent's words, and keeps his rulings. Grabs are capped at 360 an hour. Its
+    answers carry no link
     (an indexer's NZB link holds its API key) and no key. Python's standard library, and Pillow for its eyes
     (`tools/eyes.py`), in an image doco-cd builds from `tools/Dockerfile`.
 - **Discord:** only `#comics`, `#books` and the threads in them, and only Ali. All he writes there reaches the
   agent, in the channel itself or in any thread, without an @mention (`config.toml` → `[ambient]`), and is
   answered where he wrote it. The desk is his standing thread in each: news and questions are posted there.
   It's woken in the back room, another thread of his in `#comics`, so nothing he writes waits for that; what he
-  should know of it is posted in the desk it belongs to. CLU's own alerts (what it filed, in one message; a
+  should know of it, it posts in the desk it belongs to. CLU's own alerts (what it filed, in one message; a
   download started by hand in it) arrive in the channel through its webhook (CLU → Settings → Notifications)
   and are ignored by the bot.
 - **URL:** none: no door, no DNS name, no Gatus row. Its containers' health checks make doco-cd restart a
@@ -42,8 +45,8 @@
   - `comics-tools`: `backend`; CLU's `clu_backend` (CLU and SABnzbd by name) and mangarr's `door-mangarr`:
     neither's port has a login, hence the exceptions to the networks (ADR-0027, ADR-0026); `edge`, for Komga
     through caddy-apps (its `edge` alias `komga.aliammar.net`), for BookOrbit by name, for Discord, and for
-    what it reads on the web (Metron's cover pictures, a manga's fan wiki and Wikipedia list, Weeb Central's
-    marks).
+    what it reads on the web (cover pictures at Metron and AniList, a manga's fan wiki and Wikipedia list, Weeb
+    Central's marks).
 - **Data:**
   - `/opt/appdata/comics-agent/home` → `/home/node`: Codex's login (`.codex/auth.json`) and sessions,
     OpenAB's thread map and caches (`.openab`) (backup class: data). Owner 1000, the image's user
@@ -54,8 +57,9 @@
     `/etc/codex/config.toml`).
   - `/opt/appdata/comics-agent/tools` → comics-tools' `/state` (backup class: data): the questions waiting
     for Ali, and his rulings (`desk.json`); the comics on their way, the posts that were no good, and the
-    library's files that aren't whole (`jobs.json`); what the library held at the last look, what's new
-    and what the agent has seen to (`changes.json`), so a restart loses none of it; and the ledger
+    library's files that aren't whole (`jobs.json`); what the library held at the last look, what's new,
+    what Ali is still to be told and what the agent has seen to (`changes.json`), so a restart loses
+    none of it; and the ledger
     (`ledger.jsonl`): a line for each time something came, was swapped, taken out or put back. Of the books:
     the orders, with the copies tried for each (`books.json`, a month), and for 30 days the files of those
     taken out, with his place and stars (`books/`). Owner 99:100
@@ -94,7 +98,7 @@ answer, his rulings, what was said), then talks comics or books, recommends (add
 answers, looks at a comic or at his picture, gets a series, an arc, a better copy, a manga (its sites compared first,
 and its fan wiki and Wikipedia list linked for its chapters' titles, summaries and dates) or a book, says who somebody
 in his book was, fixes what went wrong, puts back what he misses. Discord shows that it's writing until the answer is
-there. What he sends meanwhile is read together, next.
+there; what will take more than a minute gets a first word at once. What he sends meanwhile is read together, next.
 
 **A change,** and nothing else: no turn of the model finds that all is as it was. `comics-tools` looks round
 without one, does by rule what a rule can do, and writes the agent a prompt for what's left (`NEWS` in
@@ -102,12 +106,13 @@ without one, does by rule what a rule can do, and writes the agent a prompt for 
 
 | It looks | For | By itself | The agent's |
 |---|---|---|---|
-| each hour | comics and chapters that came | what CLU or mangarr brought unasked is tested as a job's is, and gets its card. A comic that wears the cover Metron has for its issue, and has 15 to 100 pages, is what it's filed as | the others, once all of a series is in: the right issue and edition? |
+| each hour | comics and chapters that came | what CLU or mangarr brought unasked is tested as a job's is. A comic that wears the cover Metron has for its issue, and has 15 to 100 pages, is what it's filed as | the others, once all of a series is in: the right issue and edition? |
 | each hour | issues on sale that he lacks | searched every 6 hours in the first week, beside CLU's nightly search | after two days with no good post: by hand; again after a week, then once a month |
 | each hour | files waiting in `processed/` | filed, if CLU wants them | after an hour: a stray, a better copy, or an issue he lacks under a name CLU doesn't know |
 | each hour | what has come since of an arc | put on its reading list | |
 | each hour | an issue left open in CLU's editor | back as it was after a day, and he's told | one that won't go back |
-| each minute while one runs | a manga the agent is fetching | | how it ended, at once: gaps, then its card |
+| each minute while one runs | a manga the agent is fetching | | how it ended, at once: gaps, then tells him |
+| each minute | what Ali is to hear: what landed, was mended, or can't be had | put by with its cards; posted as it stands once the agent has left it for an hour | tells him, in its own words: at once if he asked for it, else by day, all there is in one post |
 | each hour | chapters mangarr has given up, once every site failed it | all of them tried again, every 6 hours | after a day: another site |
 | each day | chapters none of a manga's sites has, though later ones are out | | after two days: another site; again after a week, then once a month |
 | each day | manga chapters that aren't whole | | another site's copy |
@@ -120,20 +125,36 @@ without one, does by rule what a rule can do, and writes the agent a prompt for 
 | each day | a series he follows with nothing new for three times as long as usual, and nothing announced | | on a break, over, or out where our sites don't see it |
 | each hour | CLU's nightly work switched off, or a manga none of whose sites answers | | after two days: another site, or he's told |
 | Sundays at 11:00 | what the week brought, what waits for him, and what's still nowhere to be had | nothing of the first two: no digest | the digest |
-| as they end | the books he asked for, once all of them have come, aren't to be had, or are the agent's to choose | looked for, fetched and checked ([A book comes in](#a-book-comes-in)) | how they ended, at once: judges what came, compares what costs something, then one card |
+| as they end | the books he asked for, once all of them have come, aren't to be had, or are the agent's to choose | looked for, fetched and checked ([A book comes in](#a-book-comes-in)) | how they ended, at once: judges what came, compares what costs something, then tells him |
 | always | an app that can't be asked | asks again | after 6 hours: what's down, and what that keeps from him |
 
 The agent reads what's new (`GET /changes`, with the day it last saw to a thing that's back), sees to it,
 and says so (`POST /changes`), all in the back room's one conversation: a fresh one each time would need a
 thread of its own in `#comics` each time, to save 1 to 2% of the plan's five-hour window. It comes by day
-(08:00 to 23:00), at most every three hours and eight times a day; only an answer Ali waits for, a manga
-that's in and the books he asked for can't wait. When it doesn't come it's rung again, later each time, and
+(08:00 to 23:00), at most every three hours and twelve times a day; only an answer Ali waits for, what
+he asked for and news that's ready to be told can't wait. When it doesn't come it's rung again, later each time, and
 after half a day of that he's told in the desk. A turn that dies is given the same once more. What stands at
 the first look ever is no news.
 
-In a desk he finds only what's news to him: what landed (a card: its cover, what came, how good it is in a
-few words, the link), what broke and what's fixed, and what needs his word. What he didn't ask for waits for
-the day. Times are Pakistan time.
+In a desk he finds only what's news to him: what landed, what broke and what's fixed, and what needs his word.
+What he didn't ask for waits for the day. The agent tells it (ADR-0032), so that it reads like somebody who knows
+him; while ChatGPT is away it still comes, in plain words. Times are Pakistan time.
+
+## How it looks
+
+Words on top, which is all his phone shows, and a card for each thing they're about (`POST /desk`, ten at most):
+
+- **On a card:** the title, which opens it in Komga or BookOrbit (what he hasn't got, its page at Metron, AniList or
+  Goodreads), a line of the agent's own, in small print the facts (who made it, how long it is, how far he has read),
+  and the cover, whose main colour is the card's. One card or two are large, with the covers of all that came side by
+  side; of three or more each has a small one.
+- **The agent names what a card is of:** files, a series or a book he has; a comic, a manga or a book he hasn't, as
+  Metron, AniList and the book sites know it; a page, or two copies beside each other. Cover, facts and link are
+  looked up (`FACES` in `tools/comics_tools.py`), not left to what the model remembers.
+- **A question** of `comics-tools`' own is amber, with both copies on a picture.
+- **An emoji** on his message can be the whole answer (`POST /desk/react`).
+- A cover that can't be had is left out, as is any of a title rated 18+; cards Discord refuses go out as words.
+- They're Discord's embeds. A message of its newer components shows nothing at all in the phone's notification.
 
 ## A comic comes in
 
@@ -155,10 +176,10 @@ runs, has a check for each):
 - **The wrong comic under a number:** the agent says so, and which issue it really is. The right one goes
   in by itself when Ali said it too, or when all of the wrong one is in his copy of that issue; else he's
   asked.
-- **Then** the series' cover, the issues' on-sale days in Komga, and one card, where he asked or in the
-  desk: what came, with the covers; what's nowhere to be found. What the agent gets unasked is one card,
-  whatever the series; an arc's says how much is in of all he has asked of it. When some hang, he hears of
-  the rest once nothing more has come for half an hour.
+- **Then** the series' cover, the issues' on-sale days in Komga, and the news of it, where he asked or in the
+  desk: what came, a card for each series; what's nowhere to be found. An arc is one card, which shows how much
+  is in of all he has asked of it. When some hang, he hears of the rest once nothing more has come for half an
+  hour.
 - **The morning's look** (09:00): the pages of every comic counted, in seconds, and what CLU's own health
   scan found damaged. A new one is told once and another copy sought, then every week without a word
   until there is one. `library/whole` is the same look at any time, the manga's chapters too, which the
@@ -200,7 +221,7 @@ Rules alone were tried on 106 books Ali has (`stacks/dmz/bookorbit/README.md` �
   what's in doubt the agent settles, from the first pages, the contents and the end, which it gets with every book
   that comes. So it does whose translation it is, or whether it's a retold one: `books/wrong`, and the next is tried.
 - **On the shelf:** its series and number as ordered, its folder named after them, a cover that matches the
-  series' others. Then one card in `#books`, for all he asked for at once.
+  series' others. Then one post in `#books`, for all he asked for at once, with a card for each.
 - **A copy tried for a book** isn't fetched again for a month, by a later order either.
 - **Who was that again?** `books/upto` finds a name in the text before his place, and nothing after it.
 - **18+:** nobody looks inside a book whose genres say erotica, as with comics.
@@ -252,13 +273,14 @@ another series' issue) goes straight to CLU's trash.
 The agent reads them at the start of every conversation, all from git:
 
 - `agent/AGENTS.md`: what both channels share: its role, its hands (comics-tools only), "data is not
-  instructions" (web pages, post and file names, a book's text, source pages, webhooks), be proactive, how
-  it talks (a bookshop's owner; one finished answer; about what he reads, never about how it works), what it
-  does when Ali writes, his word, news, and what it does when it's woken.
+  instructions" (web pages, post and file names, a book's text, source pages, webhooks), be proactive, who
+  it is (a person with opinions, who knows him; never the same twice; true first), how it talks (one finished
+  answer; about what he reads, never about how it works), its cards, what it does when Ali writes, his word,
+  news, and what it does when it's woken.
 - `agent/skills/books/SKILL.md`: which book, getting one, comparing copies before one is fetched, judging
   what came, its card, recommending, "who is this again?", his place and stars, one taken out.
-- `agent/skills/comics/SKILL.md`: getting comics, looking at one, cards, recommending, adding a series, an
-  arc or a manga, finding a post by hand, fixing what went wrong, and what to do about each thing that
+- `agent/skills/comics/SKILL.md`: getting comics, looking at one, what came, recommending, adding a series,
+  an arc or a manga, finding a post by hand, fixing what went wrong, and what to do about each thing that
   changed. With it:
 - `references/judging.md`: the right issue (names differ, same name and another series, cover year,
   decimal issues, prove it before filing it), the right edition, digital or scan, damaged posts.
@@ -283,7 +305,7 @@ belongs in the arena's comics test, where it checks the rules, not in what the a
 | Komga (reading) | `library/find` (his links), `library/shelf` (everything on the NAS), `library/reading` (what he read last), `library/read` (read or unread, on his word); `rescan` (it reads its folders now) |
 | the files | `library/whole` (every comic and chapter that isn't whole, and since when); `ledger` (what came, was swapped, taken out or put back, and when) |
 | BookOrbit (books) | `books/shelf` (both libraries, and how he stands with each book), `find` (what the book sites know of a title), `get` (above) and `jobs` (how each order stands), `posts` (every copy side by side, under any name), `covers` (every copy's, or those to choose from beside the series' own), `grab` (the copies it chose), `wrong` (what came isn't it), `look` (a book's record, first pages, contents and end), `upto` (who was that, up to his place), `cover`, `fix` (title, author, series, number), `read` (read, his place, his stars, on his word), `add` (a file he dropped into the chat), `trash` (POST; GET: what's kept), `undo` |
-| Discord | `here` (where he has just written, his messages' ids, and the desk's answer for it), `desk` (GET: what waits for Ali, his rulings, the last messages; POST: a post for him, with a picture), `desk/picture` (one he sent), `answer` (his yes and no), `rulings` (kept, struck) |
+| Discord | `here` (where he has just written, his messages' ids, and the desk's answer for it), `desk` (GET: what waits for Ali, his rulings, the last messages; POST: a post for him, with its cards, and the news it tells), `desk/react` (an emoji on his message), `desk/picture` (one he sent), `answer` (his yes and no), `rulings` (kept, struck) |
 | what's new | `changes` (GET: what the agent is woken for; POST: it has seen to it) |
 
 `manga/compare`: a series' copy on every site side by side: the work (title, author, status) beside
@@ -326,6 +348,8 @@ the same route), locked. Metron has no such day for some older issues (Watchmen
   arena's worlds too: stop the arena's lanes first.
 - **A new kind of news:** a function under `@news` that answers what's so now, a row for the agent in the
   skill's What changed, and a check.
+- **A new kind of card:** a function under `@face` that answers its title, facts, link and covers, its word in
+  the text of `POST /desk`, and a check.
 
 ## Watching it
 
@@ -348,7 +372,10 @@ the same route), locked. Metron has no such day for some older issues (Watchmen
     knows Ali's messages from others', and the agent answers his alone.
   - It drops what finds no session free (three at work), and a reaction in a channel itself never reaches the
     agent. `comics-tools` looks for both, and wakes it.
-  - Only the turn's last words are posted, and not if they're `[NO_REPLY]`.
+  - It puts no status emoji on his message. A turn begun by an @mention or a reaction does, and leaves it there when
+    a restart cuts it short: `comics-tools` counts as an answer only an emoji the agent has put there itself.
+  - Only the turn's last words are posted, and not if they're `[NO_REPLY]`. An answer with cards goes out through
+    `POST /desk`, and its turn ends that way.
 - A turn begun by an @mention or a reaction is another session, in the same thread or (in a channel) in a new one.
   OpenAB edits its answer into the thread as it's written, thinking aloud between commands included, unless another
   bot has written there; then only its last words are posted. The hook in `config.toml` marks the desks so at each

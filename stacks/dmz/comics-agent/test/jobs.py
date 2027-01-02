@@ -25,8 +25,8 @@ from PIL import Image
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # which `python3 -I` leaves out
-from world import (ALI, BATMAN, BOT, CT, DESK, LINK, NAMES, NEW, PATH, SAGA, SPAWN, SPIDEY, THREAD, check, clock, comic, done, draw,  # noqa: E402
-                   fresh, go, load, morning, refused, serve, today, told, whole)
+from world import (ALI, BATMAN, BOT, CT, DESK, LINK, NAMES, NEW, PATH, SAGA, SPAWN, SPIDEY, THREAD, cards, check, clock, comic, done, draw,  # noqa: E402
+                   fresh, go, load, morning, refused, serve, today, told, unsaid, whole)
 
 # --- the morning's look ------------------------------------------------------------------------------------------
 w, ct = fresh()
@@ -37,7 +37,9 @@ w.post(SPIDEY, 130, "(2009) (digital) (repost)", size=49)
 morning()
 say = told()
 check("an issue with pages taken out is found without being told, and he hears it once", say[0] == ("**Ultimate Spider-Man (2000)** 130 has five pages missing: 4, 6 to 8 and 10. I'm getting another copy.", 0), say)
-check("the first post is damaged, the next is whole: it's made whole and told, with its cover", len(say) == 2 and say[1][1] == 1 and re.fullmatch(r"\*\*Ultimate Spider-Man \(2000\)\*\* 130 is complete again\. The first copy I got was damaged, the second is whole\." + LINK, say[1][0]), say)
+check("the first post is damaged, the next is whole: it's made whole and told, with its cover", len(say) == 2 and say[1][1] == 1 and re.fullmatch(r"\*\*Ultimate Spider-Man \(2000\)\*\* 130 is complete again\. The first copy I got was damaged, the second is whole\.", say[1][0]), say)
+check("the card has what it is, its cover large, and where to read it", [x["title"] for x in cards()[0]] == [] and [{**x, "url": bool(re.fullmatch(LINK, x["url"]))} for x in cards()[1]] == [
+    {"label": "Whole again", "title": "Ultimate Spider-Man (2000) #130", "words": None, "facts": "digital", "url": True, "large": True, "button": "Read it"}], cards())
 check("his old copy is in CLU's trash, the whole one in its place", whole(w.file(SPIDEY, 130)) and w.trash == [w.file(SPIDEY, 130)] and not os.listdir(NEW), w.trash)
 morning()
 check("the next morning has nothing to say", len(told()) == 2 and not ct.JOBS["broken"], told())
@@ -79,6 +81,7 @@ os.makedirs("/manga/Vagabond")
 comic("/manga/Vagabond/Vagabond 1.cbz", "v", gone=(3,))
 ct.JOBS["looked"] = 0
 ct.tend()
+unsaid()
 check("several at once are one post: missing pages, what CLU found damaged, what doesn't open", told() == [("""These comics aren't whole:
 - **Absolute Batman (2024)** 1 is damaged
 - **Saga (2012)** 2 has one page missing: 9
@@ -126,7 +129,7 @@ check("what he lacks and is on sale is on its way at once", r["getting"] == {"Sa
 check("the same again is on its way already", "on its way already" in refused(ct.comics_get, {"series_id": SAGA, "issues": [2]}))
 go()
 check("they're filed, one of them by the next post, one from GetComics; the one nobody has is told, where he asked, with the covers",
-      len(told()) == 1 and re.fullmatch(r"\*\*Saga \(2012\)\*\* 2, 3 and 5 are in\. 4 is nowhere to be found right now\. I'll keep looking\." + LINK, told()[0][0]) and told()[0][1] == 1 and w.messages[-1]["at"] == THREAD, told())
+      len(told()) == 1 and re.fullmatch(r"\*\*Saga \(2012\)\*\* 2, 3 and 5 are in\. 4 is nowhere to be found right now\. I'll keep looking\.", told()[0][0]) and told()[0][1] == 1 and w.messages[-1]["at"] == THREAD, told())
 check("the series has its cover, and stays followed", os.path.exists(w.folder(SAGA) + "/folder.png") and SAGA in w.followed)
 r = refused(ct.comics_get, {"series_id": SAGA, "issues": [6, 7]})
 check("what isn't on sale, or doesn't exist, is left out and why", "Saga 6: not on sale yet" in r and "Saga 7: CLU knows no such issue" in r, r)
@@ -139,7 +142,7 @@ w.post(SAGA, 2, "(digital) b", size=40)
 w.post(SAGA, 3, "(digital)", gone=(3, 4))
 ct.comics_get({"series_id": SAGA})
 go()
-check("a new one that lacks pages gives way to a whole one, or he's told", re.fullmatch(r"\*\*Saga \(2012\)\*\* 2 and 3 are in, all digital\. The only copy of 3 I could get has two pages missing: 3 and 4\. I'll look for a whole one every week\." + LINK, told()[0][0]), told())
+check("a new one that lacks pages gives way to a whole one, or he's told", re.fullmatch(r"\*\*Saga \(2012\)\*\* 2 and 3 are in, all digital\. The only copy of 3 I could get has two pages missing: 3 and 4\. I'll look for a whole one every week\.", told()[0][0]), told())
 
 w, ct = fresh()
 w.has(SAGA, 1)
@@ -231,8 +234,9 @@ for sid, n in ((SPIDEY, 2), (SPIDEY, 3), *((SPAWN, n) for n in range(1, 6))):
 ct.comics_find({"q": "spawn"})
 r = ct.comics_get({"name": "Hell's Web", "follow": False, "series": [{"series_id": SPIDEY, "issues": [2]}, {"series_id": SPAWN, "issues": [3, 4, 6]}]})
 go()
-check("an arc across two series is one post, by its name: how much of it is in, and what isn't", told()[0][0] == "**Hell's Web**: 3 of the 4 issues are in.\nNowhere to be found right now: Spawn (1992) 6. I'll keep looking.\n"
-      "[Read it in order](<https://komga.aliammar.net/readlists/r0>): what's still to come joins it there.", told())
+check("an arc across two series is one post, by its name: how much of it is in, and what isn't", told()[0][0] == "**Hell's Web**: 3 of the 4 issues are in.\nNowhere to be found right now: Spawn (1992) 6. I'll keep looking.", told())
+check("its card has the covers of all that came, how far it is, and its reading list", cards()[0] == [{"label": "New on your shelf", "title": "Hell's Web", "words": "*In reading order, and what's still to come joins it there*", "facts": "3 issues",
+      "url": "https://komga.aliammar.net/readlists/r0", "large": True, "button": "Read it in order"}], cards()[0])
 check("of a series that's new only what was asked for is taken", sorted(w.grabbed) == ["Spawn 3", "Spawn 4", "Ultimate Spider-Man 2", "Ultimate Spider-Man 3"], w.grabbed)
 check("it's followed until that's in, and a series he follows stays followed", w.followed == {SPIDEY, SPAWN} and ct.JOBS["until"] == [SPAWN], (w.followed, ct.JOBS["until"]))
 comic(w.file(SPAWN, 6), "6")
@@ -258,7 +262,7 @@ check("of an arc he gets what he lacks, and hears what's there already", r["gett
 go()
 check("it's on a reading list in Komga, in the order it was asked for in", w.shelved("Hell's Web") == [(SPIDEY, "1"), (SPIDEY, "2"), (SPAWN, "3"), (SPAWN, "4")] and w.readlists["r0"]["summary"] == "In reading order.", w.readlists)
 say = told()[0][0]
-check("the card leads to that list, and to no series; what's nowhere is still to come", say.endswith("\n[Read it in order](<https://komga.aliammar.net/readlists/r0>): what's still to come joins it there.") and "/series/" not in say and sorted(w.grabbed) == ["Spawn 3", "Spawn 4", "Ultimate Spider-Man 2"], (say, w.grabbed))
+check("the card leads to that list, and to no series; what's nowhere is still to come", [x["url"] for x in cards()[0]] == ["https://komga.aliammar.net/readlists/r0"] and "6. I'll keep looking." in say and sorted(w.grabbed) == ["Spawn 3", "Spawn 4", "Ultimate Spider-Man 2"], (say, w.grabbed))
 mine = w.readlists["r0"]["bookIds"]
 mine[:] = [mine[3], mine[0], mine[2]]  # he puts 4 first, and takes Spider-Man 2 off
 comic(w.file(SPAWN, 6), "6")
@@ -274,7 +278,7 @@ check("a series that's named twice keeps what was picked for it both times", ct.
 r = ct.comics_get({**WEB, "series": [*WEB["series"], {"series_id": SPAWN, "issues": [5]}]})
 w.readlists.clear()
 go()
-check("a list he has deleted isn't made again, and the card leads to none", w.readlists == {} and r["getting"] == {"Spawn (1992)": ["5"]} and told()[-1][0] == "**Hell's Web** is in.", (w.readlists, told()))
+check("a list he has deleted isn't made again, and the card leads to none", w.readlists == {} and r["getting"] == {"Spawn (1992)": ["5"]} and told()[-1][0] == "**Hell's Web** is in." and [x["url"] for x in cards()[-1]] == [None], (w.readlists, told(), cards()[-1]))
 
 w, ct = fresh()
 w.has(SPIDEY, 1, 2, 3)
@@ -300,7 +304,7 @@ go()
 check("one more of its series comes when he wants it, though nobody had looked it up", r["getting"] == {"Spawn (1992)": ["1", "2"]} and r["left out"] == {"the rest of it": "1 of its issues, in 1 other series: he hasn't asked for them"} and sorted(w.grabbed) == ["Spawn 1", "Spawn 2"], (r, w.grabbed))
 check("… and go on the same list, each in its place", w.shelved("House of M") == [(SPIDEY, "1"), (SPAWN, "1"), (SPIDEY, "2"), (SPAWN, "2"), (SPIDEY, "3")] and len(w.readlists) == 1, (w.shelved("House of M"), len(w.readlists)))
 say = told()[0][0]
-check("the card says the arc is in, with its list", say.startswith("**House of M** is in, all 5 issues.\n[") and say.endswith("\n[Read it in order](<https://komga.aliammar.net/readlists/r0>)"), say)
+check("the card says the arc is in, with its list", say == "**House of M** is in, all 5 issues." and [(x["title"], x["words"], x["button"]) for x in cards()[0]] == [("House of M", "*In reading order*", "Read it in order")], (say, cards()[0]))
 morning()
 check("its series are followed no longer than that takes", w.followed == {SPIDEY} and w.skipped == {SPAWN: {"3"}}, (w.followed, w.skipped))
 w.post(SPAWN, 3)
@@ -363,7 +367,7 @@ check("what it gets for him unasked isn't for the agent to tell", "no post of yo
 go()
 say = {m["at"]: m["content"] for m in w.messages if m["author"]["id"] == BOT}
 check("it's one post, whatever the series; what he asked for is its own, where he asked", len(told()) == 2 and "**Spawn (1992)** 1 is in." in say[THREAD] and re.fullmatch(
-    r"\*\*Saga \(2012\)\*\* 2 is in\." + LINK + r"\n\*\*Ultimate Spider-Man \(2000\)\*\* 2 is nowhere to be found right now\. I'll keep looking\.\n\*\*Absolute Batman \(2024\)\*\* 13: a sharper copy is in, digital\." + LINK, say[DESK]), told())
+    r"\*\*Saga \(2012\)\*\* 2 is in\." + r"\n\*\*Ultimate Spider-Man \(2000\)\*\* 2 is nowhere to be found right now\. I'll keep looking\.\n\*\*Absolute Batman \(2024\)\*\* 13: a sharper copy is in, digital\.", say[DESK]), told())
 
 w, ct = fresh()
 w.has(SAGA, 1)
@@ -381,9 +385,10 @@ while clock.on < since + 1200:
 w.post(SAGA, 3)
 ct.comics_get({"series_id": SAGA, "issues": [3]})
 check("while one hangs, another issue of a series that's in joins it", not told() and len(ct.running()) == 1, told())
-while not told():
+while not ct.CHANGES["tell"]:
     ct.tend()
     clock.on += 10
+unsaid()
 check("what's here is told when nothing more has come for half an hour", "2 and 3 are in." in told()[0][0] and "Spider" not in told()[0][0] and 2900 < clock.on - since < 4000, (told(), clock.on - since))
 go()
 check("and the one that hangs when it's over", len(told()) == 2 and "**Ultimate Spider-Man (2000)** 2 is taking longer than it should. I'm on it." == told()[1][0], told())
@@ -396,7 +401,7 @@ w.post(BATMAN, 14, "(digital)", wide=400)
 found = lambda sid, n: [x["id"] for x in ct.comics_search({"series": NAMES[sid][0], "issue": n})["results"]]  # noqa: E731
 ct.comics_get({"series_id": BATMAN, "posts": {"13": found(BATMAN, 13), "14": found(BATMAN, 14)}})
 go()
-check("sharper copies with every page of his go in by themselves", len(told()) == 1 and re.fullmatch(r"\*\*Absolute Batman \(2024\)\*\* 13 and 14: sharper copies are in, all digital\." + LINK, told()[0][0]) and w.trash == [w.file(BATMAN, 13), w.file(BATMAN, 14)] and not ct.QUESTIONS, told())
+check("sharper copies with every page of his go in by themselves", len(told()) == 1 and re.fullmatch(r"\*\*Absolute Batman \(2024\)\*\* 13 and 14: sharper copies are in, all digital\.", told()[0][0]) and w.trash == [w.file(BATMAN, 13), w.file(BATMAN, 14)] and not ct.QUESTIONS, told())
 
 w, ct = fresh()
 w.has(BATMAN, 1, wide=300, extra=("sketch 1", "sketch 2"))
@@ -480,7 +485,7 @@ w.post(SAGA, 12)
 w.post(SAGA, 13)
 ct.comics_get({"series_id": SAGA, "issues": [12], "wrong": True, **w.says(ALI, "saga 12 is the wrong comic, get the right one")})
 go()
-check("the right comic for a wrong one goes in when he said it's wrong", len(told()) == 1 and re.fullmatch(r"\*\*Saga \(2012\)\*\* 12 was another comic\. The right one is in\." + LINK, told()[0][0]) and w.trash == [w.file(SAGA, 12)], told())
+check("the right comic for a wrong one goes in when he said it's wrong", len(told()) == 1 and re.fullmatch(r"\*\*Saga \(2012\)\*\* 12 was another comic\. The right one is in\.", told()[0][0]) and w.trash == [w.file(SAGA, 12)], told())
 ct.comics_get({"series_id": SAGA, "issues": [13], "wrong": True})
 go()
 check("and is a question when he didn't", told()[1:] == [("What you have as **Saga (2012)** 13 looks like another comic. I found the right one. Do you want it in its place, or keep yours?", 1)], told())
@@ -494,7 +499,7 @@ for n in (2, 5):
     w.post(SAGA, n, "(digital)")
     ct.comics_get({"series_id": SAGA, "issues": [n], "wrong": {2: 3, 5: "4"}[n]})
 go()
-check("nor is it one when all of his is in another issue he has: then it's made right, and he hears what it was", re.fullmatch(r"\*\*Saga \(2012\)\*\* 2 was a second copy of 3\. The right one is in, digital\." + LINK, told()[1][0]), told())
+check("nor is it one when all of his is in another issue he has: then it's made right, and he hears what it was", re.fullmatch(r"\*\*Saga \(2012\)\*\* 2 was a second copy of 3\. The right one is in, digital\.", told()[1][0]), told())
 check("only when it is", told()[0][0] == "What you have as **Saga (2012)** 5 looks like another comic. I found the right one, digital. Do you want it in its place, or keep yours?", told())
 check("the wrong comic again is no answer to it", len(w.grabbed) == 4 and sorted(ct.JOBS["bad"].values()) == ["wrong", "wrong"], (w.grabbed, ct.JOBS["bad"]))
 w.has(SAGA, 6, what="saga 9")
@@ -539,6 +544,8 @@ ct.JOBS["looked"] = 0
 for _ in range(400):
     CT[0].tend()
     CT[0] = load()  # comics-tools dies after every step
+    unsaid()
+    CT[0] = load()
     clock.on += 10
     if not CT[0].running():
         break
@@ -568,6 +575,7 @@ w.down = set()
 for _ in range(200):
     ct.tend()
     clock.on += 10
+unsaid()
 check("with Discord away the work goes on, and he hears of it after, once", len(told()) == 1 and "130 is complete again." in told()[0][0] and whole(w.file(SPIDEY, 130)), told())
 
 w, ct = fresh()
@@ -661,11 +669,42 @@ check("it sees a comic whole, a page of it large, two copies side by side, a ser
       and size(ct.comics_look({"path": b, "with": w.file(BATMAN, 2)}))[0] > 1000 and size(ct.comics_look({"path": w.folder(BATMAN)}))[0] > 100)
 check("a page that's missing is said to be", "404 no page 3" in refused(ct.comics_look, {"path": b, "page": 3}))
 check("never inside what's rated 18+, or a manga without a rating", all("nobody looks inside" in refused(ct.comics_look, {"path": p}) for p in (w.file(SPAWN, 1), w.file(SAGA, 1), w.folder(SAGA), "/manga/Vagabond/Vagabond 1.cbz")))
-ct.desk_post({"text": "Here's the page.", "picture": {"path": b, "page": 2}, "thread_id": THREAD})
-ct.desk_post({"picture": {"covers": [b, w.file(SAGA, 1)]}})
-ct.desk_post({"text": "Try this one", "picture": {"poster": "k0"}})
-check("he gets pictures with a post, or alone", [x[1] for x in told()] == [1, 1, 1], told())
-check("nor does he get one from inside what's 18+", "nobody looks inside" in refused(ct.desk_post, {"text": "x", "picture": {"path": w.file(SPAWN, 1)}}) and "rated 18+" in refused(ct.desk_post, {"text": "x", "picture": {"covers": [w.file(SPAWN, 1)]}}))
+ct.desk_post({"text": "Here's the page.", "cards": [{"path": b, "page": 2}], "thread_id": THREAD})
+ct.desk_post({"text": "These two came.", "cards": [{"files": [b, w.file(SAGA, 1)]}]})
+ct.desk_post({"text": "Yours is the one above.", "cards": [{"path": b, "with": w.file(BATMAN, 2), "label": "Your call"}]})
+check("he gets a page, covers, or two copies on a card", [x[1] for x in told()] == [1, 1, 1] and [x["large"] for c in cards() for x in c] == [True] * 3, told())
+check("nor does he get one from inside what's 18+", "nobody looks inside" in refused(ct.desk_post, {"text": "x", "cards": [{"path": w.file(SPAWN, 1)}]}) and "nobody looks inside" in refused(ct.desk_post, {"text": "x", "cards": [{"path": b, "with": w.file(SPAWN, 1)}]}))
+ct.desk_post({"text": "x", "cards": [{"files": [w.file(SPAWN, 1)]}]})
+check("nor the cover of one", told()[-1][1] == 0 and [x["title"] for x in cards()[-1]] == ["Spawn (1992) #1"], (told()[-1], cards()[-1]))
+ct.comics_find({"q": "spawn"})
+w.out_there["Vagabond"] = (1, 2)
+ct.manga_search({"q": "vagabond"})
+w.finished["Absolute Batman (2024)"] = 2
+n = len(w.messages)
+ct.desk_post({"text": "Three for you.", "cards": [{"series": "k0", "says": "Yours already."}, {"comic": SPAWN, "says": "Capes and chains."}, {"manga": 77, "says": "Slow, then not, [they say](<https://example.com/Vagabond_(manga)>).", "foot": "start at **1** ([why](<https://example.com/why>))"}]})
+check("a series of his, a comic and a manga he hasn't: each with its cover, small, and what's known of it", told(n) == [("Three for you.", 3)] and [(x["title"], x["words"], x["facts"], x["url"], x["large"]) for x in cards(n)[0]] == [
+    ("Absolute Batman (2024)", "Yours already.", "2 issues here · you've read all", "https://komga.aliammar.net/series/k0", False), ("Spawn", "Capes and chains.", "Image Comics · 1992", "https://metron.cloud/series/its-name-1992/", False),
+    ("Vagabond", "Slow, then not, they say.", "Him · 1998 · 90 chapters · still running · start at 1 (why)", "https://anilist.co/manga/77", False)], cards(n))
+ct.desk_post({"text": "Just [one](<https://example.com/why>), then.", "cards": [{"manga": 77}]})
+check("what he hasn't got isn't there to read: its button says so", [x["button"] for x in cards()[-1]] == ["More about it"], cards()[-1])
+check("the link is the card's, and none's in the words above", told()[-1] == ("Just one, then.", 1), told()[-1])
+check("one it hasn't looked up is refused, in words that say where", "comics/find" in refused(ct.desk_post, {"text": "x", "cards": [{"comic": 987654}]}) and "manga/search" in refused(ct.desk_post, {"text": "x", "cards": [{"manga": 5}]}))
+ct.desk_post({"text": "Only the second.", "cards": [{"series": "k0", "issues": [2]}]})
+check("an issue of a series of his", [x["title"] for x in cards()[-1]] == ["Absolute Batman (2024) #2"] and "none of those issues" in refused(ct.desk_post, {"text": "x", "cards": [{"series": "k0", "issues": [77]}]}), cards()[-1])
+check("a card with nothing on it is refused, and more than ten, and a post without words", "nothing on it" in refused(ct.desk_post, {"text": "x", "cards": [{"label": "New"}]}) and "up to ten" in refused(ct.desk_post, {"text": "x", "cards": [{"says": "x"}] * 11})
+      and "missing: text" in refused(ct.desk_post, {"cards": [{"says": "x"}]}) and len(told(n)) == 3, told(n))
+ct.desk_post({"text": "a\n" * 1500, "cards": [{"title": "Last", "says": "[A talk](<https://example.com/talk>)"}]})
+check("a card with no page of its own keeps the link in its words", [x["words"] for x in cards()[-1]] == ["[A talk](<https://example.com/talk>)"], cards()[-1])
+check("a long post takes several messages, its cards with the last", [len(c) for c in cards()[-2:]] == [0, 1] and all(len(t) <= 2000 for t, _ in told()))
+w.picky = True
+ct.desk_post({"text": "Look at this.", "cards": [{"series": "k0", "says": "Yours already."}]})
+w.picky = False
+check("cards Discord won't have go as words", told()[-1] == ("Look at this.\n\nAbsolute Batman (2024)\nYours already.\n2 issues here · you've read all", 1) and cards()[-1] == [], told()[-1])
+w.down = {"metron", "anilist"}
+ct.desk_post({"text": "No pictures today.", "cards": [{"comic": SPAWN}, {"manga": 77}]})
+w.down = set()
+check("without a cover the card goes all the same", told()[-1][1] == 0 and [x["title"] for x in cards()[-1]] == ["Spawn", "Vagabond"], cards()[-1])
+check("nor anything from outside the library", "only CLU's library" in refused(ct.desk_post, {"text": "x", "cards": [{"files": ["/etc/passwd"]}]}))
 
 
 

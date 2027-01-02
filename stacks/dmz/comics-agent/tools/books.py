@@ -130,6 +130,11 @@ def called(b):
     return f"{b.get('title')}{' by ' + ', '.join(who) if who else ''}{of or ''}"
 
 
+def year(b):
+    """The year a book first came out; its edition's where that's all there is."""
+    return b.get("originalPublishedYear") or b.get("publishedYear")
+
+
 def stars(b):
     """His stars; BookOrbit rounds them, and keeps a half beside."""
     return b.get("ratingExact") or b.get("rating")
@@ -160,7 +165,7 @@ def books_shelf(a):
             if want not in T.plain(called(b)):
                 continue
             kinds = {f.get("format") for f in b.get("files") or []} - {"epub"}
-            lines.append(" · ".join(filter(None, (f"[{b['id']}] {called(b)}" + (f", {b['publishedYear']}" if b.get("publishedYear") else ""), stands(b), ", ".join(sorted(filter(None, kinds)))))))
+            lines.append(" · ".join(filter(None, (f"[{b['id']}] {called(b)}" + (f", {year(b)}" if year(b) else ""), stands(b), ", ".join(sorted(filter(None, kinds)))))))
         out[name] = lines
     return out
 
@@ -227,7 +232,7 @@ def books_find(a):
                     one[k] = v
             continue
         one = {"title": c["title"], "author": ", ".join(c.get("authors") or []), "series": c.get("seriesName"), "number": number(c.get("seriesIndex")),
-               "year": c.get("originalPublishedYear") or c.get("publishedYear"), "pages": c.get("pageCount"), "language": None if english(c) else c.get("language"),
+               "year": year(c), "pages": c.get("pageCount"), "language": None if english(c) else c.get("language"),
                "isbn": c.get("isbn13"), "about": text(c.get("description"))[:300]}
         seen[key] = one
         out.append(one)
@@ -811,7 +816,7 @@ def books_look(a):
     want = next((it for it in BOOKS["orders"].values() if it.get("book") == b["id"]), None) or {
         "title": b["title"], "author": (b.get("authors") or [{"name": ""}])[0]["name"], "kind": "ebook", "pages": [b.get("pageCount")], "blurb": text(b.get("description"))}
     file = next((f for f in b["files"] if f["format"] == "epub"), None)
-    out = {"book": called(b), "id": b["id"], "library": b.get("libraryName"), "subtitle": b.get("subtitle"), "year": b.get("publishedYear"), "publisher": b.get("publisher"),
+    out = {"book": called(b), "id": b["id"], "library": b.get("libraryName"), "subtitle": b.get("subtitle"), "year": year(b), "publisher": b.get("publisher"),
            "language": b.get("language"), "pages": b.get("pageCount"), "isbn": b.get("isbn13"), "stands": stands(b), "about": text(b.get("description"))[:400],
            "files": [f"{f['format']}, {(f.get('sizeBytes') or 0) / 1e6:.1f} MB" for f in b["files"]], "cover": "{width}×{height}".format(**x) if (x := (b.get("covers") or {}).get("ebook")) and x.get("width") else None}
     if file and not closed(b):
@@ -893,16 +898,56 @@ def as_they_are(some):
     return [(im or "no cover", f"[{b['id']}] {number(b.get('seriesIndex')) + '. ' if b.get('seriesName') else ''}{b['title']}", b["id"] in ask) for b, im in zip(every, got)]
 
 
-def faces(ids):
-    """The covers of books side by side, for a post."""
-    got = [im for im in (image(f"/books/{int(i)}/cover") for i in ids[:10]) if im]
-    if not got:
-        raise T.Refused(404, "none of those has a cover")
-    with T.LOOKING:
-        return eyes.jpeg(eyes.row([x for x in (eyes.face(im, 480) for im in got) if x], 480))
+# --- cards (comics_tools.py → cards) ------------------------------------------------------------------------------------------------------
+
+READER = "https://bookorbit.aliammar.net/book/"  # where he reads
 
 
-T.PICTURES["books"] = faces
+def link(b):
+    return f"[{b['title']}](<{READER}{b['id']}>)"
+
+
+def long(*counts):
+    """How long a book is, or some, for somebody who reads a page in some 70 seconds; nothing when a count can't be one of pages (of CDs, say)."""
+    pages = sum(counts) if min(x or 0 for x in counts) >= 40 else 0
+    hours = round(pages * 1.2 / 60)
+    return f"{pages} pages" + (f", about {hours} hours" if hours > 1 else "") if pages else None
+
+
+def writers(some):
+    return ", ".join(list(dict.fromkeys(a["name"] if isinstance(a, dict) else a for b in some for a in (b.get("authors") or [])[:2]))[:3])
+
+
+@T.face("books")
+def of_books(c):
+    """Books he has: one of them, or several, a line each, in a series' order."""
+    some = [record(i) for i in (c["books"] if isinstance(c["books"], list) else [c["books"]])][:20]
+    covers = {"covers": [lambda b=b: image(f"/books/{b['id']}/cover") for b in some[:eyes.BANNER]], "more": max(len(some) - eyes.BANNER, 0), "url": f"{READER}{some[0]['id']}"}
+    name = lambda b: f"{b['seriesName']} {number(b.get('seriesIndex'))}".strip()  # noqa: E731
+    if len(some) == 1:
+        b = some[0]
+        return {**covers, "title": b["title"], "line": name(b) if b.get("seriesName") else None, "about": text(b.get("description")), "facts": [writers(some), str(year(b) or ""), long(b.get("pageCount")), stands(b)]}
+    one = len({b.get("seriesName") for b in some}) == 1 and some[0].get("seriesName")
+    lines = "\n".join(f"{number(b.get('seriesIndex')) + '. ' if one and number(b.get('seriesIndex')) else ''}{link(b)}" + ("" if one else f", {writers([b])}") for b in some)
+    return {**covers, "title": one or f"{T.count(len(some)).capitalize()} books", "list": lines, "button": "Start with the first" if one else None, "url": covers["url"] if one else None,
+            "facts": [writers(some) if one else None, f"{len(some)} books", long(*(b.get("pageCount") for b in some))]}
+
+
+@T.face("book")
+def of_book(c):
+    """A book he hasn't got, as the book sites have it: what most readers know it by, and its cover."""
+    title, author = T.need(c["book"] if isinstance(c["book"], dict) else {}, "title", "author")
+    known = next((found for (t, _), (_, found) in list(SITES.items()) if t == T.plain(title)), None) or sites(title, author)
+    mine = sorted((x for x in known if copies.bare(copies.plain(copies.main(x["title"]))) == copies.bare(copies.plain(copies.main(title))) and any(copies.same_author(copies.plain(w), author) for w in x.get("authors") or [])),
+                  key=lambda x: (not english(x), -(x.get("communityRatingCount") or 0)))
+    first = lambda *names: next((x[k] for k in names for x in mine if x.get(k)), None)  # noqa: E731
+    cover = next((x["coverUrl"] for x in mine if x.get("coverUrl") and x.get("coverShape") != "square"), None)
+    years = sorted(int(year(x)) for x in mine if year(x))  # the first, when two agree on it: many give an edition's, and some a wrong one
+    counts = sorted(x["pageCount"] for x in mine if (x.get("pageCount") or 0) >= 40)
+    at = [x["sourceUrl"] for x in mine if (x.get("sourceUrl") or "").startswith("https://")]
+    return {"title": title, "url": next((u for u in at if "//www.goodreads.com/" in u), at[0] if at else None), "button": T.ABOUT, "about": text(first("description")), "facts": [author, str(years[0]) if years[:1] == years[1:2] != [] else None, long(counts[len(counts) // 2] if counts else 0)],
+            "line": f"{first('seriesName')} {number(first('seriesIndex'))}".strip() if first("seriesName") else None,
+            "covers": [lambda: image("/books/cover/proxy?" + urllib.parse.urlencode({"url": cover}))] if cover else []}
 
 
 @T.verb("POST", "/books/cover", "book, n: a cover's number on the picture books/covers last gave you of that book → it's the book's cover now")

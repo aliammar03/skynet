@@ -97,8 +97,10 @@ def discord(method, url, body, pictures):
         return {"id": m[1], "parent_id": {DESK: CHANNEL, BACK: CHANNEL, SHELF: BOOKS}.get(m[1])}
     if m := re.fullmatch(r"/channels/(\d+)/messages", path):
         if method == "POST":
-            posted.append((m[1], body["content"], len(pictures)))
-            return {"id": say(BOT, body["content"], at=m[1])["message_id"]}
+            posted.append((m[1], body["content"], len(pictures), [[*T.texts(e)[:-1], e.get("url")] for e in body.get("embeds", ())]))
+            out = say(BOT, body["content"], at=m[1])["message_id"]
+            messages[-1]["embeds"] = body.get("embeds", [])
+            return {"id": out}
         there = [x for x in messages if x["at"] == m[1] and int(x["id"]) < int(ask.get("before") or 2**63)]
         return there[::-1][:int(ask["limit"])]
     m = re.fullmatch(r"/channels/(\d+)/messages/(\d+)", path)
@@ -269,8 +271,26 @@ check("its record put right, and its folder", r["is"] == "Marriage, a Novel by H
 check("one in Calibre can't be taken out", "in Calibre itself" in refused(books.books_trash, {"book": next(int(re.match(r"\[(\d+)", x)[1]) for x in verb("GET", "/books/shelf", {})["Calibre"]), **say(ALI, "throw out the sign of the four")}))
 im = Image.open(io.BytesIO(books.books_covers({"books": f"{marriage},{ann}"})))
 check("covers as they are, side by side", im.format == "JPEG" and im.width > 600, im.size)
-verb("POST", "/desk", {"thread_id": "books", "text": "Marriage is on your shelf.", "picture": {"books": [marriage]}})
-check("a card, in #books, with its cover", posted[-1] == (SHELF, "Marriage is on your shelf.", 1), posted[-1:])
+at = "https://bookorbit.aliammar.net/book/"
+verb("POST", "/desk", {"thread_id": "books", "text": "It's here.", "cards": [{"books": [marriage], "label": "New on your shelf", "says": "Mind the aunt."}]})
+check("a card, in #books: its cover, what it is, and where he reads it", posted[-1] == (SHELF, "It's here.", 1, [["New on your shelf", "Marriage, a Novel", "*Novels 1*\nMind the aunt.", f"{at}{marriage}"]]), posted[-1:])
+verb("POST", "/desk", {"thread_id": "books", "text": "Two for the weekend.", "cards": [{"books": [marriage, ann]}]})
+check("several on one, each with its link", posted[-1] == (SHELF, "Two for the weekend.", 1, [["Two books", f"[Marriage, a Novel](<{at}{marriage}>), {WELLS}\n[Ann Veronica](<{at}{ann}>), {WELLS}", None]]), posted[-1:])
+books.SITES[T.plain("Tono-Bungay"), T.plain(WELLS)] = time.time(), [{"title": "Tono-Bungay", "authors": [WELLS], "publishedYear": 2005, "originalPublishedYear": 1909, "pageCount": 8, "description": "<p>A patent medicine.</p>",
+                                                                       "coverUrl": "https://covers.example/tono.jpg", "communityRatingCount": 9, "sourceUrl": "https://books.example/tono"},
+                                                                      {"title": "Tono-Bungay", "authors": [WELLS], "publishedYear": 1909, "pageCount": 380, "communityRatingCount": 4, "sourceUrl": "https://www.goodreads.com/book/show/77"},
+                                                                      *({"title": "Tono-Bungay", "authors": [WELLS], "publishedYear": 1994, "pageCount": n} for n in (400, 1200))]
+cover = io.BytesIO()
+Image.new("RGB", (400, 600), "#884422").save(cover, "JPEG")
+theirs, books.image = books.image, lambda path: cover.getvalue() if path.startswith("/books/cover/proxy?url=https%3A%2F%2Fcovers.example") else theirs(path)
+verb("POST", "/desk", {"thread_id": "books", "text": "Try this.", "cards": [{"book": {"title": "Tono-Bungay", "author": WELLS}, "says": "Quack medicine makes a fortune."}]})
+books.image = theirs
+check("one he hasn't got: as the book sites know it, with the page of its readers", posted[-1] == (SHELF, "Try this.", 1, [["Tono-Bungay", "Quack medicine makes a fortune.", "https://www.goodreads.com/book/show/77"]])
+      and messages[-1]["embeds"][0]["footer"]["text"] == "H. G. Wells · 1909 · 400 pages, about 8 hours", (posted[-1:], messages[-1]["embeds"]))
+
+books.SITES[T.plain("Tono-Bungay"), T.plain(WELLS)][1].append({"title": "Tono-Bungay", "authors": [WELLS], "originalPublishedYear": 1583})
+check("a year one site alone gives is none", T.faced({"book": {"title": "Tono-Bungay", "author": WELLS}})["facts"] == [WELLS, "400 pages, about 8 hours"], T.faced({"book": {"title": "Tono-Bungay", "author": WELLS}})["facts"])
+check("the year a book came out, not its edition's; and eight pages are no book's", (books.year({"originalPublishedYear": 1909, "publishedYear": 2005}), books.year({"publishedYear": 2005}), books.long(8), books.long(300, None), books.long(200, 300)) == (1909, 2005, None, None, "500 pages, about 10 hours"))
 
 # --- what he read ---------------------------------------------------------------------------------------------------------------------------
 check("his place and stars only on his word", "ask him" in refused(books.books_read, {"book": ann, "status": "read", **say(ALI, "thanks")}))
@@ -286,7 +306,8 @@ check("who is that again: from the pages he has read", r["his place"] == "50%" a
 r = verb("POST", "/books/trash", {"book": marriage})
 check("out only on his word: a question for him", "question" in r and "nothing is done" in r["next"] and "Marriage, a Novel" in str(verb("GET", "/books/shelf", {})), r)
 code = r["question"]
-verb("POST", "/desk", {"thread_id": "books", "text": "Shall I take Marriage off your shelf?"})
+r = verb("POST", "/desk", {"thread_id": "books", "text": "Shall I take this one off your shelf?", "cards": [{"books": [marriage]}]})
+check("a question whose book is on its card is asked", "not asked yet" not in r, r)
 check("his yes in #comics, without naming it, isn't for this", "other channel" in str(verb("POST", "/answer", {"yes": [code], **say(ALI, "yes", at=DESK)})))
 r = verb("POST", "/answer", {"yes": [code], **say(ALI, "yes")})
 check("his yes: it's out, its file with it", r["done"][0]["results"][0]["result"].get("kept") == "30 days" and "rescan" not in r and not [x for x in on_disk() if "Marriage" in x], [r, on_disk()])
