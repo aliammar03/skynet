@@ -36,9 +36,18 @@ def call(method, path, body=None, tok=None, head=None, data=None, text=False):
         return e.code, e.read()[:600].decode("utf-8", "replace")
 
 
-def upload(path, name, data, tok):
+def seeding():
+    """What the seedbox holds, by its own word: {a torrent's file: how it stands}."""
+    at = "http://ct-books-torrents:8080/api/v2"
+    with urllib.request.urlopen(f"{at}/auth/login", urllib.parse.urlencode({"username": "admin", "password": os.environ["WEBUI"]}).encode(), timeout=20) as r:
+        cookie = r.headers["set-cookie"].split(";")[0]
+    with urllib.request.urlopen(urllib.request.Request(f"{at}/torrents/info", headers={"cookie": cookie}), timeout=20) as r:
+        return {t["content_path"]: {k: t[k] for k in ("category", "state", "progress", "ratio_limit", "seeding_time_limit")} for t in json.load(r)}
+
+
+def upload(path, name, data, tok, kind="application/epub+zip"):
     b = "a-line-between"
-    body = f'--{b}\r\ncontent-disposition: form-data; name="file"; filename="{name}"\r\ncontent-type: application/epub+zip\r\n\r\n'.encode()
+    body = f'--{b}\r\ncontent-disposition: form-data; name="file"; filename="{name}"\r\ncontent-type: {kind}\r\n\r\n'.encode()
     return call("POST", path, tok=tok, head={"content-type": f"multipart/form-data; boundary={b}"}, data=body + data + f"\r\n--{b}--\r\n".encode())
 
 
@@ -110,6 +119,12 @@ FIRST = r["id"]
 s, r = call("POST", "/admin/request-indexers", {"name": "Backup", "adapterType": "newznab", "baseUrl": f"{FAKE}/backup", "credential": "k", "enabled": True,
                                                 "allowPrivateAddress": True}, ADMIN)
 ok("another, to stand behind it", s == 201, r)
+with open("/t/seeded.mjs", "rb") as f:
+    s, r = upload("/admin/request-indexers/plugins", "index.mjs", f.read(), ADMIN, "text/javascript")
+ok("a tracker's plugin", s in (200, 201), r)
+s, r = call("POST", "/admin/request-indexers", {"name": "MyAnonamouse", "adapterType": "made-up-tracker", "baseUrl": f"{FAKE}/seeded", "enabled": True, "allowPrivateAddress": True}, ADMIN)
+ok("the tracker, between the two", s == 201, r)
+TRACKER = r["id"]
 s, r = call("POST", "/admin/download-clients", {"name": "SABnzbd", "adapterType": "sabnzbd", "baseUrl": FAKE, "password": "k", "enabled": True, "category": "books",
                                                 "audiobookCategory": "audiobooks", "useHardlinks": False, "removeCompletedDownloads": False,
                                                 "allowPrivateAddress": True,
@@ -118,11 +133,20 @@ ok("SABnzbd, its folders under the same names here", s == 201, r)
 if s == 201:
     t = call("POST", f"/admin/download-clients/{r['id']}/test", {}, ADMIN)
     ok("its test", t[0] in (200, 201) and "false" not in json.dumps(t[1])[:60], t)
+s, r = call("POST", "/admin/download-clients", {"name": "qBittorrent", "adapterType": "qbittorrent", "baseUrl": "http://ct-books-torrents:8080", "username": "admin", "password": os.environ["WEBUI"],
+                                                "enabled": True, "category": "books", "audiobookCategory": "audiobooks", "useHardlinks": False, "removeCompletedDownloads": False, "allowPrivateAddress": True,
+                                                "pathMappings": [{"remotePath": p, "localPath": p} for p in ("/torrents/books", "/torrents/audiobooks")]}, ADMIN)
+ok("qBittorrent, the same", s == 201, r)
+if s == 201:
+    t = call("POST", f"/admin/download-clients/{r['id']}/test", {}, ADMIN)
+    ok("and its test", t[0] in (200, 201) and "false" not in json.dumps(t[1])[:60], t)
 s, r = call("PUT", "/admin/book-request-automation", {
     "autoGrabEnabled": True, "autoGrabMinScore": 50, "autoRetryEnabled": True, "maxAutoGrabAttempts": 3, "autoSearchEnabled": False, "verificationEnabled": True,
     "verificationThreshold": 70, "importFormats": "preferred",
     "profiles": {"ebook": [{"id": "usenet", "name": "Usenet", "conditions": {"indexerIds": [FIRST], "formats": ["epub"]}},
-                           {"id": "backup", "name": "Backup", "conditions": {"formats": ["epub"]}}]},
+                           {"id": "tracker", "name": "MyAnonamouse", "conditions": {"indexerIds": [TRACKER], "formats": ["epub"]}},
+                           {"id": "backup", "name": "Backup", "conditions": {"formats": ["epub"]}}],
+                 "audiobook": [{"id": "usenet", "name": "Usenet", "conditions": {"indexerIds": [FIRST]}}, {"id": "tracker", "name": "MyAnonamouse", "conditions": {"indexerIds": [TRACKER]}}]},
     "destinations": {"ebook": {"libraryId": OWN, "folderId": AT["ebooks"]}, "audiobook": {"libraryId": OWN, "folderId": AT["audiobooks"]}}}, ADMIN)
 ok("the rules", s == 200, r)
 
@@ -142,7 +166,7 @@ with concurrent.futures.ThreadPoolExecutor(4) as pool:
     went = {title: pool.submit(order, title, *more) for title, *more in (
         ("The Time Machine", WELLS), ("The Invisible Man", WELLS), ("The First Men in the Moon", WELLS), ("The War of the Worlds", WELLS), ("The Island of Doctor Moreau", WELLS),
         ("The Sleeper Awakes", WELLS), ("Tono-Bungay", WELLS), ("Three Men on the Bummel", JEROME), ("The Food of the Gods", WELLS), ("The Wheels of Chance", WELLS),
-        ("Three Men in a Boat", JEROME, "audiobook"))}
+        ("Three Men in a Boat", JEROME, "audiobook"), ("The History of Mr Polly", WELLS))}
 went = {title: f.result() for title, f in went.items()}
 r = went["The Time Machine"]
 ok("a well-named post: on the shelf", r["status"] == "available" and "The Time Machine" in shelf(OWN), r)
@@ -173,6 +197,10 @@ r = went["Three Men on the Bummel"]
 ok("the first indexer's post, though the one behind has a better named one", r["status"] == "available" and "Annotated" in r["download"]["releaseTitle"], r)
 r = went["The Food of the Gods"]
 ok("only the one behind has it: from there", r["status"] == "available", r)
+r = went["The History of Mr Polly"]
+ok("only the tracker has it: from there", r["status"] == "available" and "The History of Mr Polly" in shelf(OWN), r)
+r = seeding().get("/torrents/books/The History of Mr Polly.epub") or {}
+ok("and its torrent is seeded on, for good, out of its category's folder", r.get("category") == "books" and r.get("progress") == 1 and r["state"] in ("uploading", "stalledUP") and r["ratio_limit"] < 0 and r["seeding_time_limit"] < 0, r)
 r = went["The Wheels of Chance"]
 ok("only a PDF there: left for a person", r["status"] == "approved" and bool(r.get("statusReason")), r)
 r = went["Three Men in a Boat"]
