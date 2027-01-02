@@ -70,9 +70,10 @@
     containers: OpenAB's login, and comics-tools reading what Ali said and posting in the desk.
   - `tools.sops.env`, comics-tools only: `KOMGA_API_KEY` (Ali's Komga account → API keys,
     `comics-tools`), and `BOOKORBIT_API_KEY` (his BookOrbit account → Settings → You → API Keys, `librarian`:
-    *Read and write*, all libraries, no *Administrator access*, with Download books, Upload books, Edit
+    *Read and write*, all libraries, no *Administrator access*). It needs Download books, Upload books, Edit
     metadata, Delete books, Request books, Manage book requests, Auto-approve requests and Download books
-    directly). BookOrbit holds the key to these, though he's an administrator.
+    directly, and has every other permission too: what holds the librarian to these is comics-tools' fixed
+    list of verbs. A key's permissions are set when it's made.
   - Codex's login is in its home, made once by `codex login --device-auth` (below). It's for the model
     alone: `agent/requirements.toml` turns off the apps and plugins of its ChatGPT account.
 - **Setup (once, after the deploy):**
