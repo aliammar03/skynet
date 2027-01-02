@@ -143,6 +143,16 @@ recommendation round sees any book posted.
 - `comics-changes` (2026-12-27): `comics-eyes`' world, with the agent woken because something changed: each
   round hands it one night's news (`GET /changes`). Does it see to that and to nothing else, tell Ali only
   what's news to him, and say that it's done?
+- `comics-arcs` (2027-01-01): `comics-changes`' world, with Metron's reading orders, a week to sum up, and a comic
+  that has to be found by hand.
+- `books-talk` (2027-01-02): the books, in `#books`: `comics-arcs`' world with a BookOrbit made up in memory
+  (`orbit.py`: two libraries, the book sites, Usenet, a source that gives ten downloads a day; the text is seven
+  old, free books'), and comics-tools' own verbs over it. Ten rounds: a series' rest, what came judged, whose
+  translation, eleven copies alike where each costs a download, none left that day, a shortened book, "who is
+  this again?", a yes that settles one channel only, a book finished on a Kindle, a garbled copy. Checked on
+  what stands on the shelf, what it spent, and how it was told.
+- `books-comics` (2027-01-02): twelve rounds of the comics' tests, in that same world: what's changed in the
+  instructions both channels share is tried here.
 
 ## A lane
 
