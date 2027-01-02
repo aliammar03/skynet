@@ -1,7 +1,8 @@
 # BookOrbit (bookorbit.aliammar.net): Ali's books, read in the browser and in its iPhone and iPad app.
 # Its own login. It reads Calibre's library and can't write to it, and orders new books into a library
-# of its own: it searches the indexers, and SABnzbd (stacks/dmz/clu) downloads. Its Postgres sits on
-# this stack's own network, out of `edge`'s reach.
+# of its own: it searches its sources, and SABnzbd (stacks/dmz/clu) and qBittorrent
+# (stacks/dmz/qbittorrent) download. Its Postgres sits on this stack's own network, out of `edge`'s
+# reach.
 services:
   bookorbit:
     container_name: bookorbit
@@ -35,9 +36,12 @@ services:
       # download where SABnzbd says it is. It copies out of them: reading is enough.
       - /var/cache/sabnzbd/books:/downloads/books:ro
       - /var/cache/sabnzbd/audiobooks:/downloads/audiobooks:ro
+      # qBittorrent's two, the same way: it seeds on from there.
+      - /opt/appdata/qbittorrent/torrents:/torrents:ro
       - /opt/appdata/bookorbit/data:/data # covers, and what it makes itself
     # door-sabnzbd: SABnzbd, by name, and nothing else of its stack (CLU has no login).
-    networks: [edge, backend, door-sabnzbd]
+    # door-qbittorrent: qBittorrent.
+    networks: [edge, backend, door-sabnzbd, door-qbittorrent]
     depends_on:
       bookorbit-postgres:
         condition: service_healthy
@@ -72,6 +76,8 @@ networks:
   edge:
     external: true
   door-sabnzbd:
+    external: true
+  door-qbittorrent:
     external: true
   backend:
     internal: true

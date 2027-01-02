@@ -1,12 +1,13 @@
 name: bookorbit-ordering
 # Does BookOrbit still order books the way the lab counts on, and does the librarian get them right
-# (stacks/dmz/bookorbit/test)? Whenever the stack or the librarian's tools change: a Renovate bump of the
-# image is tried before it merges. Its pinned image beside pretend sources and a pretend SABnzbd, in
-# throwaway containers on the runner, with no way out.
+# (stacks/dmz/bookorbit/test)? Whenever the stack, qBittorrent or the librarian's tools change: a Renovate
+# bump of an image is tried before it merges. The pinned images beside pretend sources and a pretend
+# SABnzbd, in throwaway containers on the runner, with no way out.
 on:
   pull_request:
     paths:
       - stacks/dmz/bookorbit/**
+      - stacks/dmz/qbittorrent/**
       - stacks/dmz/comics-agent/tools/**
       - stacks/dmz/comics-agent/test/books.py
       - .github/workflows/bookorbit-ordering.yml
@@ -14,6 +15,7 @@ on:
     branches: [main]
     paths:
       - stacks/dmz/bookorbit/**
+      - stacks/dmz/qbittorrent/**
       - stacks/dmz/comics-agent/tools/**
       - stacks/dmz/comics-agent/test/books.py
       - .github/workflows/bookorbit-ordering.yml
