@@ -73,9 +73,14 @@ def fake(method, url, body=None, timeout=120, raw=False):
         if m := re.fullmatch(r"/channels/(\d+)/messages", path):
             if method == "POST":
                 assert len(body["content"]) <= 2000 and body["allowed_mentions"] == {"parse": []}
-                return {"id": say(BOT, body["content"], at=m[1])["message_id"]}
+                out = say(BOT, body["content"], at=m[1])["message_id"]
+                messages[-1]["embeds"] = body.get("embeds", [])
+                return {"id": out}
             there = [x for x in messages if x["at"] == m[1] and int(x["id"]) < int(ask.get("before") or 2**63)]
             return there[::-1][:int(ask["limit"])]  # newest first, as Discord answers
+        if (m := re.fullmatch(r"/channels/\d+/messages/(\d+)/reactions/(.+)/@me", path)) and method == "PUT":
+            assert body == {}  # Discord wants a length
+            return react({"message_id": m[1]}, urllib.parse.unquote(m[2]), who=BOT) and None
         if m := re.fullmatch(r"/channels/\d+/messages/(\d+)/reactions/(.+)", path):
             return [{"id": w} for w in next(x for x in messages if x["id"] == m[1])["who"].get(urllib.parse.unquote(m[2]), [])]
         if m := re.fullmatch(r"/channels/(\d+)/messages/(\d+)", path):
@@ -525,6 +530,33 @@ if Image:
     check("but for one from elsewhere, or that isn't his", "isn't on Discord" in refused(CT[0].his_picture, {**at, "n": 2}) and "1" not in refused(CT[0].his_picture, {**at, "n": 3})[:1]
           and "of Ali's" in refused(CT[0].his_picture, say(OTHER, "look", at=BOOKS)))
 del os.environ["BOOKS_CHANNEL"], os.environ["BOOKS_DESK"]
+
+# --- posts with cards, and an emoji for an answer ----------------------------------------------------------------
+fresh()
+a = swap(1, "13")["question"]
+r = CT[0].desk_post({"text": "A sharper one is here. Shall I?", "cards": [{"title": "Absolute Batman #13", "line": "Chapter 22", "says": "Crisp.", "foot": "22 pages"}]})
+check("a question whose comic is on its card is asked", "not asked yet" not in r, r)
+offer = r["posted"][0]
+check("a yes to an offer is for what its card is of, not for a number among its facts or in its second line", "question" in swap(1, "22", **say(ALI, "go on then", to=offer)) and "done" in swap(1, "13", **say(ALI, "go on then", to=offer)) and swapped() == ["Absolute Batman 13"], swapped())
+messages[-1]["content"], mine = "thanks! 🙏", messages[-1]
+check("what the agent reads back has its cards' words", "Absolute Batman #13" in CT[0].desk({})["messages"][0]["says"] and "22 pages" not in CT[0].desk({})["messages"][0]["says"], CT[0].desk({})["messages"])
+thanks = {"message_id": mine["id"], "thread_id": DESK}
+check("an emoji of its own on his message", CT[0].react({**thanks, "emoji": "🦇"}) == {"on it": "🦇"} and mine["who"] == {"🦇": [BOT]}, mine)
+check("… is his answer: nothing of his waits any more", "NO_REPLY" in CT[0].here({})["nothing"], CT[0].here({}))
+check("… and never on another's", "of Ali's" in refused(CT[0].react, {**say(OTHER, "hey"), "emoji": "🦇"}))
+react(say(ALI, "and the next one?"), "🤔", who=BOT)
+check("OpenAB's own, which it leaves there when a restart cuts it short, answers nothing", CT[0].here({"said": "and the next"}).get("his") == [messages[-1]["id"]], CT[0].here({}))
+say(BOT, "Soon.")
+say(ALI, "what should I read next?")
+CT[0].CALLS["last"] = 0
+CT[0].here({"said": "what should"})
+first = CT[0].desk_post({"text": "Ooh. Let me look at your shelf.", "more": True})
+check("a first word is no answer", "next" not in first and CT[0].here({"said": "what should"})["his"] == [messages[-2]["id"]], first)
+check("an answer with cards is the whole answer, and it's told how to end", "[NO_REPLY]" in CT[0].desk_post({"text": "This one.", "cards": [{"title": "Saga", "says": "Go."}]})["next"])
+check("… or with an emoji", "[NO_REPLY]" in CT[0].react({"message_id": messages[-3]["id"], "thread_id": DESK, "emoji": "👀"})["next"])
+say(ALI, f"<@{BOT}> and then?")
+CT[0].here({"said": "and then"})
+check("but not where he wrote its name, or reacted: there its last words are posted as they are", "next" not in CT[0].desk_post({"text": "That one."}) and (CT[0].here({}), CT[0].desk({}))[1] and "next" not in CT[0].desk_post({"text": "Or that."}))
 
 # --- names and numbers -------------------------------------------------------------------------------------
 ct = CT[0]

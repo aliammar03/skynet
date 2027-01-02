@@ -271,7 +271,7 @@ def comics_cover(a):
 
 
 PROCESSED = "/downloads/processed"  # where CLU leaves what it has unpacked and named: a wanted issue goes on into the library
-KOMGA_CLU = "/books/Comics/clu/"  # CLU's library (/data here) as Komga sees it
+KOMGA_CLU, KOMGA_MANGA = "/books/Comics/clu/", "/books/Manga/"  # CLU's library (/data here) and the manga (/manga) as Komga sees them
 
 
 def komga_books(what, value):
@@ -363,10 +363,18 @@ def comics_inspect(a):
             "comicinfo": ci}
 
 
+def as_komga(path):
+    """A file or a folder of the library, as Komga names it."""
+    return path.replace("/data/", KOMGA_CLU, 1) if path.startswith("/data/") else path.replace("/manga/", KOMGA_MANGA, 1)
+
+
+def as_here(url):
+    return url.replace(KOMGA_CLU, "/data/", 1) if url.startswith(KOMGA_CLU) else url.replace(KOMGA_MANGA, "/manga/", 1)
+
+
 def on_shelf(path):
     """The series in Komga that a file or a folder of the library is, or None."""
-    at = path.replace("/data/", KOMGA_CLU, 1) if path.startswith("/data/") else path.replace("/manga/", "/books/Manga/", 1)
-    return next((s for s in call("GET", f"{KOMGA}/api/v1/series?unpaged=true")["content"] if (at + "/").startswith(s["url"] + "/")), None)
+    return next((s for s in call("GET", f"{KOMGA}/api/v1/series?unpaged=true")["content"] if (as_komga(path) + "/").startswith(s["url"] + "/")), None)
 
 
 def closed(path):
@@ -420,34 +428,171 @@ def came(part):
         return eyes.jpeg(eyes.shelf(new))
 
 
-PICTURES = {}  # what else a post's picture can be of, and what draws it: {"books": a function of their numbers}
+# --- cards: how what Ali hears of looks -----------------------------------------------------------------------
+
+AMBER = 0xF2A93B  # a question's colour; any other card has its cover's
+ABOUT = "More about it"  # where the link of what he hasn't got leads
+FACES = {}  # what a card can be of, by the word it's named with: a function of the card that answers its face
+WORKS = {}  # what AniList has said of a manga, by its number there
 
 
-def picture(p):
-    """What goes with a post for Ali."""
-    if kind := next((k for k in PICTURES if p.get(k)), None):
-        return PICTURES[kind](p[kind])
-    if p.get("poster"):
-        return call("GET", f"{KOMGA}/api/v1/series/{q(p['poster'])}/thumbnail", raw="bytes")
-    if p.get("covers"):
-        im = covers_of([inside(x) for x in p["covers"]])
-        if not im:
-            raise Refused(403, "those are rated 18+, or manga without a rating: poster, a series' Komga id, shows what Komga shows")
-        return im
-    if p.get("with"):
-        old, new = inside(need(p, "path")[0]), inside(p["with"])
-        if why := closed(old) or closed(new):
-            raise Refused(403, why)
-        with LOOKING:
-            return eyes.jpeg(eyes.beside(old, new))
-    return looked(need(p, "path")[0], p.get("page"))
+def face(of):
+    """Makes the face of a card of a kind: {title, line (a second one below it), list (what's in it), facts, url, about (what it tells,
+    for the agent alone), covers (files, or functions that fetch one), more (how many there are besides), picture (one that's drawn
+    already), color}."""
+    def add(fn):
+        FACES[of] = fn
+        return fn
+    return add
 
 
-def covers_of(paths):
-    """The covers of up to ten comics side by side, none of a title rated 18+; or None."""
-    paths = [p for p in paths[:10] if not closed(p)]
+def faced(c):
+    """The face of a card, with what the card itself says of it."""
+    kind = next((k for k in FACES if c.get(k)), None)
+    f = FACES[kind](c) if kind else {}
+    return {**f, **{k: c[k] for k in ("title", "line", "url", "button", "done", "color") if k in c}, "facts": [x for x in (*f.get("facts", ()), unmarked(c.get("foot"))) if x]}
+
+
+def no_links(x):
+    """Words without the links in them."""
+    return re.sub(r"\[([^\]]+)\]\((?:<[^>]*>|[^)\s]*)\)", r"\1", str(x or "")).strip()
+
+
+def unmarked(x):
+    """Words for where Discord shows a link or bold type as they're written: a card's label and its small print."""
+    return re.sub(r"(\*\*|\|\||`)(.+?)\1", r"\2", no_links(x))
+
+
+@face("files")
+def of_files(c):
+    """Comics or chapters by their files: some of one series, or of several."""
+    paths = [p for p in c["files"] if os.path.isfile(p)]
+    if len({os.path.dirname(p) for p in paths}) != 1:
+        many = [(sum(p.startswith(at) for p in paths), what) for at, what in (("/data/", "issue"), ("/manga/", "chapter"))]
+        return {"facts": [", ".join(counted(n, what) for n, what in many if n)], **fronts(paths)} if paths else {}
+    home = on_shelf(os.path.dirname(paths[0]))
+    read = {b["url"]: b for b in komga_books("seriesId", home["id"])} if home else {}
+    return of_books(home, [read.get(as_komga(p)) or {"url": as_komga(p), "metadata": {"number": nth(p)}} for p in paths])
+
+
+@face("series")
+def of_series(c):
+    """What he has of a series, or some issues or chapters of it."""
+    home = call("GET", f"{KOMGA}/api/v1/series/{q(c['series'])}")
+    some, want = komga_books("seriesId", home["id"]), {num(n) for n in c.get("issues") or ()}
+    if want and not (some := [b for b in some if num(b["metadata"]["number"]) in want]):
+        raise Refused(404, f"none of those issues of {home['name']} is in Komga")
+    if want:
+        return of_books(home, sorted(some, key=lambda b: eyes.natural(b["metadata"]["number"])))
+    of, manga = home["metadata"], home["url"].startswith(KOMGA_MANGA)
+    return {"title": of.get("title") or home["name"], "url": f"{KOMGA}/series/{home['id']}", "covers": [lambda: poster(home)], "about": of.get("summary"),
+            "facts": [makers(some[:1]), counted(len(some), "chapter" if manga else "issue") + " here", has_read(home)]}
+
+
+def fronts(paths):
+    """The covers of comics, none of a title rated 18+, and of manga as Komga shows them; and how many there are besides."""
+    of = lambda p: (lambda: poster(on_shelf(os.path.dirname(p)))) if p.startswith("/manga/") else None if closed(p) else p  # noqa: E731
+    shown = list(itertools.islice(filter(None, map(of, paths)), eyes.BANNER))
+    return {"covers": shown, "more": len(paths) - len(shown)}
+
+
+def of_books(home, some):
+    """The face of issues or chapters that are here: Komga's series (None: not there yet), and Komga's record of each."""
+    one, manga, paths = some[0]["metadata"] if len(some) == 1 else {}, some[0]["url"].startswith(KOMGA_MANGA), [as_here(b["url"]) for b in some]
+    name = (home["metadata"].get("title") or home["name"]) if home else os.path.basename(os.path.dirname(paths[0]))
+    ns, title = listed([{"n": b["metadata"]["number"]} for b in some]), one.get("title") or ""
+    told = re.sub(r"(?i)chapter|issue|vol(ume)?|ch\b|[\W\d_]", "", title.replace(name, ""))  # "Chapter 12" and "Saga #2" are no titles
+    pages = (some[0].get("media") or {}).get("pagesCount") if one else None
+    return {"title": f"{name}, chapter{'s' * (not one)} {ns}" if manga else f"{name} {'#' * (ns[:1].isdigit() or ns[:1] == '½')}{ns}", "line": title if told else None,
+            "url": f"{KOMGA}/series/{home['id']}" if home else None, "about": one.get("summary"),
+            "facts": [makers(some[:1]), f"{pages} pages" if pages else None, day(one.get("releaseDate")) if one else counted(len(some), "chapter" if manga else "issue"), has_read(home)],
+            **({"covers": [lambda: poster(home)] * bool(home)} if manga else fronts(paths))}
+
+
+def counted(n, what):
+    return f"{n} {what}{'s' * (n != 1)}"
+
+
+def makers(some):
+    """Who wrote and who drew it."""
+    by = [a["name"] for b in some for role in ("writer", "penciller") for a in [a for a in b["metadata"].get("authors") or () if a["role"] == role][:2]]
+    return ", ".join(list(dict.fromkeys(by))[:3])
+
+
+def day(iso):
+    """A date in words, the year with one that's past: "28 October"."""
+    with contextlib.suppress(TypeError, ValueError):
+        at = datetime.date.fromisoformat(iso[:10])
+        return f"{at.day} {at:%B}" + (f" {at.year}" if at.year != time.gmtime(time.time()).tm_year else "")
+
+
+def has_read(home):
+    n = (home or {}).get("booksReadCount") or 0
+    return f"you've read {'all' if n == home['booksCount'] else n}" if n else None
+
+
+def poster(home):
+    return call("GET", f"{KOMGA}/api/v1/series/{q(home['id'])}/thumbnail", raw="bytes")
+
+
+@face("comic")
+def of_comic(c):
+    """A series of comics he may not have, as Metron has it. CLU's page of it, which reads it there, shows its first cover and the
+    address of its page."""
+    s = SERIES.get(int(c["comic"]))
+    if not s:
+        raise Refused(400, "comic: a series' id from comics/find, looked up before")
+    page, n = attempt(call, "GET", f"{CLU}/series/s-{s['id']}", None, 60, True) or "", s.get("issue_count") or 0
+    at, there = (re.search(f"https://{x}", page) for x in (r"static\.metron\.cloud/media/[\w./-]+", r"metron\.cloud/series/[\w-]*[a-z][\w-]*/"))
+    return {"title": re.sub(r"\s*\(\d{4}\)$", "", s["name"]), "facts": [s.get("publisher"), s.get("year_began") and str(s["year_began"]), counted(n, "issue") if n else None],
+            "url": there and there[0], "button": ABOUT, "covers": [lambda: call("GET", at[0], timeout=20, raw="bytes")] if at else []}
+
+
+@face("manga")
+def of_manga(c):
+    """A manga he may not have, as AniList has it."""
+    w = WORKS.get(int(c["manga"]))
+    if not w:
+        raise Refused(400, "manga: its `anilist` number from manga/search, looked up before")
+    n, at = w.get("totalChapters"), w.get("coverUrl") or ""
+    return {"title": w["title"], "facts": [", ".join((w.get("authors") or [])[:2]), w.get("year") and str(w["year"]), counted(n, "chapter") if n else None, {"completed": "finished", "ongoing": "still running"}.get(w.get("status"))],
+            "url": f"https://anilist.co/manga/{w['id']}", "button": ABOUT, "about": w.get("description"), "covers": [lambda: call("GET", at, timeout=20, raw="bytes")] * at.startswith("https://s4.anilist.co/")}
+
+
+@face("path")
+def of_page(c):
+    """A page of a comic, or two copies of one beside each other."""
+    if not c.get("with"):
+        return {"picture": looked(c["path"], c.get("page"))}
+    old, new = inside(c["path"]), inside(c["with"])
+    if why := closed(old) or closed(new):
+        raise Refused(403, why)
     with LOOKING:
-        return eyes.jpeg(eyes.covers(paths)) if paths and eyes.Image else None
+        return {"picture": eyes.jpeg(eyes.beside(old, new)), "color": AMBER}
+
+
+def dressed(c, large):
+    """A card as Discord takes it, its picture, and whether that's a large one."""
+    f = faced(c)
+    im, color, got = f.get("picture"), f.get("color"), [x if isinstance(x, str) else attempt(x) for x in f.get("covers", ())[:eyes.BANNER if large else 1]]
+    if any(got) and not im and eyes.Image:
+        with LOOKING:
+            got = [x for x in (attempt(eyes.cover, x, 660) if isinstance(x, str) else eyes.face(x, 660) for x in got if x) if x]
+            if got:
+                im, color = eyes.jpeg(eyes.banner(got, f.get("more", 0), f.get("done")) if large else eyes.small(got[0])), color or eyes.tint(got[0])
+    e = {"color": color, "author": {"name": unmarked(c["label"])[:200]} if c.get("label") else None, "title": str(f.get("title") or "")[:250], "url": f.get("url"),
+         "description": "\n".join(filter(None, (f"*{f['line']}*" if f.get("line") else None, no_links(c.get("says")) if f.get("url") else str(c.get("says") or "").strip(), f.get("list")))), "footer": {"text": " · ".join(map(str, f["facts"]))[:500]} if f["facts"] else None}
+    return {k: v for k, v in e.items() if v}, im, large or bool(f.get("picture")), f.get("button") or "Read it"
+
+
+def texts(e):
+    """All that's written on a card: its label, its title, its words, its facts."""
+    return [x for x in ((e.get("author") or {}).get("name"), e.get("title"), e.get("description"), (e.get("footer") or {}).get("text")) if x]
+
+
+def words(e):
+    """What a card says, as text: without its facts and the title's second line, whose numbers are no issue's."""
+    return "\n".join(texts({**e, "footer": None, "description": re.sub(r"^\*[^*\n]+\*(\n|$)", "", e.get("description") or "")}))
 
 
 IDLE = 24  # hours an unpacked issue sits untouched before it's put back: before that, Ali may be editing it
@@ -715,11 +860,11 @@ def write(path, what):
 LEDGER = "/state/ledger.jsonl"  # what came, was swapped, taken out or put back: a line each, for good
 
 
-def note(what, series, issues):
-    """A line in the ledger. Without it the library is no worse off, so nothing fails for it."""
+def note(what, series, issues, files=()):
+    """A line in the ledger, with up to eight of the files that came. Without it the library is no worse off, so nothing fails for it."""
     try:
         with LOCK, open(LEDGER, "a", encoding="utf-8") as f:
-            f.write(json.dumps({"at": round(time.time()), "what": what, "series": series, "issues": [n for n in issues if n]}, ensure_ascii=False) + "\n")
+            f.write(json.dumps({"at": round(time.time()), "what": what, "series": series, "issues": [n for n in issues if n], **({"files": files[:eyes.BANNER]} if files else {})}, ensure_ascii=False) + "\n")
     except OSError as e:
         print(f"ledger: {e}", flush=True)
 
@@ -769,7 +914,15 @@ def remember():
 
 
 def chat(path, body=None, pictures=()):
-    return call("GET" if body is None else "POST", f"{DISCORD}/channels/{path}", body, **({"pictures": pictures} if pictures else {}))
+    got = call("GET" if body is None else "POST", f"{DISCORD}/channels/{path}", body, **({"pictures": pictures} if pictures else {}))
+    return [whole_of(m) for m in got] if isinstance(got, list) else whole_of(got) if got else got
+
+
+def whole_of(m):
+    """A message, and of the agent's own all he reads there: the words of its cards too."""
+    to = {"referenced_message": whole_of(m["referenced_message"])} if m.get("referenced_message") else {}
+    mine = m.get("embeds") and m["author"]["id"] == me()
+    return {**m, **to, **({"content": "\n".join(filter(None, (m["content"], *map(words, m["embeds"]))))} if mine else {})}
 
 
 def desks():
@@ -819,15 +972,22 @@ def open_words(page):
     """What of a place's latest messages, the newest first, is Ali's and has no answer: all since the agent last spoke there."""
     out = []
     for m in page:
-        if m["author"]["id"] == me() and m["id"] not in CHANGES["posts"] and not FAILED.match(m["content"]):
+        if m["author"]["id"] == me() and m["id"] not in CHANGES["posts"] and not FAILED.match(m["content"]) or signed(m):
             break
         if m["author"]["id"] == E["COMICS_ALI"]:
             out.append(m)
     return out
 
 
+def signed(m):
+    """Whether the agent has put an emoji on it, which answers it and what came before. OpenAB puts some there of its own while it's
+    at work on a message, which answer nothing, and stay when a restart cuts it short."""
+    return m["id"] in CHANGES["signed"]
+
+
 CALLS = {"now": 0, "last": 0}  # the agent's calls: how many run, and when the last one ended
 HEARD, TYPING = {}, {}  # when the agent last looked at a place; where Discord shows that it's writing, and what was the last message there
+UNTAGGED = set()  # the places it has come to by `here`, where its last words needn't be its answer
 THOUGHT = 300  # seconds the agent may think between two calls: longer, and it's no longer at it
 
 
@@ -842,7 +1002,8 @@ def writing(at, last):
         end = time.time() + 1200
         try:
             while at_work() and time.time() < end and not any(
-                    m["author"]["id"] == me() and m["id"] not in CHANGES["posts"] and int(m["id"]) > int(TYPING[at]) for m in chat(f"{q(at)}/messages?limit=10")):
+                    m["author"]["id"] == me() and m["id"] not in CHANGES["posts"] and int(m["id"]) > int(TYPING[at]) or signed(m) and int(m["id"]) >= int(TYPING[at])
+                    for m in chat(f"{q(at)}/messages?limit=10")):
                 chat(f"{q(at)}/typing", {})
                 time.sleep(8)
         finally:
@@ -1068,6 +1229,7 @@ def propose(a, about, what, parts, final=False, proven=False):
 def desk(a):
     at = in_ours(a["thread_id"]) if a.get("thread_id") else E["COMICS_DESK"]
     HEARD[at] = time.time()
+    UNTAGGED.discard(at)
     page = chat(f"{q(at)}/messages?limit=100")
     with LOCK:
         for p in open_questions().values() if at != E.get("COMICS_BACK") else ():
@@ -1078,7 +1240,7 @@ def desk(a):
                "rulings": [{"n": r["n"], "on": pkt(r["at"]), "about": r["about"], "words": r["words"]} for r in RULINGS]}
 
     def shown(m):
-        r, to = {"id": m["id"], "at": pkt(when(m["id"])), "who": {E["COMICS_ALI"]: "Ali", me(): "you"}.get(m["author"]["id"], m["author"].get("username")), "says": m["content"][:400]}, m.get("referenced_message")
+        r, to = {"id": m["id"], "at": pkt(when(m["id"])), "who": {E["COMICS_ALI"]: "Ali", me(): "you"}.get(m["author"]["id"], m["author"].get("username")), "says": m["content"][:800]}, m.get("referenced_message")
         if to:
             r["answers"] = {"id": to["id"], "says": to["content"][:150]}
         his = [x["emoji"].get("name") for x in m.get("reactions") or [] if x.get("count", 0) > bool(x.get("me"))]
@@ -1107,7 +1269,10 @@ def here(a):
     at, last, his = near
     writing(at, last)
     home = at if at in channels() else chat(q(at))["parent_id"]
-    return {"channel": "#books" if home == E.get("BOOKS_CHANNEL") else "#comics", "thread_id": at, "his": his, **desk({**a, "thread_id": at})}
+    out = {"channel": "#books" if home == E.get("BOOKS_CHANNEL") else "#comics", "thread_id": at, "his": his, **desk({**a, "thread_id": at})}
+    if not any(m["id"] in his and f"<@{me()}>" in m["says"] for m in out["messages"]):  # with its name on it, OpenAB posts the last words whatever they are
+        UNTAGGED.add(at)
+    return out
 
 
 @verb("GET", "/desk/picture", "message_id + thread_id of a message of Ali's with a picture `attached`, [n 1: which of them] → that picture, a JPEG")
@@ -1128,38 +1293,116 @@ def his_picture(a):
         raise Refused(415, f"it can't be opened: {e}") from None
 
 
-@verb("POST", "/desk", "text and/or picture, [thread_id: the thread he asked in; or books, for the desk in #books; else that in #comics] → posted there for Ali, in your words: news, or a question another verb gave you. picture: {covers: [comic files]}, {poster: a series' Komga id}, {path, [page]} or {path, with: another copy of it}, {books: [their numbers]}. In the desk, your answer is the post: only a picture goes this way from there, and comes before it")
+@verb("POST", "/desk", "text (your words: what his phone shows), [cards: up to 10, below it], [thread_id: the thread he asked in; or books, for the desk in #books; else that in #comics], [tell: [what `changes` gave you to tell him]: each has its card and its place already], [more: true, a first word before your answer] → posted there for Ali. A card: what it's of, which brings its cover, its facts and its link by itself: {series: Komga's id, [issues]}, {files: [comics]} or {books: [their numbers]}, which he has; {comic: a series' id from comics/find}, {manga: its anilist number} or {book: {title, author}}, which he hasn't; {path, [page]} or {path, with: another copy of it}, a look at it; or none of these. And [says: your words on it], [label: a few above it], [title], [foot: one more fact, in small print]. No links, on it or in `text`: a card leads to the thing's own page by itself. One or two cards are large, more of them small")
 def desk_post(a):
-    text, at = str(a.get("text") or "").strip(), in_ours(a["thread_id"]) if a.get("thread_id") else E["COMICS_DESK"]
-    if at == E.get("COMICS_BACK"):
-        raise Refused(400, "Ali doesn't read the back room: give the thread he asked in, or none for the desk")
-    if any(c in text for c in list(QUESTIONS)):
-        raise Refused(400, "leave the question's id out: it means nothing to Ali")
-    pictures = [picture(a["picture"])] if a.get("picture") else []
-    if not text and not pictures:
-        raise Refused(400, "missing: text or picture")
-    return post(at, text, pictures, his=True)
+    text, cards, keys = str(a.get("text") or "").strip(), a.get("cards") or [], [str(k).upper() for k in a.get("tell") or []]
+    if not isinstance(cards, list) or not all(isinstance(c, dict) for c in cards) or len(cards) > 10:
+        raise Refused(400, "cards: a list of up to ten, each {…} (GET / has what goes in one)")
+    with LOCK:
+        told = {k: CHANGES["tell"].pop(k) for k in keys if k in CHANGES["tell"]}
+    try:
+        if gone := [k for k in keys if k not in told]:
+            raise Refused(409, f"{', '.join(gone)}: he has heard of it already")
+        if len({t["at"] for t in told.values()}) > 1:
+            raise Refused(400, "those are for different places (`in`): a post for each")
+        at = next(iter(told.values()))["at"] if told else in_ours(a["thread_id"]) if a.get("thread_id") else E["COMICS_DESK"]
+        if at == E.get("COMICS_BACK"):
+            raise Refused(400, "Ali doesn't read the back room: give the thread he asked in, or none for the desk")
+        if not text:
+            raise Refused(400, "missing: text, which is what his phone shows")
+        if any(c in json.dumps([text, cards], ensure_ascii=False) for c in list(QUESTIONS)):
+            raise Refused(400, "leave the question's id out: it means nothing to Ali")
+        if bare := [i for i, c in enumerate(cards, 1) if not any(c.get(k) for k in (*FACES, "title", "says"))]:
+            raise Refused(400, f"cards, number {bare[0]}: nothing on it. It's of one of {', '.join(FACES)}, or has a title or says")
+        cards = [*(c for t in told.values() for c in t["cards"]), *({**c, **({"files": [inside(p) for p in c["files"]]} if c.get("files") else {})} for c in cards)]
+        if len(cards) > 10:
+            raise Refused(400, "more than ten cards: tell of fewer at once")
+        out = post(at, text, cards, his=not told and not yes(a, "more"))
+    except BaseException:
+        with LOCK:
+            CHANGES["tell"].update(told)
+        raise
+    if told:
+        with LOCK:
+            for k in told:
+                over("tell", k)
+        keep_changes()
+    return {**out, **({"next": "that was your answer: end with exactly [NO_REPLY]"} if at in UNTAGGED and not told and not yes(a, "more") else {})}
 
 
-def post(at, text, pictures=(), his=False):
-    """A post for Ali, in as many messages as its length takes, the pictures with the last; a question it asks is kept as asked.
-    `his`: the agent's own words, which can answer something of his; what's posted here by itself can't."""
-    chunks = [""]
+@verb("POST", "/desk/react", "message_id + thread_id of a message of Ali's, emoji → that emoji on it, from you: where a look says it all, it's the whole answer")
+def react(a):
+    at, i, sign = in_ours(need(a, "thread_id")[0]), *need(a, "message_id", "emoji")
+    if chat(f"{q(at)}/messages/{q(i)}")["author"]["id"] != E["COMICS_ALI"]:
+        raise Refused(403, "message_id must be a message of Ali's")
+    call("PUT", f"{DISCORD}/channels/{q(at)}/messages/{q(i)}/reactions/{q(sign)}/@me", {})
+    with LOCK:
+        CHANGES["signed"] = [*CHANGES["signed"], str(i)][-100:]
+    keep_changes()
+    return {"on it": sign, **({"next": "if that's your answer, end with exactly [NO_REPLY]"} if at in UNTAGGED else {})}
+
+
+def post(at, text, cards=(), his=False):
+    """A post for Ali: words, in as many messages as their length takes, and with the last of them its cards. A question it asks is
+    kept as asked. `his`: the agent's answer to something of his; what's posted here by itself is none."""
+    embeds, files, button = [], [], None
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        for e, im, large, button in pool.map(lambda c: dressed(c, len(cards) < 3), cards):
+            if not im and not e.get("title") and not e.get("description"):  # what it was of is gone
+                continue
+            if im:
+                files.append(im)
+                e["image" if large else "thumbnail"] = {"url": f"attachment://{len(files)}.jpg"}
+            while e.get("url") and e["url"] in {x.get("url") for x in embeds}:  # Discord shows cards of one link as one
+                e["url"] += "#"
+            embeds.append(e)
+    chunks, text = [""], no_links(text) if any(e.get("url") for e in embeds) else text  # the links are on the cards
     for line in re.findall(r"[^\n]{1,1900}\n?|\n", text):  # Discord takes 2,000 characters a message
         if len(chunks[-1]) + len(line) > 1950:
             chunks.append("")
         chunks[-1] += line
-    chunks = [c for c in chunks if c.strip()] or [""]
-    ids = [chat(f"{q(at)}/messages", {"content": c, "allowed_mentions": {"parse": []}}, pictures if c is chunks[-1] else ())["id"] for c in chunks]
+    chunks, said = [c for c in chunks if c.strip()] or [""], "\n".join((text, *map(words, embeds)))
+    if sum(len(x) for e in embeds for x in texts(e)) > 6000:
+        raise Refused(400, "too long: the cards of a post hold 6,000 characters in all")
+    link = len(embeds) == 1 and embeds[0].get("url")
+    last = {"embeds": embeds, **({"components": [{"type": 1, "components": [{"type": 2, "style": 5, "label": button, "url": link}]}]} if link else {})} if embeds else {}
+    ids = [send(at, c, last if i == len(chunks) else {}, files if i == len(chunks) else ()) for i, c in enumerate(chunks, 1)]
     with LOCK:
         CHANGES["posts"] = [*CHANGES["posts"], *(() if his else ids)][-100:]
         for p in open_questions().values():
-            if asks({"id": ids[0], "author": {"id": me()}, "content": text}, p):
+            if asks({"id": ids[0], "author": {"id": me()}, "content": said}, p):
                 p["messages"] += ids
                 p["at"] = at
         keep()
         silent = [c for c, p in QUESTIONS.items() if not p["messages"]]
     return {"posted": ids, **({"not asked yet": silent} if silent else {})}
+
+
+def send(at, text, more, files):
+    """One message, and its id. Cards that Discord won't have go as words, so that what's in them still reaches him."""
+    body = {"content": text, "allowed_mentions": {"parse": []}}
+    try:
+        return chat(f"{q(at)}/messages", {**body, **more}, files)["id"]
+    except Refused as e:
+        if e.status != 400 or not more:
+            raise
+        print(f"desk: cards refused: {scrub(str(e))[:300]}", flush=True)
+        return chat(f"{q(at)}/messages", {**body, "content": "\n\n".join((text, *("\n".join(texts(e)) for e in more["embeds"])))[:1990]}, files)["id"]
+
+
+def say(at, text, cards=(), his=False, now=False):
+    """Something for Ali to hear, put by for the agent, which tells him in its own words (`to_tell`); what it leaves lying goes out as
+    it stands (`tell`). `his`: he asked for it; `now`: without the agent."""
+    news = [x for x in (attempt(in_words, c) for c in cards) if x]
+    with LOCK:
+        CHANGES["tell"][secrets.token_hex(3).upper()] = {"at": at, "text": text, "cards": list(cards), "news": news, "his": his, "let": now, "since": time.time()}
+    keep_changes()
+
+
+def in_words(c):
+    """A card, for who is to speak of it."""
+    f = faced(c)
+    return {k: v for k, v in {"card": f.get("title"), "called": f.get("line"), "facts": " · ".join(f["facts"]), "about": (f.get("about") or "")[:500]}.items() if v}
 
 
 @verb("POST", "/answer", "message_id + thread_id (from the sender context: Ali's message, or your post he reacted to), yes: [questions], no: [questions], one part of one as \"<question>/<part>\" → a yes is carried out, all of it, Komga told; a no is kept in his words, the spare copy trashed, and he isn't asked again; what's in neither keeps waiting. `refused` says why a yes didn't count")
@@ -1276,8 +1519,10 @@ def links(a):
 
 def works(term):
     """What AniList has under a name."""
+    found = mangarr("GET", f"series/lookup?q={q(term)}")["results"][:5]
+    WORKS.update({int(w["id"]): w for w in found})
     return [{"anilist": w["id"], **{k: w.get(k) for k in ("title", "year", "authors", "status", "format")}, "also": [x for x in w.get("altTitles") or [] if x.isascii()][:4],
-             **({"series_id": w["existingSeriesId"]} if w.get("existingSeriesId") else {})} for w in mangarr("GET", f"series/lookup?q={q(term)}")["results"][:5]]
+             **({"series_id": w["existingSeriesId"]} if w.get("existingSeriesId") else {})} for w in found]
 
 
 def nearest(term):
@@ -2342,7 +2587,7 @@ def tend():
         JOBS["again"] = time.time() + 600  # should it fail
         look_over()
         keep_jobs()
-    for do in (look_round, tell, ring):
+    for do in (landed, look_round, tell, ring):
         attempt(do)
     keep_changes()
 
@@ -2564,8 +2809,8 @@ def against(old, new):
 
 
 def finish(j):
-    """Every issue has come or won't: the copies go in or are asked about, Komga is told, and the card is posted. What he didn't
-    ask for waits for the day."""
+    """Every issue has come or won't: the copies go in or are asked about, Komga is told, and what came of it is put by for him to
+    hear. What he didn't ask for waits for the day."""
     if asleep() and not j.get("his") and not vain(j):
         return j.update(after=time.time() + 600)
     if j["state"] == "settling":
@@ -2586,10 +2831,9 @@ def finish(j):
         attempt(comics_dates, {})
     if j.get("name"):
         j["list"] = attempt(shelve, j["name"])
-    text, files = card(j)
+    text, cards = outcome(j)
     if text:
-        cover = attempt(covers_of, files) if files else None
-        post(j.get("at") or E["COMICS_DESK"], text, [cover] if cover else [])
+        say(j.get("at") or E["COMICS_DESK"], text, cards, his=bool(j.get("his")))
     for it in j["items"]:
         if it["state"] == "swapped":
             JOBS["broken"].pop(it["old"], None)
@@ -2597,8 +2841,8 @@ def finish(j):
             JOBS["broken"].setdefault(it["old"], {"wrong": it["hurt"], "since": time.time()}).update(told=True, sought=time.time())
     j.update(state="done", ended=time.time(), told=text)
     for title in dict.fromkeys(it["title"] for it in j["items"]):
-        if new := [it["n"] for it in j["items"] if it["title"] == title and (it["state"] == "in" or it.get("filed"))]:
-            note("came", title, new)
+        if new := [it for it in j["items"] if it["title"] == title and (it["state"] == "in" or it.get("filed"))]:
+            note("came", title, [it["n"] for it in new], [it["path"] for it in new if it.get("path")])
 
 
 def attempt(do, *a):
@@ -2641,9 +2885,9 @@ def settle(j):
 
 
 def ask(j, its, final):
-    """A question about copies that aren't plainly better, with a picture of each beside his. No page numbers in it: his yes
-    is to the numbers in the post it answers."""
-    name, pictures = f"**{its[0]['title']}**", []
+    """A question about copies that aren't plainly better, with a card for each that shows it beside his. No page numbers in it: his
+    yes is to the numbers in the post it answers."""
+    name = f"**{its[0]['title']}**"
 
     def but(it):
         if it.get("wrong"):
@@ -2658,17 +2902,14 @@ def ask(j, its, final):
         if b["wider"] < 0.9:
             return "Its pages are smaller than yours"
         return "It has every page of yours" + (f" and {count(b['won'])} more" if b["won"] else "")
-    for it in its[:4]:
-        if not closed(it["old"]):
-            with LOOKING:
-                pictures.append(eyes.jpeg(eyes.beside(it["old"], it["new"])))
+    cards = [{"label": "Your call", "title": f"{its[0]['title']} {listed([it])}", "path": it["old"], "with": it["new"]} for it in its[:4] if not closed(it["old"]) and not closed(it["new"])]
     if len(its) == 1 and its[0].get("wrong"):
         text = f"What you have as {name} {listed(its)} looks like another comic. I found the right one{quality(its)}. Do you want it in its place, or keep yours?"
     elif len(its) == 1:
         text = f"I found another copy of {name} {listed(its)}{quality(its)}. {but(its[0])}. Do you want it, or keep yours?"
     else:
         text = f"I found other copies of {name}:\n" + "".join(f"- {listed([it])}{quality([it])}. {but(it)}.\n" for it in its) + "Do you want them, or keep yours?"
-    post(j.get("at") or E["COMICS_DESK"], text + (" Yours would be gone for good: that's more than I can keep." if final else ""), pictures)
+    post(j.get("at") or E["COMICS_DESK"], text + (" Yours would be gone for good: that's more than I can keep." if final else ""), cards)
 
 
 def listed(its):
@@ -2686,9 +2927,10 @@ def quality(its):
 BAD = {"damaged": "was damaged", "short": "lacked pages too", "failed": "wouldn't download", "wrong": "was another comic", "same": "was the same as yours"}
 
 
-def card(j):
-    """What a finished job has to say, and the comics whose covers go with it; "" when it's nothing worth hearing."""
-    paragraphs, files, quiet, arc, lacking, late = [], [], j.get("quiet"), j.get("name"), [], []
+def outcome(j):
+    """What a finished job has to say, "" when it's nothing worth hearing, and a card for each series of which something came; an arc is
+    one card."""
+    paragraphs, files, cards, quiet, arc, lacking, late = [], [], [], j.get("quiet"), j.get("name"), [], []
     for sid in dict.fromkeys(it["sid"] for it in j["items"]):
         its, said = [it for it in j["items"] if it["sid"] == sid], []
         be = lambda some, one="is", more="are": one if len(some) == 1 else more  # noqa: E731
@@ -2720,9 +2962,9 @@ def card(j):
         got = [it["path"] for it in its if it["state"] == "swapped" or it in came]
         files += got
         if said:
-            home = attempt(on_shelf, os.path.dirname(got[0])) if got and not arc else None
-            link = f" [Read it](<https://komga.aliammar.net/series/{home['id']}>)" if home else ""
-            paragraphs.append(f"**{its[0]['title']}** {' '.join(said)}{link}")
+            paragraphs.append(f"**{its[0]['title']}** {' '.join(said)}")
+        if got and not arc:
+            cards.append({"label": "New on your shelf" if came else "Whole again" if mended else "A better copy", "files": got, "foot": quality([it for it in its if it.get("path") in got]).strip(", ")})
     if arc:
         at = lambda sid, n: (sid, num(n))  # noqa: E731
         ours = {at(*i) for i in JOBS["arcs"].get(arc, {}).get("issues", ())} | {at(it["sid"], it["n"]) for it in j["items"]}  # of every order of it
@@ -2732,9 +2974,11 @@ def card(j):
                       *([f"Nowhere to be found right now: {'; '.join(lacking)}. I'll keep looking."] if lacking else []),
                       *([f"Taking longer than it should: {'; '.join(late)}. I'm on it."] if late else []),
                       *(f"- {p}" for p in paragraphs)]
-        if j.get("list"):
-            paragraphs.append(f"[Read it in order](<{j['list']}>)" + ("" if whole else ": what's still to come joins it there."))
-    return "\n".join(paragraphs), files
+        if files:
+            at = j.get("list")
+            cards = [{"label": "New on your shelf", "title": arc, "files": files, "done": None if whole else (here, len(ours)), "url": at, "button": "Read it in order",
+                      "line": at and "In reading order" + ("" if whole else ", and what's still to come joins it there")}]
+    return "\n".join(paragraphs), cards[:10]
 
 
 def went(tried):
@@ -2778,13 +3022,13 @@ def look_over():
     if news:
         more = f"\n…and {len(news) - 10} more" if len(news) > 10 else ""
         text = f"{news[0][1]}. " if len(news) == 1 else "These comics aren't whole:\n" + "\n".join(f"- {s}" for _, s, _ in news[:10]) + more + "\n"
-        post(E["COMICS_DESK"], (text + (f"I'm getting {'another copy' if len(news) == 1 else 'other copies'}." if any(m for _, _, m in news) else "")).rstrip())
+        say(E["COMICS_DESK"], (text + (f"I'm getting {'another copy' if len(news) == 1 else 'other copies'}." if any(m for _, _, m in news) else "")).rstrip())
         for k, _, _ in news:
             k["told"] = True
     JOBS["looked"] = now
 
 
-@verb("GET", "/comics/jobs", "→ what comics/get is fetching and how each issue stands, and what ended in the last week and how (what the card said is `told`). `stuck` is yours to sort out")
+@verb("GET", "/comics/jobs", "→ what comics/get is fetching and how each issue stands, and what ended in the last week and how (`told`: what came of it, as he was to hear it). `stuck` is yours to sort out")
 def comics_jobs(a):
     def stands(it):
         words = {"next": "looking for a post", "clu": "CLU is searching and downloading", "coming": "downloaded, being unpacked" if it.get("down") else f"downloading, {it.get('percent') or 0}%",
@@ -2803,18 +3047,20 @@ SOFT = 1600  # a comic whose pages are narrower is worth a sharper copy
 ISSUE = range(15, 101)  # how many pages an issue has: a preview has fewer, a collected edition more (ours: 15 to 60)
 MANGA = "/manga/mangarr"  # mangarr's library, as it's mounted here
 NOWHERE = ("missing", "failed")  # the kinds he's reminded of on Sundays, for as long as they can't be had
-WAKES = 8  # times a day the agent is woken, at most: a fault of ours or a loop of its own can't use up Ali's plan
+WAKES = 12  # times a day the agent is woken, at most: a fault of ours or a loop of its own can't use up Ali's plan
 VAIN = 5  # rings, over eleven hours, that nobody came for: the agent can't be woken
 MISSED = "never reached you"
 FAILED = re.compile("⚠\ufe0f?+(?! _Session expired)")  # how OpenAB begins its post for a turn that failed; that one is an answer
 # By kind of news: since when each thing is so (`seen`), what the agent has yet to see to (`due`), what of that it has been given
 # (`given`), what it has seen to, when and how often (`heard`), when the kind is next looked for (`at`), and what couldn't be,
-# since when and why (`blind`); what's been looked for and is `nowhere`. Besides: every file of the library, with its size; the posts made here, which answer nobody; the
-# manga chapters the agent has asked for, by series, and the thread Ali asked in; what he's told by day: chapters that came, and
-# `lines`; when a missing issue was last sought; the posts a comic with small pages has been offered; of each manga's
-# chapters, by their numbers in mangarr, how far it's in the official translation (`stage`; "sent": the publisher's copy was sent
-# for); when the agent last came for its news, how often it was rung since, when it may be again, and when it was in the last day.
-CHANGES = {"seen": {}, "due": {}, "given": {}, "heard": {}, "at": {}, "blind": {}, "nowhere": {}, "files": {}, "posts": [], "going": {}, "cards": {}, "lines": [],
+# since when and why (`blind`); what's been looked for and is `nowhere`. Besides: every file of the library, with its size; the
+# posts made here, which answer nobody, and the messages of his an emoji has answered (`signed`); the manga chapters the agent has
+# asked for, by series, and the thread Ali asked in; what he's to hear, put by for the agent to tell him (`tell`), and by day
+# chapters that came and `lines`, on their way there; when a missing issue was last sought; the posts a comic with small pages has
+# been offered; of each manga's chapters, by their numbers in mangarr, how far it's in the official translation (`stage`; "sent":
+# the publisher's copy was sent for); when the agent last came for its news, how often it was rung since, when it may be again,
+# and when it was in the last day.
+CHANGES = {"seen": {}, "due": {}, "given": {}, "heard": {}, "at": {}, "blind": {}, "nowhere": {}, "files": {}, "posts": [], "signed": [], "going": {}, "tell": {}, "cards": {}, "lines": [],
            "sought": {}, "offered": {}, "official": {}, "came": 0, "rings": 0, "next": 0, "rung": []}
 NEWS = {}
 
@@ -2852,6 +3098,15 @@ def unanswered():
             if m["id"] in asked and (signs := [s for s in signs if s in SIGNS]):
                 out[f"{m['id']} {signs[0]}"] = {"message_id": m["id"], "thread_id": at, "his reaction": signs[0], "to": m["content"][:300], **({MISSED: True} if at in channels() else {})}
     return out
+
+
+@news("tell", 60, now=True)
+def to_tell():
+    """What he's to hear, for the agent to tell him. What he didn't ask for waits for ten minutes without more of it, to be told together."""
+    some, now = dict(CHANGES["tell"]), time.time()
+    fresh = any(not t["his"] and now - t["since"] < 600 for t in some.values())
+    return {k: {"tell": k, "what": t["text"], "in": next((f"the desk in #{name}" for name, at in desks().items() if at == t["at"]), "where he asked"), **({"he asked for it": True} if t["his"] else {}),
+                **({"card" + "s" * (len(t["news"]) > 1): t["news"]} if t["news"] else {})} for k, t in some.items() if not t["let"] and (t["his"] or not fresh)}
 
 
 def latest():
@@ -2973,8 +3228,8 @@ def as_filed(path, d):
 @news("comics", HOUR)
 def arrivals():
     """The comics that came since the last look and may not be what they're filed as (`as_filed`), for the agent to see, once
-    their job has ended and he has had the card. One that CLU brought by itself is tested as a job's is, by a job of its own;
-    the chapters mangarr brought get their card too (`tell`)."""
+    their job has ended and he's to hear of them. One that CLU brought by itself is tested as a job's is, by a job of its own; he
+    hears of the chapters mangarr brought too (`landed`)."""
     comics, chapters, known = newcomers()
     out, items, busy = {}, [], {it["sid"] for j in running() for it in j["items"]}
     brought = {it.get("path") for j in list(JOBS["jobs"].values()) for it in j["items"]}
@@ -3253,8 +3508,10 @@ def week():
     t, out = time.gmtime(time.time() + 5 * HOUR), {}
     if t.tm_wday != 6 or t.tm_hour < 11:
         return {}
+    files = {}
     for x in [x for x in noted(time.time() - WEEK) if not x["what"].startswith("book ")]:
         out.setdefault(x["what"], {}).setdefault(x["series"], {}).update(dict.fromkeys(x["issues"]))
+        files.setdefault(x["series"], []).extend(x.get("files", ()))
     out = {what: {series: listed([{"n": n} for n in sorted(ns, key=eyes.natural)]) or "all of it" for series, ns in of.items()} for what, of in out.items()}
     with LOCK:
         if asked := [f"{p['about']} {listed([{'n': x['name']} for x in p['parts'] if x['name']])}: {p['what']}" for p in open_questions().values()]:
@@ -3268,6 +3525,8 @@ def week():
         nowhere.setdefault(what["series"], []).append({"n": what.get("issue") or what["chapter"]})
     if nowhere:
         out["looked for, and nowhere yet"] = {series: listed(ns) for series, ns in nowhere.items()}
+    if there := [f for f in itertools.chain(*itertools.zip_longest(*files.values())) if f and os.path.isfile(f)]:  # one of each series first
+        out["card"] = {"label": "Your week", "files": there}
     return {time.strftime("%Y-%m-%d", t): out}
 
 
@@ -3295,12 +3554,12 @@ def look_round():
 
 
 def heed(kind, found):
-    """What of a kind the agent has yet to see to. What stands at the first look ever is no news, but for what Ali said."""
+    """What of a kind the agent has yet to see to. What stands at the first look ever is no news, but for what Ali said or is to hear."""
     _, _, ripe, again, _ = NEWS[kind]
     with LOCK:
         now, first = time.time(), kind not in CHANGES["seen"]
         seen, due, heard = (CHANGES[k].setdefault(kind, {}) for k in ("seen", "due", "heard"))
-        if first and kind != "unanswered":
+        if first and kind not in ("unanswered", "tell"):
             heard.update({k: [now, 1] for k in found})
         if again:  # what's over isn't news any more; what happens once is, until it's seen to
             for k in [k for k in seen if k not in found]:
@@ -3351,7 +3610,7 @@ def changes(a):
                 else:
                     CHANGES["given"].setdefault(kind, []).append(k)
         if CHANGES["rings"] >= VAIN:
-            CHANGES["lines"].append("I'm back, and seeing to what waited.")
+            out["you were away"] = "he was told that you couldn't be reached, and waited: say that you're back"
         CHANGES.update(came=now, rings=0, next=now + HOUR)
         write(BELL, "")
     keep_changes()
@@ -3373,6 +3632,8 @@ def hear(kind, k):
     """The agent has seen to one thing; the caller holds LOCK."""
     heard = CHANGES["heard"].setdefault(kind, {})
     heard[k] = [time.time(), heard.get(k, (0, 0))[1] + 1]
+    if kind == "tell" and k in CHANGES["tell"]:  # it has let that lie
+        CHANGES["tell"][k]["let"] = True
     over(kind, k)
 
 
@@ -3391,27 +3652,45 @@ def alike(news):
     return [{**rest, **({ns[0][0] + "s": listed(sorted(({"n": n} for _, n in ns), key=lambda it: eyes.natural(it["n"])))} if ns else {})} for rest, ns in out.values()]
 
 
-def tell():
-    """What came or was put right by itself, in one post, by day: `lines`, and the chapters mangarr brought, once Komga has read
+def landed():
+    """What came or was put right by itself, by day, put by to be told: `lines`, and the chapters mangarr brought, once Komga has read
     them."""
-    lines, posters, came = list(CHANGES["lines"]), [], []
-    if not lines and not CHANGES["cards"] or asleep():
+    if asleep():
         return
-    for folder, c in CHANGES["cards"].items():
+    while CHANGES["lines"]:
+        say(E["COMICS_DESK"], CHANGES["lines"].pop(0), now=CHANGES["rings"] >= VAIN)
+    for folder, c in list(CHANGES["cards"].items()):
         home = on_shelf(folder)
         read = {b["url"]: b["metadata"]["number"] for b in komga_books("seriesId", home["id"])} if home else {}
-        ns = [read.get("/books/Manga/" + p.removeprefix("/manga/")) for p in c["paths"]]
+        ns = [read.get(as_komga(p)) for p in c["paths"]]
         if None in ns and time.time() - c["since"] < HOUR:  # Komga is still at it
-            return
+            continue
         ns = [n or nth(p) for n, p in zip(ns, c["paths"])]
         name = (home["metadata"].get("title") or home["name"]) if home else os.path.basename(folder)
-        came.append((name, ns))
-        lines.append(f"**{name}** chapter{'s' * (len(ns) > 1)} {listed([{'n': n} for n in ns])} {'is' if len(ns) == 1 else 'are'} in." + (f" [Read it](<{KOMGA}/series/{home['id']}>)" if home else ""))
-        posters += [home["id"]] if home else []
-    post(E["COMICS_DESK"], "\n".join(lines), [im for im in (attempt(picture, {"poster": i}) for i in posters[:4]) if im])
-    CHANGES.update(cards={}, lines=[])
-    for name, ns in came:
-        note("came", name, ns)
+        say(E["COMICS_DESK"], f"**{name}** chapter{'s' * (len(ns) > 1)} {listed([{'n': n} for n in ns])} {'is' if len(ns) == 1 else 'are'} in.", [{"label": "New on your shelf", "files": c["paths"]}])
+        del CHANGES["cards"][folder]
+        note("came", name, ns, c["paths"])
+
+
+def tell():
+    """What the agent hasn't told him within the hour, or has let lie, as it stands: a post for each place, and by day what he didn't
+    ask for. Cards that can't be made for a day are left out."""
+    now = time.time()
+    late = {k: t for k, t in CHANGES["tell"].items() if (t["let"] or now - t["since"] > HOUR) and (t["his"] or not asleep())}
+    for at in dict.fromkeys(t["at"] for t in late.values()) if not at_work() else ():
+        with LOCK:
+            some = {k: CHANGES["tell"].pop(k) for k, t in late.items() if t["at"] == at and k in CHANGES["tell"]}
+        try:
+            cards = [c for t in some.values() for c in t["cards"]][:10]
+            post(at, "\n".join(t["text"] for t in some.values()), cards if now - min(t["since"] for t in some.values()) < DAY else ())
+        except BaseException:
+            with LOCK:
+                CHANGES["tell"].update(some)
+            raise
+        with LOCK:
+            for k in some:
+                over("tell", k)
+        keep_changes()
 
 
 def keep_changes():

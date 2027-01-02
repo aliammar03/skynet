@@ -14,8 +14,8 @@ from PIL import Image
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # which `python3 -I` leaves out
-from world import (ALI, BACK, BATMAN, BOT, CHANNEL, CT, DESK, LINK, NEW, SAGA, THREAD, check, clock, comic, done, fresh, load,  # noqa: E402
-                   refused, serve, today, told, weeb, whole)
+from world import (ALI, BACK, BATMAN, BOT, CHANNEL, CT, DESK, NEW, SAGA, THREAD, cards, check, clock, comic, done, fresh, load,  # noqa: E402
+                   refused, serve, spoken, today, told, unsaid, weeb, whole)
 
 BELL = "/wake/cronjob.toml"
 NOTHING = {"nothing": "all is as it was"}
@@ -36,19 +36,28 @@ def hour():
 
 
 def hours(n, step=60, comes=True, week=False):
-    """Time passes, whatever runs, and the agent comes when it's rung (unless it can't), sees to its news and says so. When it was
-    rung, and what it was given; a digest's, only with `week`."""
+    """Time passes, whatever runs, and the agent comes when it's rung (unless it can't), tells him what it's given to tell, sees to the
+    rest and says so. When it was rung, and what it was given but for that; a digest's, only with `week`."""
     end, was, rung = clock.on + n * 3600, bell(), []
     while clock.on < end:
         CT[0].tend()
         if (now := bell()) != was and now:
-            rung.append((hour(), CT[0].changes({}) if comes else now))
+            if r := spoken(CT[0].changes({})) if comes else now:
+                rung.append((hour(), r))
             if comes:
                 CT[0].seen_to({})
                 now = None
         was = now
         clock.on += step
     return [(h, r) for h, r in rung if week or list(r) != ["week"]]
+
+
+def attempted(fn, *a):
+    """What a call fails with."""
+    try:
+        return fn(*a)
+    except Exception as e:  # noqa: BLE001 - whatever it is
+        return f"{type(e).__name__}: {e}"
 
 
 def till(h, step=60, **how):
@@ -80,15 +89,25 @@ till(3)
 w.on_sale(SAGA, 4)
 w.rows.append({"download_id": "n1", "status": "complete", "series": "Saga", "issue": "4", "skynet_post": ["Saga 4 (digital)", 5], "post": {"site": "usenet"}})
 comic(w.file(SAGA, 4), f"{SAGA} 4")
-night, by_night = till(8, comes=False), told()
-rung = hours(0.05, 10, comes=False)
-check("what CLU brings at night he hears of at eight, with its cover", not by_night and not rung and len(told()) == 1 and told()[0][1] == 1 and re.fullmatch(r"\*\*Saga \(2012\)\*\* 4 is in, digital\." + LINK, told()[0][0]), (by_night, told()))
-(at, b), = hours(1.1, 10, comes=False)
-check("and the agent is rung after that: a minute or two ahead, in the back room, by a prompt that names nothing", night == [] and b["thread_id"] == BACK and b["channel"] == CHANNEL and b["timezone"] == "Asia/Karachi"
-      and 1.5 <= (int(b["schedule"].split()[0]) + 60 * int(b["schedule"].split()[1]) - at * 60) <= 2.5 and "Saga" not in str(b), (night, at, b))
+w.said[w.file(SAGA, 4)] = "Chapter Four", "B. K. V.", "2012-06-13", 22, "Somebody is born."
+w.finished["Saga (2012)"] = 1
+night = till(8, comes=False)
+(at, b), = hours(0.3, 10, comes=False)
+check("what CLU brings at night wakes the agent ten minutes into the day: a minute or two ahead, in the back room, by a prompt that names nothing", night == [] and not told() and 8.15 < at < 8.25 and b["thread_id"] == BACK
+      and b["channel"] == CHANNEL and b["timezone"] == "Asia/Karachi" and 1.5 <= (int(b["schedule"].split()[0]) + 60 * int(b["schedule"].split()[1]) - at * 60) <= 2.5 and "Saga" not in str(b), (night, told(), at, b))
+r = ct.changes({})
+check("it's given what there is to tell, and what his card will say", [{k: v for k, v in t.items() if k != "tell"} for t in r["tell"]] == [{"what": "**Saga (2012)** 4 is in, digital.", "in": "the desk in #comics", "card": [
+    {"card": "Saga (2012) #4", "called": "Chapter Four", "facts": "B. K. V. · 22 pages · 13 June 2012 · you've read 1 · digital", "about": "Somebody is born."}]}], r)
+spoken(r, "Look who's up. Four is here. 🍼")
+check("and he hears it in its words, with the cover", told() == [("Look who's up. Four is here. 🍼", 1)] and [{**x, "url": x["url"][:38]} for x in cards()[0]] == [{"label": "New on your shelf", "title": "Saga (2012) #4", "words": "*Chapter Four*",
+      "facts": "B. K. V. · 22 pages · 13 June 2012 · you've read 1 · digital", "url": "https://komga.aliammar.net/series/k0", "large": True, "button": "Read it"}], (told(), cards()))
+ct.seen_to({})
+w.finished.clear()
+while not ct.CHANGES["due"].get("comics"):
+    hours(0.1, 10, comes=False)
 r = ct.changes({})
 im = Image.open(io.BytesIO(ct.comics_look({"came": 1})))
-check("with its cover, large, and no other", im.width < 560 and im.height > 760 and refused(ct.comics_look, {"came": 2})[:3] == "404", im.size)
+check("whether it's what it's filed as is the agent's to see, its cover large, and no other", im.width < 560 and im.height > 760 and refused(ct.comics_look, {"came": 2})[:3] == "404", im.size)
 check("it's given what came, once", r == {"comics": [{"series": "Saga (2012)", "folder": w.folder(SAGA), "told": True, "issues": "4"}]} and bell() is None and ct.seen_to({}) == {"done": 1} and hours(30, 300) == [] and ct.changes({}) == NOTHING, r)
 
 till(9)
@@ -127,7 +146,7 @@ w.on_sale(SAGA, *range(2, 9))
 w.metron = {(SAGA, str(n)): f"{SAGA} {n}/{n == 3:d}" for n in range(2, 8)}  # 3's is its second page, behind a scanner's own
 for n, what, how in ((2, 2, {}), (3, 3, {"scan": True}), (4, 1, {}), (5, 5, {"pages": 8}), (6, 6, {"pages": 140}), (7, 7, {}), (8, 8, {})):
     comic(w.file(SAGA, n), f"{SAGA} {what}", **{"pages": 22, **how})
-rung = hours(3)
+rung = hours(5)
 check("a comic that wears its issue's cover and is as long as an issue is nobody's to look at; another issue's, a preview, a collected edition and one whose cover Metron hasn't are the agent's",
       "2 to 8 are in" in told()[0][0] and [x["issues"] for _, r in rung for x in r["comics"]] == ["4 to 6 and 8"], (told(), rung))
 w.on_sale(SAGA, 9, 10, 11)
@@ -518,7 +537,7 @@ for _ in range(200):
 read = f"{VAGABOND}/Vagabond Ch.0004.cbz" in w.shelf
 rung = hours(3)
 check("the chapters mangarr brings are one card, once Komga has them, and wake nobody", read and rung == [] and len(told()) == 1 and told()[0][1] == 1
-      and re.fullmatch(r"\*\*Vagabond\*\* chapters 3 and 4 are in\." + LINK, told()[0][0]), (read, rung, told()))
+      and re.fullmatch(r"\*\*Vagabond\*\* chapters 3 and 4 are in\.", told()[0][0]), (read, rung, told()))
 till(4)
 w.manga("Vagabond", 5)
 till(7.9)
@@ -687,6 +706,7 @@ hours(0.1)
 w.manga("Vagabond", 1)
 hours(30, 600)
 ct.comics_trash({"series_id": SAGA, "issues": [3], **w.says(ALI, "bin saga 3 please")})
+ct.comics_skip({"series_id": SAGA, "issues": [3]})
 w.says(BOT, "It's gone.")
 w.post(SAGA, 1, "(digital)", wide=400)
 ct.comics_get({"series_id": SAGA, "issues": [1], **w.says(ALI, "is there a better copy of saga 1?")})
@@ -696,7 +716,13 @@ rung = hours(6 * 24, 600, week=True)
 sundays = [(h, r["week"]) for h, r in rung if "week" in r]
 check("on Sunday at eleven it gets what the week brought, what waits for his answer, what he has yet to read and what's nowhere yet, once", len(sundays) == 1 and 11 <= sundays[0][0] < 14.5 and sundays[0][1] == [{
     "came": {"Saga (2012)": "3", "Vagabond": "2"}, "swapped": {"Vagabond": "1"}, "taken out": {"Saga": "3"}, "waits for his answer": sundays[0][1][0]["waits for his answer"],
+    "card": {"label": "Your week", "files": ["/manga/mangarr/Vagabond/Vagabond Ch.0002.cbz"]},
     "still to read of what he has begun": {"Vagabond": 1}, "looked for, and nowhere yet": {"Saga": "4", "Vagabond": "9"}}] and "Saga" in sundays[0][1][0]["waits for his answer"][0], sundays)
+n = len(w.messages)
+ct.desk_post({"text": "What a week.", "cards": [sundays[0][1][0]["card"]]})
+check("its card has the covers of what came and is still there", [(x["label"], x["title"], x["facts"], x["large"]) for x in cards(n)[0]] == [("Your week", "Vagabond, chapter 2", "you've read 1", True)] and told(n)[0][1] == 1, cards(n))
+ct.desk_post({"text": "And what a week.", "cards": [{"label": "Your week", "files": [*sorted(w.files())]}]})
+check("of several series, their covers and how much came", [(x["title"], x["facts"]) for x in cards(n)[1]] == [(None, "2 issues, 2 chapters")] and told(n)[1][1] == 1, cards(n))
 w.manga("Vagabond", 3)
 rung = [r["week"][0] for _, r in hours(7 * 24, 600, week=True) if "week" in r]
 check("… and the Sunday after, that week's alone", len(rung) == 1 and rung[0]["came"] == {"Vagabond": "3"} and "swapped" not in rung[0], rung)
@@ -783,6 +809,67 @@ since, rung = hour(), [*rung, *hours(0.2)]
 check("a 👍 in a channel itself, which OpenAB passes over, is answered within minutes", (asked["at"], "?" in asked["content"]) == (CHANNEL, True) and len(rung) == 1 and rung[0][0] - since < 0.1
       and rung[0][1]["unanswered"][0]["his reaction"] == "👍", (asked, rung))
 
+# --- what he hears ----------------------------------------------------------------------------------------------------------------
+w, ct = fresh()
+w.has(SAGA, 1)
+w.manga("Vagabond", 1)
+w.manga("Monster", 1)
+w.shelf = w.files()
+hours(1)
+w.on_sale(SAGA, 2)
+w.post(SAGA, 2, "(digital)")
+ct.comics_get({"series_id": SAGA, "issues": [2], **w.says(ALI, "get me saga 2", at=THREAD)})
+w.says(BOT, "It's coming.", at=THREAD)
+n = len(w.messages)
+w.manga("Vagabond", 2)
+while not told(n):
+    (at, _), = hours(1, 30, comes=False)[:1] or [(0, 0)]
+    r = ct.changes({})
+    if r.get("tell"):
+        break
+check("what he asked for wakes it at once, and says where he asked", [(t["what"], t["in"], t.get("he asked for it")) for t in r["tell"]] == [("**Saga (2012)** 2 is in, digital.", "where he asked", True)], r)
+hours(1.5, 60, comes=False)
+posts = lambda: [(m["content"], m["at"], len(m["embeds"])) for m in w.messages[n:]]  # noqa: E731
+check("what it doesn't tell within the hour goes out as it stands, each where it belongs", sorted(posts()) == [("**Saga (2012)** 2 is in, digital.", THREAD, 1), ("**Vagabond** chapter 2 is in.", DESK, 1)], posts())
+r = ct.changes({})
+check("once: by then it's no news any more", "tell" not in r and not ct.CHANGES["tell"] and "he has heard of it" in refused(ct.desk_post, {"tell": ["ABCDEF"], "text": "x"}), r)
+ct.seen_to({})
+
+n = len(w.messages)
+w.manga("Vagabond", 3)
+w.manga("Monster", 2)
+while not ct.CHANGES["tell"]:
+    hours(0.05, 30, comes=False)
+w.on_sale(SAGA, 3)
+w.post(SAGA, 3, "(digital)")
+ct.comics_get({"series_id": SAGA, "issues": [3], **w.says(ALI, "and saga 3", at=THREAD)})
+n += 1
+while not (r := ct.changes({})).get("tell") or len(r["tell"]) < 3:
+    hours(0.05, 30, comes=False)
+keys = {t["what"].split("**")[1]: t["tell"] for t in r["tell"]}
+check("one post can tell of several things, in one place", "a post for each" in refused(ct.desk_post, {"tell": list(keys.values()), "text": "All here."}) and len(ct.CHANGES["tell"]) == 3, r)
+ct.desk_post({"tell": [keys["Vagabond"], keys["Monster"]], "text": "Two for the night shift."})
+check("with a card each", posts() == [("Two for the night shift.", DESK, 2)] and sorted(x["title"] for x in cards(n)[0]) == ["Monster, chapter 2", "Vagabond, chapter 3"] and all(x["large"] for x in cards(n)[0]), cards(n))
+CT[0] = ct = load()
+ct.JOBS["looked"] = clock.time()
+check("what's still to be told outlives a restart", [t["text"] for t in ct.CHANGES["tell"].values()] == ["**Saga (2012)** 3 is in, digital."], ct.CHANGES["tell"])
+w.down = {"komga"}
+check("with Komga away its card can't be made, and it stays to be told", "URLError" in str(attempted(ct.desk_post, {"tell": [keys["Saga (2012)"]], "text": "Three!"})) and len(ct.CHANGES["tell"]) == 1 and len(w.messages) == n + 1, ct.CHANGES["tell"])
+w.down = set()
+ct.seen_to({})
+ct.CALLS["last"] = clock.time()
+hours(0.05, 30, comes=False)
+busy = len(told(n))
+hours(0.2, 30, comes=False)
+check("what it lets lie goes out as it stands, once it's no longer at work", (busy, told(n)[1:]) == (1, [("**Saga (2012)** 3 is in, digital.", 1)]), (busy, told(n)))
+
+till(23.5)
+ct.comics_get({"series_id": SAGA, "issues": [1], **w.says(ALI, "find me a better saga 1", at=THREAD)})
+n = len(w.messages)
+w.manga("Monster", 3)
+hours(3, comes=False)
+check("at night he hears only of what he asked for", [(m["content"], m["at"]) for m in w.messages[n:]] == [("**Saga (2012)** 1: I found nothing better than what you have.", THREAD)], posts())
+
 # --- the agent's side of it ----------------------------------------------------------------------------------------------------
 w, ct = fresh()
 w.has(SAGA, 1)
@@ -794,8 +881,8 @@ rung += hours(20, comes=False)
 gaps = [round((b - a) % 24 * 4) / 4 for (a, _), (b, _) in zip(rung, rung[1:])]
 check("while it doesn't come it's rung again, later each time", gaps == [0.25, 1, 4, 6, 6, 6], gaps)
 check("and he's told once that it can't be woken", not short and [t[:49] for t, _ in told()] == ["Something in the library needs me, and for half a"], (short, told()))
-hours(12)
-check("and once that it's back", [t for t, _ in told()[1:]] == ["I'm back, and seeing to what waited."], told())
+back = ct.changes({})
+check("and when it's back it's told that he has waited", "say that you're back" in back["you were away"] and "unanswered" in back and "you were away" not in ct.changes({}), back)
 w, ct = fresh()
 w.has(SAGA, 1)
 hours(1)
@@ -832,7 +919,7 @@ hours(4)
 w.down = {"mangarr"}
 comic(w.file(SAGA, 2), f"{SAGA} 2")
 w.on_sale(SAGA, 2)
-rung, later = hours(3.1), hours(7, 120)
+rung, later = hours(4.5), hours(5.6, 120)
 check("an app that's away keeps nothing else back", [list(r) for _, r in rung] == [["comics"]], rung)
 check("and is told once it has been for six hours", len(later) == 1 and {x["can't look for"] for x in later[0][1]["blind"]} == {"failed", "deaf"}, (later, ct.CHANGES["blind"]))
 w.down = set()

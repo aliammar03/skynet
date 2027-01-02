@@ -29,6 +29,19 @@ NAMES = {SPIDEY: ("Ultimate Spider-Man", 2000, "Marvel"), BATMAN: ("Absolute Bat
 fails, count = [], [0]
 
 
+def unfit(body, files):
+    """What Discord would refuse of a message, by the limits it gives; or None."""
+    cards, sizes = body.get("embeds", []), {"title": 256, "description": 4096, "url": 2048}
+    links = [b for row in body.get("components", []) for b in row["components"]]
+    text = lambda e: [e.get("title", ""), e.get("description", ""), e.get("author", {}).get("name", ""), e.get("footer", {}).get("text", "")]  # noqa: E731
+    pictures = [e[k]["url"] for e in cards for k in ("image", "thumbnail") if k in e]
+    return "no words" if not body["content"] and not cards and not files else "content" if len(body["content"]) > 2000 else "cards" if len(cards) > 10 or sum(len(x) for e in cards for x in text(e)) > 6000 \
+        else "a card's" if any(len(e.get(k, "")) > n for e in cards for k, n in sizes.items()) or any(len(text(e)[2]) > 256 or len(text(e)[3]) > 2048 for e in cards) or not all(e.keys() - {"color"} for e in cards) \
+        else "a link twice" if len({e["url"] for e in cards if "url" in e}) < sum("url" in e for e in cards) else "a colour" if any(not 0 <= e.get("color", 0) <= 0xFFFFFF for e in cards) \
+        else "a picture" if any(u not in {f"attachment://{i + 1}.jpg" for i in range(files)} for u in pictures) or len(set(pictures)) < len(pictures) \
+        else "a button" if len(links) > 5 or any(b["style"] != 5 or not b["url"].startswith("https://") or not 0 < len(b["label"]) <= 80 or len(b["url"]) > 512 for b in links) else None
+
+
 class Clock:
     """The time, which the test moves on; waiting takes none of it."""
     on = 0
@@ -139,6 +152,7 @@ class World:
         self.slow, self.reads = 0, None  # how long Komga takes to read its folders, and when it will have
         self.unknown, self.waits = set(), set()  # series Metron's search doesn't find; those CLU waits for too long
         self.unlisted, self.takes = set(), {}  # comics CLU has yet to list; by issue, how many looks at a download it takes
+        self.picky, self.said = False, {}  # Discord refuses every card; what Komga knows of a comic, by its file: title, writer, day, pages, what it's about
         self.metron, self.asked, self.off = {}, 0, set()  # by (series, issue), the page its cover is at Metron, when it has one, and how often that was asked for while it's away; what's switched off in CLU
 
     # the library
@@ -296,7 +310,7 @@ class World:
             self.profiles[int(m[1]) - 1] = body
             return body
         if path == "series/lookup":
-            return {"results": [{"id": "77", "title": k, "year": 1998, "authors": ["Him"], "status": "ongoing", "format": "manhwa", "altTitles": ["The other name", "別の名"]} for k in self.out_there], "errors": []}
+            return {"results": [{"id": "77", "title": k, "year": 1998, "authors": ["Him"], "status": "ongoing", "format": "manhwa", "altTitles": ["The other name", "別の名"], "totalChapters": 90, "description": "Somebody climbs.", "coverUrl": "https://s4.anilist.co/1.jpg"} for k in self.out_there], "errors": []}
         if path.startswith("series/lookup/1/"):
             return {"id": path.rsplit("/", 1)[1], "format": "manhwa", "title": next(iter(self.out_there))}
         if path == "previews":
@@ -409,9 +423,9 @@ class World:
                 comic(f"{NEW}/{r['series']} ({self.issues[r['sid']][r['issue']]['cover_date'][:4]}) #{r['issue']}.cbz", **r["post"]["makes"])
 
     # Discord
-    def says(self, who, text, to=None, at=DESK, pictures=()):
+    def says(self, who, text, to=None, at=DESK, pictures=(), embeds=(), components=()):
         clock.on += 1
-        m = {"id": str((int(clock.time() * 1000) - 1420070400000) << 22), "author": {"id": who, "username": "x"}, "content": text, "at": at, "reactions": [], "pictures": pictures}
+        m = {"id": str((int(clock.time() * 1000) - 1420070400000) << 22), "author": {"id": who, "username": "x"}, "content": text, "at": at, "reactions": [], "pictures": pictures, "embeds": list(embeds), "components": list(components)}
         if to:
             m["referenced_message"] = to
         self.messages.append(m)
@@ -429,12 +443,19 @@ class World:
             return place(m[1])
         if m := re.fullmatch(r"/channels/(\d+)/messages", path):
             if method == "POST":
-                assert len(body["content"]) <= 2000 and body["allowed_mentions"] == {"parse": []} and all(p[:2] == b"\xff\xd8" for p in pictures)
-                return {"id": self.says(BOT, body["content"], at=m[1], pictures=pictures)["message_id"]}
+                assert body["allowed_mentions"] == {"parse": []} and all(p[:2] == b"\xff\xd8" for p in pictures)
+                if wrong := unfit(body, len(pictures)) or self.picky and body.get("embeds") and "a card":
+                    raise CT[0].Refused(400, wrong)
+                return {"id": self.says(BOT, body["content"], at=m[1], pictures=pictures, embeds=body.get("embeds", ()), components=body.get("components", ()))["message_id"]}
             return [x for x in self.messages if x["at"] == m[1] and int(x["id"]) < int(ask.get("before") or 2**63)][::-1][:int(ask["limit"])]
         if m := re.fullmatch(r"/channels/(\d+)/messages/(\d+)", path):
             return next(x for x in self.messages if x["id"] == m[2] and x["at"] == m[1])
         raise AssertionError(path)
+
+    def known(self, f):
+        title, writer, day, pages, about = self.said.get(f) or [None] * 5
+        return {"metadata": {"number": re.sub(r".*(#|Ch\.0*)|\.cbz$", "", f), "title": title, "releaseDate": day, "summary": about, "authors": [{"name": writer, "role": "writer"}, {"name": "An Inker", "role": "inker"}] if writer else []},
+                "media": {"pagesCount": pages}}
 
     def komga(self, method, path, body, ask):
         at = lambda f: "/books/Comics/clu/" + f.removeprefix("/data/") if f.startswith("/data/") else "/books/Manga/" + f.removeprefix("/manga/")  # noqa: E731
@@ -459,7 +480,7 @@ class World:
             return {"content": []}
         if path.endswith("/books/list"):
             what, value = next((k, v["value"]) for k, v in body["condition"].items())
-            return {"content": [{"id": self.ids.setdefault(f, f"b{len(self.ids)}"), "url": at(f), "metadata": {"number": re.sub(r".*(#|Ch\.0*)|\.cbz$", "", f)}} for f in sorted(self.shelf) if what == "libraryId" or f.startswith(folders[int(value[1:])] + "/")]}
+            return {"content": [{"id": self.ids.setdefault(f, f"b{len(self.ids)}"), "url": at(f), **self.known(f)} for f in sorted(self.shelf) if what == "libraryId" or f.startswith(folders[int(value[1:])] + "/")]}
         if m := re.search(r"/readlists(?:/(\w+))?$", path):
             if method == "POST":
                 assert body["bookIds"] and body["ordered"] and body["name"] not in [r["name"] for r in self.readlists.values()], body
@@ -482,6 +503,8 @@ class World:
         sid = int((re.search(r"/api/series/(\d+)/", path) or [0, 0])[1])
         if path.startswith("/series/s-") and int(path[10:]) in self.waits:
             raise TimeoutError("timed out")
+        if path.startswith("/series/s-"):
+            return f'<img src="/static/logo.png"><img src="https://static.metron.cloud/media/issue/{path[10:]}/1-0.jpg"><a href="https://metron.cloud/series/{path[10:]}/"><a href="https://metron.cloud/series/its-name-1992/">'
         if path.endswith("/check-collection"):
             if not os.path.isdir(self.folder(sid)):
                 refuse(404, "Series not mapped")
@@ -540,8 +563,8 @@ class World:
         if path == "/api/scan-downloads":
             self.files_at_once = True
             self.step()
-        if path == "/api/delete-multiple":
-            for f in body["targets"]:
+        if path == "/api/delete-multiple" or path.endswith("/delete-file"):
+            for f in body.get("targets") or [body["path"]]:
                 self.trash.append(f)
                 shutil.rmtree(f) if os.path.isdir(f) else os.remove(f)
             return {"success": True, "results": [{"success": True}]}
@@ -572,7 +595,7 @@ class World:
 
     def call(self, method, url, body=None, timeout=120, raw=False, pictures=()):
         u = urllib.parse.urlsplit(url)
-        ask, where = dict(urllib.parse.parse_qsl(u.query)), next(k for k, v in {"discord": "discord.com", "komga": "komga", "mangarr": "mangarr:", "clu": "clu:", "metron": "static.metron.cloud", "weeb": "weebcentral.com"}.items() if v in url)
+        ask, where = dict(urllib.parse.parse_qsl(u.query)), next(k for k, v in {"discord": "discord.com", "komga": "komga", "mangarr": "mangarr:", "clu": "clu:", "metron": "static.metron.cloud", "weeb": "weebcentral.com", "anilist": "s4.anilist.co"}.items() if v in url)
         if where in self.down:
             self.asked += where == "metron"
             raise urllib.error.URLError("away")
@@ -583,6 +606,9 @@ class World:
             return self.komga(method, u.path, body, ask)
         if where == "clu":
             return self.clu(method, u.path, body, ask)
+        if where == "anilist":
+            assert raw == "bytes"
+            return draw("its cover at AniList", 180)
         if where == "metron":
             assert raw == "bytes"
             return draw(urllib.parse.unquote(u.path[1:]), 180)
@@ -618,10 +644,26 @@ def fresh():
     return W[0], CT[0]
 
 
+def unsaid():
+    """What he's to hear goes out as it stands: the agent lets it lie."""
+    for t in CT[0].CHANGES["tell"].values():
+        t["let"] = True
+    CT[0].tell()
+
+
+def spoken(news, words=None):
+    """The agent tells him what it was given to, in its own words, or in those it came with: a post for each place. The rest of its news."""
+    for place in dict.fromkeys(t["in"] for t in news.get("tell", ())):
+        some = [t for t in news["tell"] if t["in"] == place]
+        CT[0].desk_post({"tell": [t["tell"] for t in some], "text": words or "\n".join(t["what"] for t in some)})
+    return {k: v for k, v in news.items() if k != "tell"}
+
+
 def go(limit=3000):
-    """Time passes until no job runs."""
+    """Time passes until no job runs, and what came of them is told."""
     for _ in range(limit):
         CT[0].tend()
+        unsaid()
         if not CT[0].running():
             return
         clock.on += 10
@@ -638,6 +680,12 @@ def morning(days=1):
 def told(since=0):
     """What the agent's account has posted, and how many pictures went with it."""
     return [(m["content"], len(m["pictures"])) for m in W[0].messages[since:] if m["author"]["id"] == BOT]
+
+
+def cards(since=0):
+    """The cards of each of those posts, each as what's on it: label, title, words, facts, link; and its button."""
+    return [[{"label": e.get("author", {}).get("name"), "title": e.get("title"), "words": e.get("description"), "facts": e.get("footer", {}).get("text"), "url": e.get("url"), "large": "image" in e,
+              "button": next((b["label"] for row in m["components"] for b in row["components"] if b["url"] == e.get("url")), None)} for e in m["embeds"]] for m in W[0].messages[since:] if m["author"]["id"] == BOT]
 
 
 def check(name, cond, detail=""):
@@ -666,7 +714,7 @@ def serve(handler):
     return f"http://127.0.0.1:{s.server_port}"
 
 
-LINK = r" \[Read it\]\(<https://komga\.aliammar\.net/series/k\d+>\)"
+LINK = r"https://komga\.aliammar\.net/series/k\d+"
 
 
 def done():

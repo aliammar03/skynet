@@ -4,6 +4,7 @@ missing, which of one copy's another copy holds, and all of them on one picture.
 Pillow does the pictures (./Dockerfile); without it only the names of the pages are read.
 """
 import collections
+import colorsys
 import io
 import math
 import os
@@ -12,7 +13,7 @@ import statistics
 import zipfile
 
 try:
-    from PIL import Image, ImageDraw, ImageFont, ImageOps
+    from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 except ImportError:
     Image = None
 
@@ -366,20 +367,69 @@ def cover(path, high):
     return None if isinstance(im, str) else im
 
 
-def covers(paths, high=480):
-    """The covers of up to ten comics, side by side."""
-    return row(list(filter(None, (cover(p, high) for p in paths[:10]))), high)
+def tint(im):
+    """The colour one remembers a picture by, light enough to be seen on dark and on white; None for one in black and white."""
+    best, out = 0, None
+    for many, rgb in im.convert("RGB").resize((60, 90)).quantize(16).convert("RGB").getcolors(5400):
+        h, s, v = colorsys.rgb_to_hsv(*(c / 255 for c in rgb))
+        if s > 0.3 and v > 0.25 and s * v * many ** 0.5 > best:
+            best, out = s * v * many ** 0.5, colorsys.hsv_to_rgb(h, s, max(v, 0.75))
+    return out and int.from_bytes(round(c * 255) for c in out)
 
 
-def row(tiles, high):
-    """Pictures of one height, side by side; None without any."""
-    if not tiles:
-        return None
-    out = Image.new("RGB", (sum(t.width for t in tiles) + 8 * (len(tiles) - 1), high), BACK)
-    x = 0
-    for t in tiles:
-        out.paste(t, (x, 0))
-        x += t.width + 8
+def rounded(size, by=12):
+    """A mask with round corners."""
+    w, h = size
+    im = Image.new("L", (w * 4, h * 4), 0)
+    ImageDraw.Draw(im).rounded_rectangle((0, 0, w * 4 - 1, h * 4 - 1), by * 4, fill=255)
+    return im.resize(size, Image.Resampling.LANCZOS)
+
+
+def soft(im, by, size):
+    """A picture blurred, and as large as that."""
+    return im.filter(ImageFilter.GaussianBlur(by)).resize(size, Image.Resampling.BICUBIC)
+
+
+BANNER = 8  # covers on one banner, at most
+
+
+def banner(covers, more=0, done=None):
+    """Covers for a card, on a dim and blurred look of themselves: one or two large, up to four in a row, the rest in two. `more`: how
+    many there are besides; `done`: how far it is, (39, 64), as a bar."""
+    n, gap, edge = len(covers), 40 if len(covers) < 3 else 34, 46
+    per, wide, foot = n if n < 5 else (n + 1) // 2, 900 if n < 3 else 1200, 92 if done else 0
+    w = min(390, (wide - 2 * edge - gap * (per - 1)) // per)
+    h = w * 3 // 2
+    size = wide, h * -(-n // per) + gap * ((n - 1) // per) + 2 * edge + foot
+    small, thick = Image.new("RGB", (n * 8, 12)), (size[0] // 8, size[1] // 8)
+    for i, c in enumerate(covers):
+        small.paste(c.resize((8, 12)), (i * 8, 0))
+    out = Image.blend(ImageEnhance.Color(soft(small.resize(thick, Image.Resampling.BICUBIC), 14, size)).enhance(1.25), Image.new("RGB", size, "#101114"), 0.5)
+    at = [((wide - k * w - (k - 1) * gap) // 2 + i % per * (w + gap), edge + i // per * (h + gap)) for i in range(n) for k in [min(per, n - i // per * per)]]
+    shade = Image.new("L", (size[0] // 4, size[1] // 4), 0)
+    for x, y in at:
+        ImageDraw.Draw(shade).rounded_rectangle((x // 4, y // 4 + 3, (x + w) // 4, (y + h) // 4 + 4), 4, fill=190)
+    out.paste("#000000", (0, 0), soft(shade, 5, size))
+    for i, (c, xy) in enumerate(zip(covers, at)):
+        c = ImageOps.fit(c, (w, h), Image.Resampling.LANCZOS, centering=(1 if c.width > c.height else 0.5, 0.5))  # of one that goes round the comic, the front
+        if more and i == n - 1:
+            c = ImageEnhance.Brightness(c).enhance(0.3)
+            ImageDraw.Draw(c).text((w // 2, h // 2), f"+{more + 1}", fill=INK, font=ImageFont.load_default(w // 4), anchor="mm")
+        out.paste(c, xy, rounded((w, h)))
+    if done:
+        draw, font, words = ImageDraw.Draw(out, "RGBA"), ImageFont.load_default(40), f"{done[0]} of {done[1]}"
+        y, end = size[1] - foot + 8, wide - edge - int(font.getlength(words)) - 28
+        draw.rounded_rectangle((edge, y, end, y + 18), 9, fill=(255, 255, 255, 60))
+        draw.rounded_rectangle((edge, y, edge + max(18, (end - edge) * done[0] // done[1]), y + 18), 9, fill=f"#{tint(covers[0]) or 0xC9CDD4:06x}")
+        draw.text((wide - edge, y + 9), words, fill=INK, font=font, anchor="rm")
+    return out
+
+
+def small(cover):
+    """A cover for beside a card's words."""
+    im = ImageOps.contain(cover, (320, 480))
+    out = Image.new("RGB", im.size, "#242429")
+    out.paste(im, (0, 0), rounded(im.size, 14))
     return out
 
 

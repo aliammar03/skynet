@@ -36,6 +36,7 @@ What the lab decided, and who decided it when: one file per decision, in
 | [0029](0029-bookorbit-orders-books.md) | BookOrbit orders books, and the comics librarian is the books' too | accepted | 2027-01-01 |
 | [0030](0030-z-library-stands-behind-usenet.md) | Z-Library stands behind Usenet, through a plugin in BookOrbit that updates itself | accepted | 2027-01-02 |
 | [0031](0031-myanonamouse-through-the-seedbox.md) | MyAnonamouse's books come through the seedbox, from the house's own address | accepted | 2027-01-02 |
+| [0032](0032-the-librarian-tells-the-news.md) | The librarian tells the news itself, in its own voice and on cards | accepted | 2027-01-02 |
 
 ## A new record
 
