@@ -802,6 +802,56 @@ def pkt(t):
     return time.strftime("%d %b %H:%M", time.gmtime(t + 5 * HOUR))
 
 
+def channels():
+    return list(dict.fromkeys((E["COMICS_CHANNEL"], E.get("BOOKS_CHANNEL") or E["COMICS_CHANNEL"])))
+
+
+def places():
+    """Everywhere Ali may write to the agent, the liveliest first, with when something was last said there (None: a thread gone
+    quiet): its channels themselves, and the threads in them, his own too."""
+    there = [chat(q(c)) for c in channels()]
+    there += [x for x in call("GET", f"{DISCORD}/guilds/{q(there[0]['guild_id'])}/threads/active")["threads"] if x.get("parent_id") in channels()]
+    last = {x["id"]: when(x["last_message_id"]) if x.get("last_message_id") else 0 for x in there}
+    return {**dict(sorted(last.items(), key=lambda x: -x[1])), **{at: None for at in desks().values() if at not in last}}
+
+
+def open_words(page):
+    """What of a place's latest messages, the newest first, is Ali's and has no answer: all since the agent last spoke there."""
+    out = []
+    for m in page:
+        if m["author"]["id"] == me() and m["id"] not in CHANGES["posts"] and not FAILED.match(m["content"]):
+            break
+        if m["author"]["id"] == E["COMICS_ALI"]:
+            out.append(m)
+    return out
+
+
+CALLS = {"now": 0, "last": 0}  # the agent's calls: how many run, and when the last one ended
+HEARD, TYPING = {}, {}  # when the agent last looked at a place; where Discord shows that it's writing, and what was the last message there
+THOUGHT = 300  # seconds the agent may think between two calls: longer, and it's no longer at it
+
+
+def at_work():
+    return CALLS["now"] > 0 or time.time() - CALLS["last"] < THOUGHT
+
+
+def writing(at, last):
+    """Discord shows that the agent is writing, until its answer to the last message there has come or it's no longer at it:
+    OpenAB says nothing of a message it hands over without ids. A sign lasts ten seconds."""
+    def go():
+        end = time.time() + 1200
+        try:
+            while at_work() and time.time() < end and not any(
+                    m["author"]["id"] == me() and m["id"] not in CHANGES["posts"] and int(m["id"]) > int(TYPING[at]) for m in chat(f"{q(at)}/messages?limit=10")):
+                chat(f"{q(at)}/typing", {})
+                time.sleep(8)
+        finally:
+            del TYPING[at]
+    new, TYPING[at] = at not in TYPING, last
+    if new:
+        threading.Thread(target=attempt, args=(go,), daemon=True).start()
+
+
 def asleep():
     """Between 23:00 and 08:00 in Pakistan: what Ali didn't ask for waits."""
     return not 8 <= time.gmtime(time.time() + 5 * HOUR).tm_hour < 23
@@ -1017,6 +1067,7 @@ def propose(a, about, what, parts, final=False, proven=False):
 @verb("GET", "/desk", "[thread_id; or books, for the desk in #books], [limit 12] → what waits for Ali's answer, his rulings, and the latest messages there (oldest first): who, when, what it answers, his reactions. The desk is where he talks to you; other posts of yours land there too")
 def desk(a):
     at = in_ours(a["thread_id"]) if a.get("thread_id") else E["COMICS_DESK"]
+    HEARD[at] = time.time()
     page = chat(f"{q(at)}/messages?limit=100")
     with LOCK:
         for p in open_questions().values() if at != E.get("COMICS_BACK") else ():
@@ -1033,6 +1084,48 @@ def desk(a):
         his = [x["emoji"].get("name") for x in m.get("reactions") or [] if x.get("count", 0) > bool(x.get("me"))]
         return {**r, **({"his reactions": his} if his else {}), **({"attached": [f["filename"] for f in m["attachments"]]} if m.get("attachments") else {})}
     return {**out, "messages": [shown(m) for m in page[:int(a.get("limit") or 12)][::-1]]}
+
+
+@verb("GET", "/here", "[said: his first words, as they came] → for a message that came without ids: the place he has just written in, as GET /desk shows it, its `thread_id`, and the ids of those words of his, and of any before them that have no answer (`his`)")
+def here(a):
+    words, near = plain(a.get("said") or ""), None
+    for at, last in places().items():
+        if last is not None and last < time.time() - DAY:
+            continue
+        page = [m for m in chat(f"{q(at)}/messages?limit=50") if when(m["id"]) > time.time() - DAY]
+        these = open_words(page)
+        ids = {m["id"] for m in these}
+        said = next((i for i, m in enumerate(page) if words and m["author"]["id"] == E["COMICS_ALI"] and words in plain(m["content"])), None)
+        if said is not None:  # those from there on, though an answer to what he said before them has come since
+            ids |= {m["id"] for m in page[:said + 1] if m["author"]["id"] == E["COMICS_ALI"]}
+        if said is not None or near is None and these:
+            near = at, page[0]["id"], sorted(ids, key=int)
+        if said is not None:
+            break
+    if near is None:
+        return {"nothing": "no word of Ali's waits for an answer: reply exactly [NO_REPLY]"}
+    at, last, his = near
+    writing(at, last)
+    home = at if at in channels() else chat(q(at))["parent_id"]
+    return {"channel": "#books" if home == E.get("BOOKS_CHANNEL") else "#comics", "thread_id": at, "his": his, **desk({**a, "thread_id": at})}
+
+
+@verb("GET", "/desk/picture", "message_id + thread_id of a message of Ali's with a picture `attached`, [n 1: which of them] → that picture, a JPEG")
+def his_picture(a):
+    at, i = in_ours(need(a, "thread_id")[0]), need(a, "message_id")[0]
+    m = chat(f"{q(at)}/messages/{q(i)}")
+    if m["author"]["id"] != E["COMICS_ALI"]:
+        raise Refused(403, "message_id must be a message of Ali's")
+    some, n = [f for f in m.get("attachments") or [] if f["filename"].lower().endswith(IMAGES) or (f.get("content_type") or "").startswith("image/")], int(a.get("n") or 1)
+    if not 1 <= n <= len(some):
+        raise Refused(404, f"{len(some) or 'no'} picture{'s' * (len(some) != 1)} on that message")
+    if urllib.parse.urlsplit(some[n - 1]["url"]).hostname not in ("cdn.discordapp.com", "media.discordapp.net"):
+        raise Refused(400, "that picture isn't on Discord")
+    try:
+        with LOOKING:
+            return eyes.jpeg(eyes.photo(call("GET", some[n - 1]["url"], raw="bytes")))
+    except OSError as e:
+        raise Refused(415, f"it can't be opened: {e}") from None
 
 
 @verb("POST", "/desk", "text and/or picture, [thread_id: the thread he asked in; or books, for the desk in #books; else that in #comics] → posted there for Ali, in your words: news, or a question another verb gave you. picture: {covers: [comic files]}, {poster: a series' Komga id}, {path, [page]} or {path, with: another copy of it}, {books: [their numbers]}. In the desk, your answer is the post: only a picture goes this way from there, and comes before it")
@@ -2712,6 +2805,7 @@ MANGA = "/manga/mangarr"  # mangarr's library, as it's mounted here
 NOWHERE = ("missing", "failed")  # the kinds he's reminded of on Sundays, for as long as they can't be had
 WAKES = 8  # times a day the agent is woken, at most: a fault of ours or a loop of its own can't use up Ali's plan
 VAIN = 5  # rings, over eleven hours, that nobody came for: the agent can't be woken
+MISSED = "never reached you"
 FAILED = re.compile("⚠\ufe0f?+(?! _Session expired)")  # how OpenAB begins its post for a turn that failed; that one is an answer
 # By kind of news: since when each thing is so (`seen`), what the agent has yet to see to (`due`), what of that it has been given
 # (`given`), what it has seen to, when and how often (`heard`), when the kind is next looked for (`at`), and what couldn't be,
@@ -2735,23 +2829,28 @@ def news(kind, every, ripe=0, again=(), now=False):
     return add
 
 
-@news("unanswered", 600, ripe=1800, again=(6 * HOUR, DAY), now=True)
+@news("unanswered", 120, ripe=1800, again=(6 * HOUR, DAY), now=True)
 def unanswered():
-    """What Ali said in a desk that got no answer: a restart took it, or the model was out."""
+    """What Ali said, wherever he may, that got no answer: a restart took it, or the model was out. What never reached the agent
+    at all (MISSED) doesn't wait to be ripe: words it hasn't looked at while it had nothing to do, and a reaction in a channel
+    itself, which OpenAB passes over."""
     out = {}
     with LOCK:
         asked = {i for p in open_questions().values() for i in p["messages"]}
-    for at in desks().values():
+    for at, last in places().items():
+        if at == E.get("COMICS_BACK") or last is not None and last < time.time() - 2 * DAY:
+            continue
         page = [m for m in chat(f"{q(at)}/messages?limit=50") if when(m["id"]) > time.time() - 2 * DAY]
-        for m in page:  # the newest first
-            if m["author"]["id"] == me() and m["id"] not in CHANGES["posts"] and not FAILED.match(m["content"]):
-                break  # an answer, to all he said before
-            if m["author"]["id"] == E["COMICS_ALI"]:
-                out[m["id"]] = {"message_id": m["id"], "thread_id": at, "at": pkt(when(m["id"])), "says": m["content"][:300]}
+        words = open_words(page)
+        begun = when(words[-1]["id"]) if words else 0
+        missed = HEARD.get(at, 0) < begun and when(words[0]["id"]) < time.time() - THOUGHT and not at_work() \
+            and not any(m["author"]["id"] == me() and FAILED.match(m["content"]) and when(m["id"]) > begun for m in page)
+        for m in words:
+            out[m["id"]] = {"message_id": m["id"], "thread_id": at, "at": pkt(when(m["id"])), "says": m["content"][:300], **({MISSED: True} if missed else {})}
         for m in page:
             signs = [TONES.sub("", x["emoji"].get("name") or "") for x in m.get("reactions") or [] if x.get("count", 0) > bool(x.get("me"))]
             if m["id"] in asked and (signs := [s for s in signs if s in SIGNS]):
-                out[f"{m['id']} {signs[0]}"] = {"message_id": m["id"], "thread_id": at, "his reaction": signs[0], "to": m["content"][:300]}
+                out[f"{m['id']} {signs[0]}"] = {"message_id": m["id"], "thread_id": at, "his reaction": signs[0], "to": m["content"][:300], **({MISSED: True} if at in channels() else {})}
     return out
 
 
@@ -3209,7 +3308,7 @@ def heed(kind, found):
                 over(kind, k)
         for k, what in found.items():
             since, (last, times) = seen.setdefault(k, now) if again else now - ripe, heard.get(k, (0, 0))
-            if now - since >= ripe and (not times or again and now - last >= again[min(times, len(again)) - 1]):
+            if now - since >= (0 if MISSED in what else ripe) and (not times or again and now - last >= again[min(times, len(again)) - 1]):
                 due[k] = what
         if kind in NOWHERE:
             CHANGES["nowhere"][kind] = [what for k, what in found.items() if now - seen[k] >= ripe]
@@ -3341,7 +3440,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def answer(self, method):
         url = urllib.parse.urlsplit(self.path)
         a = dict(urllib.parse.parse_qsl(url.query))
-        status, body = 200, None
+        status, body, called = 200, None, url.path != "/healthz" and self.client_address[0] != "127.0.0.1"
+        with LOCK:
+            CALLS["now"] += called
         try:
             if not from_agent(self.client_address[0]):
                 raise Refused(403, "the comics agent's only")
@@ -3364,6 +3465,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             status, body = e.status, {"error": str(e)}
         except Exception as e:  # noqa: BLE001 - the agent reads the reason
             status, body = 500, {"error": f"{type(e).__name__}: {e}"}
+        finally:
+            with LOCK:
+                CALLS.update(now=CALLS["now"] - called, last=time.time() if called else CALLS["last"])
         data = body if isinstance(body, bytes) else scrub(json.dumps(body, ensure_ascii=False, default=str)).encode()
         self.send_response(status)
         self.send_header("Content-Type", "image/jpeg" if isinstance(body, bytes) else "application/json; charset=utf-8")

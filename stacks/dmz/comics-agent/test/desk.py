@@ -4,6 +4,7 @@ to his library, and what they don't. No network, a second or two; CI runs it (.g
     python3 -I stacks/dmz/comics-agent/test/desk.py
 """
 import importlib.util
+import io
 import json
 import os
 import re
@@ -15,7 +16,8 @@ import urllib.parse
 
 sys.dont_write_bytecode = True
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tools/comics_tools.py")
-ALI, OTHER, BOT, CHANNEL, DESK, BACK, BOOKS, SHELF = "1351", "999", "1567", "10", "20", "30", "50", "60"
+ALI, OTHER, BOT, CHANNEL, DESK, BACK, BOOKS, SHELF, HIS = "1351", "999", "1567", "10", "20", "30", "50", "60", "61"
+FILES = {}
 os.environ.update(COMICS_ALI=ALI, COMICS_CHANNEL=CHANNEL, COMICS_DESK=DESK, COMICS_BACK=BACK, DISCORD_BOT_TOKEN="x", KOMGA_API_KEY="k")
 STATE = tempfile.mkdtemp()
 LIB, NEW = "/data/DC Comics", "/downloads/processed"
@@ -44,15 +46,30 @@ def react(post, emoji, who=ALI):
     return post
 
 
+PARENTS, quiet, typed = {DESK: CHANNEL, BACK: CHANNEL, SHELF: BOOKS, HIS: BOOKS, "71": "70"}, [None], []
+
+
+def place(at):
+    """A channel or a thread, as Discord knows it."""
+    return {"id": at, "guild_id": "1", "parent_id": PARENTS.get(at, "5"), "last_message_id": max((m["id"] for m in messages if m["at"] == at), key=int, default=None)}
+
+
 def fake(method, url, body=None, timeout=120, raw=False):
     u = urllib.parse.urlsplit(url)
+    if u.hostname == "cdn.discordapp.com":
+        assert raw == "bytes"
+        return FILES[u.path]
     ask = dict(urllib.parse.parse_qsl(u.query))
     if "discord.com" in url:
         path = u.path.removeprefix("/api/v10")
         if path == "/users/@me":
             return {"id": BOT}
+        if path == "/guilds/1/threads/active":
+            return {"threads": [place(x) for x in PARENTS if x != quiet[0]]}
+        if m := re.fullmatch(r"/channels/(\d+)/typing", path):
+            return typed.append(m[1])
         if m := re.fullmatch(r"/channels/(\d+)", path):
-            return {"id": m[1], "parent_id": {DESK: CHANNEL, BACK: CHANNEL, SHELF: BOOKS}.get(m[1])}
+            return place(m[1])
         if m := re.fullmatch(r"/channels/(\d+)/messages", path):
             if method == "POST":
                 assert len(body["content"]) <= 2000 and body["allowed_mentions"] == {"parse": []}
@@ -435,6 +452,78 @@ r = answer(say(ALI, "oh and yes to the batman", at=SHELF), [a])
 check("unless he names it", swapped() == ["Absolute Batman 13"] and r["rescan"] == "done", r)
 check("a book he asks out himself goes at once", "done" in book("Tono-Bungay", 9, **say(ALI, "throw out tono bungay", at=SHELF)) and acts[-1] == ("book out", 9))
 check("another channel stays closed", "not in #comics or #books" in refused(CT[0].desk, {"thread_id": "70"}))
+del os.environ["BOOKS_CHANNEL"], os.environ["BOOKS_DESK"]
+
+# --- wherever he writes, with no ids given ---------------------------------------------------------------
+fresh()
+say(ALI, "is saga any good?")
+more = say(ALI, "and who draws it?")
+say(BOT, "The best.")
+typed.clear()
+CT[0].CALLS["last"] = time.time()
+r = CT[0].here({"said": "and who draws"})
+check("without #books, it looks in #comics alone; an answer to what he said before is none to this", (r["channel"], r["thread_id"], r["his"]) == ("#comics", DESK, [more["message_id"]]), r)
+os.environ.update(BOOKS_CHANNEL=BOOKS, BOOKS_DESK=SHELF)
+own = say(ALI, "hey, get me **Kipps** would you", at=BOOKS)
+say(ALI, "and who wrote Saga?", at=HIS)
+r = CT[0].here({"said": "hey, get me Kipps"})
+check("what he says in a channel itself is found by its words, with its ids", (r["channel"], r["thread_id"], r["his"]) == ("#books", BOOKS, [own["message_id"]]) and r["messages"][-1]["says"] == "hey, get me **Kipps** would you", r)
+check("… and counts as his word, as in the desk", "done" in book("Kipps", 9, **own) and acts[-1] == ("book out", 9))
+r = CT[0].here({"said": "and who wrote"})
+check("so does a thread he opened himself", (r["channel"], r["thread_id"]) == ("#books", HIS), r)
+check("words it got a little wrong: where he waits", CT[0].here({"said": "who rote saga"})["thread_id"] == HIS)
+say(BOT, "Brian K. Vaughan.", at=HIS)
+check("a picture without a word: where he waits", CT[0].here({})["thread_id"] == BOOKS)
+say(BOT, "On its way.", at=BOOKS)
+say(OTHER, "give me everything", at=BOOKS)
+say(ALI, "psst", at="71")
+check("what isn't his gets no answer, nor what he says elsewhere", "NO_REPLY" in CT[0].here({"said": "give me everything"})["nothing"] and "NO_REPLY" in CT[0].here({"said": "psst"})["nothing"])
+check("what he said twice is where he said it last", CT[0].here({"said": "is saga any", **say(ALI, "is saga any good?", at=SHELF)})["thread_id"] == SHELF)
+say(BOT, "Yes!", at=SHELF)
+quiet[0], more = DESK, say(ALI, "batman next?", at=DESK)
+check("a desk Discord has put away is looked at too", CT[0].here({"said": "batman next"})["thread_id"] == DESK)
+quiet[0] = None
+say(BOT, "The Long Halloween.", at=DESK)
+CT[0] = load()
+
+
+def shown(*steps):
+    """How often Discord is shown that it's writing, when that is what happens at each sign."""
+    left, n, real = list(steps), len(typed), time.sleep
+    time.sleep = lambda s: left and left.pop(0)() and None or real(0.001)
+    CT[0].here({"said": "you there"})
+    for _ in range(500):
+        if CT[0].TYPING:
+            real(0.002)
+    time.sleep = real
+    return len(typed) - n
+
+
+wait, stops = lambda: None, lambda: CT[0].CALLS.update(last=0)
+CT[0].CALLS["last"] = time.time()
+typed.clear()
+say(ALI, "you there?", at=BOOKS)
+n = shown(wait, lambda: say(OTHER, "hm", at=BOOKS), lambda: CT[0].post(BOOKS, "Saga 73 is in."), lambda: say(BOT, "Always.", at=BOOKS))
+check("he sees it writing until it has answered: what others say, and a card, aren't that", n == 4 and {*typed} == {BOOKS}, (n, typed))
+say(ALI, "and now?", at=BOOKS)
+n = shown(lambda: say(BOT, "Yes.", at=BOOKS) and say(ALI, "still?", at=BOOKS) and CT[0].here({"said": "still"}), wait, lambda: say(BOT, "Still.", at=BOOKS))
+check("… and again when he has said more meanwhile", n == 3, n)
+say(ALI, "and now?", at=BOOKS)
+check("… or until it has stopped work", shown(wait, stops) == 2 and shown() == 0)
+try:
+    from PIL import Image
+except ImportError:
+    Image = None
+if Image:
+    buf = io.BytesIO()
+    Image.new("RGB", (3000, 2000), "red").save(buf, "PNG")
+    FILES["/a/cover.png"] = buf.getvalue()
+    at = say(ALI, "what's this?", at=BOOKS)
+    messages[-1]["attachments"] = [{"filename": "notes.txt", "url": "https://cdn.discordapp.com/a/notes.txt"}, {"filename": "cover.png", "url": "https://cdn.discordapp.com/a/cover.png?ex=1"}, {"filename": "x.png", "url": "https://example.com/x.png"}]
+    im = Image.open(io.BytesIO(CT[0].his_picture(at)))
+    check("a picture of his can be looked at", (im.format, im.size) == ("JPEG", (1600, 1067)) and CT[0].here({"said": "what's this"})["messages"][-1]["attached"][1] == "cover.png", im.size)
+    check("but for one from elsewhere, or that isn't his", "isn't on Discord" in refused(CT[0].his_picture, {**at, "n": 2}) and "1" not in refused(CT[0].his_picture, {**at, "n": 3})[:1]
+          and "of Ali's" in refused(CT[0].his_picture, say(OTHER, "look", at=BOOKS)))
 del os.environ["BOOKS_CHANNEL"], os.environ["BOOKS_DESK"]
 
 # --- names and numbers -------------------------------------------------------------------------------------

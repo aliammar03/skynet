@@ -29,6 +29,7 @@ services:
       # image's user (hosts/docker-dmz). Its instructions and skills come from git, read-only.
       - /opt/appdata/comics-agent/home:/home/node
       - ./agent/AGENTS.md:/home/node/AGENTS.md:ro
+      - ./agent/ambient.md:/home/node/ambient.md:ro
       - ./agent/skills/comics:/home/node/.agents/skills/comics:ro
       - ./agent/skills/books:/home/node/.agents/skills/books:ro
       # Codex's own settings (web search), as its system config: outside its home, so nothing there

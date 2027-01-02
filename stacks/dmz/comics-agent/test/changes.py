@@ -745,6 +745,44 @@ rung = hours(1)
 del os.environ["BOOKS_DESK"]
 check("what he said in #books isn't answered by what's said in #comics", len(rung) == 1 and [(x["message_id"], x["thread_id"]) for x in rung[0][1]["unanswered"]] == [(mine["message_id"], THREAD)], rung)
 
+w, ct = fresh()
+w.has(SAGA, 1)
+hours(1)
+since = hour()
+mine, his = w.says(ALI, "is saga any good?", at=CHANNEL), w.says(ALI, "and paper girls?", at=THREAD)
+rung = hours(0.4)
+check("what never reached it, in a channel itself or a thread of his own, rings within minutes", len(rung) == 1 and 0.08 <= rung[0][0] - since < 0.2
+      and {(x["message_id"], x["thread_id"], x[ct.MISSED]) for x in rung[0][1]["unanswered"]} == {(x["message_id"], x["thread_id"], True) for x in (mine, his)}, (since, rung))
+w.says(BOT, "The best.", at=CHANNEL)
+w.says(BOT, "Nearly as good.", at=THREAD)
+w.says(ALI, "get me both", at=CHANNEL)
+ct.desk({"thread_id": CHANNEL})
+w.says(ALI, "please", at=CHANNEL)
+rung = hours(0.45)
+check("what it has looked at, and what he adds to that, it may be busy with", rung == [], rung)
+rung = hours(0.2)
+check("… for half an hour", len(rung) == 1 and len(rung[0][1]["unanswered"]) == 2 and ct.MISSED not in rung[0][1]["unanswered"][0], rung)
+w.says(BOT, "Here they are.", at=CHANNEL)
+w.says(ALI, "thanks", at=CHANNEL)
+ct.CALLS["now"] = 1
+rung = hours(0.4)
+ct.CALLS.update(now=0, last=clock.time())
+check("nor does it ring while it's at work: that comes next", rung == [] and hours(0.05) == [], rung)
+rung = hours(0.2)
+check("… but when it has stopped", len(rung) == 1, rung)
+
+w, ct = fresh()
+w.has(BATMAN, 1, wide=300, extra=("sketch 1", "sketch 2"))
+w.post(BATMAN, 1, "(digital)", wide=400)
+ct.comics_get({"series_id": BATMAN, "issues": [1], **w.says(ALI, "is there a better batman 1?", at=CHANNEL)})
+w.says(BOT, "I'll see.", at=CHANNEL)
+rung = hours(1)
+asked = w.messages[-1]
+asked["reactions"] = [{"emoji": {"name": "👍"}, "count": 1, "me": False}]
+since, rung = hour(), [*rung, *hours(0.2)]
+check("a 👍 in a channel itself, which OpenAB passes over, is answered within minutes", (asked["at"], "?" in asked["content"]) == (CHANNEL, True) and len(rung) == 1 and rung[0][0] - since < 0.1
+      and rung[0][1]["unanswered"][0]["his reaction"] == "👍", (asked, rung))
+
 # --- the agent's side of it ----------------------------------------------------------------------------------------------------
 w, ct = fresh()
 w.has(SAGA, 1)
