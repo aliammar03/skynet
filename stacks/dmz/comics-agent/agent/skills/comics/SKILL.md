@@ -173,7 +173,8 @@ Fix it yourself, then say what was wrong and that it's fixed, in a line.
   it goes back as it was by itself, and he's told. Its unpacked pages, his edits with them, wait in CLU's
   trash. `comics/unpacked` lists the ones still open.
 - **The wrong comic file** (another issue, a preview): `search` for the right one, then `comics/get` it
-  with that in `posts` and `wrong`: the number it really is if he has that one too, else `true`.
+  with that in `posts` and `wrong`: the number it really is if he has that one too, else `true`. The card
+  tells him what it was: no post of yours.
 - **Another edition of the right one** (a Director's Cut, a collection) is not `wrong`: the same pages are
   in both. The issue as it came out reads better: `comics/replace` if it waits in `processed/`, else
   `comics/get` with its posts in `posts`. He's asked, as pages of his go: tell him which (a script, sketches).

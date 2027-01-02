@@ -57,8 +57,10 @@ Looking is free, as often as you like.
    book is here, in a minute or two; for several books, grab them all in one command, side by side.
 
 Today's used up: it waits by itself, and is fetched when there's one again (`waits` says when). Tell him when it
-comes, in a line. Only a PDF to be had, or
-only another language: that's a question for him, with what it means to read it; then `books/grab` with his yes.
+comes, in a line.
+
+Only a PDF to be had, or only another language: that's a question for him, with what it means to read it; then
+`books/grab` with his yes.
 
 ## What came
 
