@@ -1,31 +1,31 @@
-# OpenAB 0.10 (upstream docs/config-reference.md): the comics agent in Discord (ADR-0027). Codex is
-# the image's agent (codex-acp). ${COMICS_*} come from compose.yaml: OpenAB fills
-# every ${NAME} in this file from its environment before reading it.
+# OpenAB 0.10 (upstream docs/config-reference.md): Ali's librarian in Discord (ADR-0027). Codex is the
+# image's agent (codex-acp). ${COMICS_*} and ${BOOKS_*} come from compose.yaml: OpenAB fills every
+# ${NAME} in this file from its environment before reading it.
 
 [discord]
 bot_token = "${DISCORD_BOT_TOKEN}"
-# #comics and the threads in it, and Ali alone.
-allowed_channels = ["${COMICS_CHANNEL}"]
+# #comics and #books and the threads in them, and Ali alone.
+allowed_channels = ["${COMICS_CHANNEL}", "${BOOKS_CHANNEL}"]
 allowed_users = ["${COMICS_ALI}"]
 # An @ of the bot's own role counts as an @ of the bot.
 allowed_role_ids = ["${COMICS_ROLE}"]
-# In a thread it has joined (the desk), it answers without an @mention; in #comics itself it needs
-# one, and opens a thread of its own for it. Other bots and webhooks (CLU's alerts) are ignored.
+# In a thread it has joined (the two desks), it answers without an @mention; in a channel itself it
+# needs one, and opens a thread of its own for it. Other bots and webhooks (CLU's alerts) are ignored.
 allow_user_messages = "involved"
 allow_bot_messages = "off"
 # What Ali sends while it answers is read together, next.
 message_processing_mode = "per-thread"
 
 # At each start, in OpenAB's own files, two things it has no setting for:
-# - Only a turn's last words are posted in the desk, not its thinking aloud between commands: OpenAB
-#   does that in a thread where another bot has written, so the desk is marked as one.
+# - Only a turn's last words are posted in a desk, not its thinking aloud between commands: OpenAB
+#   does that in a thread where another bot has written, so each desk is marked as one.
 # - A conversation is resumed after a restart, on the instructions it began with. Once those here have
 #   changed, every thread starts a new one: what was said, it reads back from the desk.
 [hooks.pre_boot]
 inline = '''
 #!/bin/sh
 mkdir -p "$HOME/.openab/cache" && cd "$HOME/.openab" || exit 1
-echo '{"${COMICS_DESK}": {"detected_at": "2026-12-27T00:00:00Z"}}' >cache/threads.json
+echo '{"${COMICS_DESK}": {"detected_at": "2026-12-27T00:00:00Z"}, "${BOOKS_DESK}": {"detected_at": "2026-12-27T00:00:00Z"}}' >cache/threads.json
 now=$(find /etc/openab/config.toml /etc/codex/config.toml "$HOME/AGENTS.md" "$HOME/.agents/skills" -type f | sort | xargs cat | sha256sum)
 if [ "$now" != "$(cat instructions.sha256 2>/dev/null)" ]; then
   rm -f thread_map.json
@@ -42,9 +42,9 @@ on_failure = "warn"
 env = { INITIAL_AGENT_MODE = "agent-full-access" }
 
 [pool]
-# A Codex session per thread: the desk and the back room (a thread an @mention opens takes the place
-# of the one idle longest, which is resumed when it's written in again).
-max_sessions = 2
+# A Codex session per thread: the two desks and the back room (a thread an @mention opens takes the
+# place of the one idle longest, which is resumed when it's written in again).
+max_sessions = 3
 session_ttl_hours = 24
 # A new session's mode, model and how hard it thinks: Sol at high, Ali's pick from the arena
 # (2026-11-05). The same as [agent] above and agent/codex.toml, which a resumed session takes.
