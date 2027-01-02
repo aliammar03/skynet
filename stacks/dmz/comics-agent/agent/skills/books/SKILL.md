@@ -1,6 +1,6 @@
 ---
 name: books
-description: Run Ali's books through comics-tools — BookOrbit, where he reads, which fetches from Usenet and, behind it, from Z-Library. Use for every message in #books, and whenever books of his have come or are yours to choose: talking books and recommending, getting a book or the rest of a series, comparing copies before one is fetched, judging what came, covers, his place and stars, "who is this again?", taking one out.
+description: Run Ali's books through comics-tools — BookOrbit, where he reads, which fetches from Usenet and, behind it, from MyAnonamouse and Z-Library. Use for every message in #books, and whenever books of his have come or are yours to choose: talking books and recommending, getting a book or the rest of a series, comparing copies before one is fetched, judging what came, covers, his place and stars, "who is this again?", taking one out.
 ---
 
 # Books
@@ -34,14 +34,21 @@ answers in a minute or two. Several: at once, and you're woken when they've ende
   Britain or America, its original title, the collection it's in. What's listed as `not sure` may well be it: a
   title much like it, a name that leaves the author out. Then tell him once, and let it rest.
 - **Stuck:** something didn't answer for hours. Tell him which book waits, and why.
+- **`didn't answer`** names a source that was away, and may well have the book: say so. When it wants a new login or
+  session, only he can type that, in BookOrbit's settings: tell him once.
 - An audiobook only when he asks for one: `audiobook: true`.
 
 ## Comparing copies
 
-Usenet costs nothing: its copies are fetched and tried by themselves. Z-Library gives ten downloads a day for all
-he wants, his own in the app included, so **nothing is fetched there to find out what it is**. `yours to choose`,
-or `books/posts` at any time, lays the copies side by side, a line each: number, source, name, format, size.
-Looking is free, as often as you like.
+Usenet costs nothing: its copies are fetched and tried by themselves. The other two cost something, so **nothing is
+fetched there to find out what it is**:
+
+- **MyAnonamouse** is a club for books and audiobooks. Each one taken is seeded for three days, which goes by
+  itself, but only so many may be waiting for that at a time. When it has the right copy, that one goes first.
+- **Z-Library** gives ten downloads a day for all he wants, his own in the app included.
+
+`yours to choose`, or `books/posts` at any time, lays the copies side by side, a line each: number, source, name,
+format, size. Looking is free, as often as you like.
 
 1. **The names.** Z-Library's end in the publisher and the year. His edition, if he named one, or the one by its
    ISBN. Else a publisher's own, a recent one, before a nameless one, and before a text somebody put together
@@ -53,11 +60,13 @@ Looking is free, as often as you like.
    another author's.
 4. **A translation:** a name that gives the translator, or the publisher and year of theirs (the web knows who
    translated which edition). Unnamed is most often an old one, free everywhere: no use fetching a second of those.
-5. `books/grab` two or three, best first. The second is only fetched when the first is no good. It answers once the
-   book is here, in a minute or two; for several books, grab them all in one command, side by side.
+5. **An audiobook:** who reads it (`read by`). The reading listeners praise, and the whole book.
+6. `books/grab` two or three, best first, and from both sources when both have it. The second is only fetched when
+   the first is no good, or its source gives no more today. It answers once the book is here, in a minute or two; for
+   several books, grab them all in one command, side by side.
 
-Today's used up: it waits by itself, and is fetched when there's one again (`waits` says when). Tell him when it
-comes, in a line.
+Nothing more to be had there for now: it waits by itself, and is fetched later (`waits` says when). Tell him when
+it comes, in a line.
 
 Only a PDF to be had, or only another language: that's a question for him, with what it means to read it; then
 `books/grab` with his yes.

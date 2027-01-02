@@ -2,7 +2,8 @@
 
 BookOrbit searches its sources, fetches and files. Here is what it leaves open: which copy to take (`copies.py`), whether what came is that
 book and whole (`epubs.py`), and what a copy costs. A post on Usenet costs nothing, so those are taken and tried without asking anyone. A
-source that gives only so many downloads a day is asked for nothing until the librarian has laid its copies side by side and chosen.
+tracker wants each torrent seeded for days, and another source gives only so many downloads a day: neither is asked for anything until the
+librarian has laid the copies side by side and chosen.
 An order runs here while the agent talks, and it's woken when it has ended. A book is taken out on Ali's word alone, and its file kept 30
 days; Calibre's library is only read.
 """
@@ -267,7 +268,7 @@ def wanted(b, his=None):
             "pages": [c["pageCount"] for c in ours if c.get("pageCount")], "blurb": max((text(c.get("description")) for c in ours), key=len, default="")[:3000],
             "sites": sorted({c["seriesName"] for c in mine if c.get("seriesName")} | ({str(b["series"])} if b.get("series") else set())),
             "subtitles": sorted({x for c in mine for x in (c.get("subtitle") or "", re.split(r"[:(]| - ", c["title"], maxsplit=1)[-1]) if x}),
-            "state": "next", "request": None, "tried": tried, "tries": 0, "picks": [], "list": [], "book": None, "made": time.time(), "after": 0, "fails": 0, "his": his}
+            "state": "next", "request": None, "tried": tried, "tries": 0, "picks": [], "list": [], "book": None, "made": time.time(), "after": 0, "shut": {}, "fails": 0, "his": his}
 
 
 def same(it, title, author, sound):
@@ -281,6 +282,11 @@ def key(c):
 
 def free(c):
     return c.get("delivery") == "usenet"
+
+
+def dear(c):
+    """What a copy costs, as the order to take them in: nothing, a place among those being seeded, one of the day's downloads."""
+    return 0 if free(c) else 1 if c.get("delivery") == "torrent" else 2
 
 
 def ask_for(it):
@@ -316,7 +322,7 @@ def search(it):
         it["away"].update({s["indexerName"]: s.get("error") or s.get("failure") or "no answer" for s in r.get("indexers") or [] if not s["ok"]})
         for c in r["releases"]:
             seen.setdefault(key(c), {**{k: c.get(k) for k in ("indexerId", "indexerName", "guid", "title", "sizeBytes", "format", "formats", "language", "publishedAt", "hasCover", "reasons",
-                                                              "narrators", "abridged", "seeders")}, "delivery": how.get(c["indexerId"])})
+                                                              "narrators", "abridged", "seeders", "series", "vipOnly")}, "delivery": how.get(c["indexerId"])})
         fit, others = {}, {}
         for name in [it["title"], *it["also"]]:
             good, bad = copies.choose(seen.values(), {**it, "title": name, "full": it["full"] if name == it["title"] else name, "series": " ".join(it["sites"])})
@@ -326,7 +332,7 @@ def search(it):
             others.update({key(c): c for c in bad if others.get(key(c), c)["why"] == copies.OTHER or key(c) not in others})
         if fit and any(free(c) for c in fit.values()):
             break
-    fit = sorted(fit.values(), key=lambda c: (not free(c), -c["rank"] - (0 if free(c) else copies.edition(c))))  # what costs nothing first
+    fit = sorted(fit.values(), key=lambda c: (dear(c), -c["rank"] - (0 if free(c) else copies.edition(c))))  # what costs least first
     rest = sorted((c for k, c in others.items() if k not in {key(x) for x in fit}), key=nearness)
     it["list"] = [{"n": n, **c} for n, c in enumerate([*fit, *rest], 1)][:150]
     it["looked"] = time.time()
@@ -335,7 +341,7 @@ def search(it):
 
 def nearness(c):
     """How near a copy that doesn't fit comes: what a librarian can settle first (0, 1), what's another book last."""
-    return next((i for i, x in enumerate(("its name", copies.LIKE, "no ", "its size", "not the", "in another")) if c["why"].startswith(x)), 9)
+    return next((i for i, x in enumerate(("its name", copies.LIKE, "only for", "nobody", "several", "no ", "its size", "not the", "in another")) if c["why"].startswith(x)), 9)
 
 
 def used(source):
@@ -353,7 +359,7 @@ def cost(c, left):
     if free(c):
         return "nothing"
     if c.get("delivery") == "torrent":
-        return "three days of seeding"
+        return "three days of seeding, which goes by itself; only so many can wait for that at a time"
     n = left.get(c["indexerName"])
     return "a download" if n is None else "a download, and today's are used up: it would come tomorrow" if not n else "the last download left there today" if n == 1 else f"one of the {n} downloads left there today"
 
@@ -371,6 +377,7 @@ def seen_as(c):
         str(c["n"]), c["indexerName"], html.unescape(c["title"]), ", ".join(c.get("formats") or [c["format"]] if c.get("format") else []) or "no format given",
         f"{mb:.1f} MB" if mb >= 1 else f"{mb:.2f} MB" if mb else "no size given", f"posted {c['publishedAt'][:4]}" if c.get("publishedAt") else "",
         f"read by {', '.join(c['narrators'])}" if c.get("narrators") else "", f"{c['seeders']} seeders" if c.get("seeders") is not None else "",
+        ", ".join(f"{s['name']} {s.get('position') or ''}".strip() for s in c.get("series") or []),
         "" if free(c) or c.get("hasCover") else "no cover", "the very edition asked for, by its ISBN" if "isbnMatch" in codes else "")))
 
 
@@ -422,27 +429,40 @@ def begin(it):
         if it["state"] == "none":
             drop(it)
         return
-    c = todo[0]
-    it["tries"] += free(c)
-    if c["indexerName"] in A_DAY and (gone := used(c["indexerName"])) and len(gone) >= A_DAY[c["indexerName"]]:
-        return wait_a_day(it, c["indexerName"], gone)
-    try:
-        bo("POST", f"/admin/book-requests/{it['request']}/grab", {"indexerId": c["indexerId"], "releaseGuid": c["guid"]}, timeout=180)
-    except T.Refused as e:
-        if "limit" in str(e).lower():
-            return wait_a_day(it, c["indexerName"], ())
-        if "GRAB_CLIENT_UNAVAILABLE" in str(e):  # what downloads is away: nothing wrong with the copy
-            it["tries"] -= free(c)
-            raise
-        it["tried"][key(c)] = f"it couldn't be fetched: {said(e)}"
+    it["shut"] = {source: x for source, x in it["shut"].items() if x[0] > time.time()}
+    for c in todo:
+        source = c["indexerName"]
+        if source not in it["shut"] and len(gone := used(source) if source in A_DAY else []) >= A_DAY.get(source, 1):
+            shut(it, c, gone)
+        if source in it["shut"]:
+            continue  # the next of them may be another's
+        try:
+            bo("POST", f"/admin/book-requests/{it['request']}/grab", {"indexerId": c["indexerId"], "releaseGuid": c["guid"]}, timeout=180)
+        except T.Refused as e:
+            if full(str(e)):
+                shut(it, c)
+                continue
+            if "GRAB_CLIENT_UNAVAILABLE" in str(e):  # what downloads is away: nothing wrong with the copy
+                raise
+            it["tried"][key(c)] = f"it couldn't be fetched: {said(e)}"
+        else:
+            it.update(state="coming", copy={k: c.get(k) for k in ("indexerId", "indexerName", "guid", "title", "delivery")}, since=time.time(), held=None, waits=None)
+        it["tries"] += free(c)
         return
-    it.update(state="coming", copy={k: c.get(k) for k in ("indexerId", "indexerName", "guid", "title", "delivery")}, since=time.time(), held=None, waits=None)
+    back, why = min(it["shut"][c["indexerName"]] for c in todo)
+    it.update(after=back, waits=why)
 
 
-def wait_a_day(it, source, gone):
-    """Its downloads for today are used up: the order waits until one is back, a day after the first of them."""
+def full(why):
+    """Whether it's the source that gives nothing more for now, and not something about the copy: in Z-Library's words, or the tracker's."""
+    return any(x in why.lower() for x in ("limit", "unsatisfied"))
+
+
+def shut(it, c, gone=()):
+    """A copy's source gives nothing more for now: until one of the day's downloads is back, a day after the first of them (`gone`); else it's asked again in some hours."""
     back = max(time.time() + 900, gone[0] + T.DAY + 300) if gone else time.time() + 3 * T.HOUR
-    it.update(after=back, waits=f"{source}'s downloads for today are used up: it's fetched {T.pkt(back)}")
+    it["shut"][c["indexerName"]] = [back, f"{c['indexerName']} gives no more for now, as too much of what came still has to be seeded: it's asked again {T.pkt(back)}" if c["delivery"] == "torrent"
+                                    else f"{c['indexerName']}'s downloads for today are used up: it's fetched {T.pkt(back)}"]
 
 
 def said(e):
@@ -473,9 +493,9 @@ def follow(it):
         bo("POST", f"/admin/book-requests/{it['request']}/discard-import", {})
     elif r["status"] in ("failed", "rejected", "cancelled") or d.get("status") == "failed":
         no = d.get("errorMessage") or r.get("statusReason") or r["status"]
-        if "limit" in no.lower() and not it["copy"]["delivery"] == "usenet":
+        if full(no) and not free(it["copy"]):
             it["state"] = "next"
-            return wait_a_day(it, it["copy"]["indexerName"], ())
+            return shut(it, it["copy"])
         if r["status"] in ("rejected", "cancelled"):
             it["request"] = None
     elif time.time() - it["since"] > PATIENCE[it["kind"] == "audiobook"]:
@@ -722,7 +742,7 @@ def books_grab(a):
             job = BOOKS["jobs"][secrets.token_hex(3)] = {"made": time.time(), "at": h["at"], "orders": [code], "told": []}
             it["his"] = h["id"]
         job["told"] = [c for c in job["told"] if c != code]
-        it.update(state="next", picks=[key(c) for c in chosen], after=0, fails=0, tried={k: v for k, v in it["tried"].items() if k not in {key(c) for c in chosen}})
+        it.update(state="next", picks=[key(c) for c in chosen], after=0, shut={}, fails=0, tried={k: v for k, v in it["tried"].items() if k not in {key(c) for c in chosen}})
     keep()
     WAKE.set()
     return told_of(job, [code], float(a.get("wait", 100)))

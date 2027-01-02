@@ -57,7 +57,7 @@ def set_up():
     """What `order.py` sets last is there."""
     try:
         admin.key = admin.key or admin("POST", "/auth/login", ME)["accessToken"]
-        return len(admin("GET", "/admin/book-request-automation")["profiles"]["ebook"]) == 2
+        return len(admin("GET", "/admin/book-request-automation")["profiles"]["ebook"]) == 3
     except (RuntimeError, OSError, KeyError, TypeError):
         time.sleep(1)  # five tries a minute, at most, would be too few for more
         return False
@@ -205,9 +205,24 @@ r = verb("POST", "/books/grab", {"order": r["order"], "copies": [1], **say(ALI, 
 dream = (r.get("on its way") or r["ended"])[0]["order"]
 check("and it waits, without trying", "used up" in str(r.get("on its way")) and spent() == 2, r)
 books.A_DAY["Z-Library"] = 10
-books.BOOKS["orders"][dream]["after"] = 0
+books.BOOKS["orders"][dream].update(after=0, shut={})
 books.WAKE.set()
 check("the source says so itself: it waits too, and the copy isn't held against it", until(lambda: books.BOOKS["orders"][dream]["after"] > time.time() + 3600) and not books.BOOKS["orders"][dream]["tried"], books.BOOKS["orders"][dream])
+
+# --- a tracker: seeded for three days ------------------------------------------------------------------------------------------------
+r = verb("GET", "/books/posts", {"title": "The Wonderful Visit", "author": WELLS})
+fit = [x.split(" | ", 1)[1] for x in r["fit, best first"]]
+check("a torrent beside the others: before what uses up a download, with how many seed it", fit == ["MyAnonamouse | The Wonderful Visit | epub | 0.90 MB | 7 seeders | no cover", "Z-Library | The Wonderful Visit (Dent, 1895) | epub | 0.80 MB"], r)
+check("what it costs; and one for VIP members alone, or of several books, doesn't fit", r["what one costs"]["MyAnonamouse"].startswith("three days of seeding") and r["not shown"] == {"only for the VIP members there": 1, "several books in one": 1}, r)
+r = verb("POST", "/books/grab", {"order": r["order"], "copies": [number(x) for x in reversed(r["fit, best first"])], **say(ALI, "get me the wonderful visit"), "wait": 60})
+check("two picked, and the first one's source gives no more today: the other, without a wait", (r.get("ended") or [{}])[0].get("from") == "MyAnonamouse" and r["ended"][0]["is"] == "on the shelf" and "tried" not in r["ended"][0] and spent() == 2, r)
+r = verb("GET", "/books/posts", {"title": "The World Set Free", "author": WELLS})
+r = verb("POST", "/books/grab", {"order": r["order"], "copies": [1], **say(ALI, "and the world set free"), "wait": 60})
+free = (r.get("on its way") or r["ended"])[0]
+check("too many wait to be seeded there: it waits, and says so", "still has to be seeded" in free.get("waits", "") and "tried" not in free, r)
+books.BOOKS["orders"][free["order"]].update(after=0, shut={})
+books.WAKE.set()
+check("and comes once there's room", until(lambda: books.BOOKS["orders"][free["order"]]["state"] == "in"), books.BOOKS["orders"][free["order"]])
 
 # --- several, while the agent talks on -------------------------------------------------------------------------------------------------
 r = several.result()
