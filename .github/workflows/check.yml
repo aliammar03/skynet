@@ -30,9 +30,11 @@ jobs:
           git ls-files -z 'packages/*.sh' | xargs -0 nix run --inputs-from . nixpkgs#shellcheck -- --shell=bash
           git ls-files -z '*.sh' ':!packages' | xargs -0 nix run --inputs-from . nixpkgs#shellcheck -- --exclude=SC1091
           git ls-files -z '*.py' | xargs -0 nix run --inputs-from . nixpkgs#ruff -- check --no-cache --isolated --select E9,F63,F7,F82
-      # What Ali's words let the comics agent do to his library, and what they don't: comics-tools
-      # against a Discord and a CLU made up in the test.
+      # What Ali's words let his librarian do to his library, and what they don't: comics-tools against a
+      # Discord and a CLU made up in the test. And which copy of a book it takes, and how it knows that
+      # what came is that book, and whole (its verbs over BookOrbit: bookorbit-ordering.yml).
       - run: python3 -I stacks/dmz/comics-agent/test/desk.py
+      - run: python3 -I stacks/dmz/comics-agent/test/copies.py
       # Its job and its eyes, and when it wakes the agent, in the image it runs in: comics drawn in the
       # test, some of them broken, against a CLU, a Komga, a mangarr and a Discord made up there.
       - run: |
