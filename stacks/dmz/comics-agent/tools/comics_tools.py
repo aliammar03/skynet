@@ -2072,11 +2072,20 @@ def barred(sid, n, old):
     return f"he said no to another copy on {pkt(no['at'])}: “{no['words']}”" if no else None
 
 
+def give_way(sid, n):
+    """A search of the tools' own (`missing`) leaves an issue to the copy the agent has found for it, unless it has one coming."""
+    for j in running():
+        for it in [it for it in j["items"] if j.get("quiet") and it["sid"] == sid and it["n"] == n and not it["old"] and it["state"] in ("next", "clu")]:
+            if not any(d["status"] in ("downloading", "queued") for d in rows(it, call("GET", f"{CLU}/api/usenet/downloads")["downloads"])):
+                with LOCK:
+                    j["items"] = [x for x in j["items"] if x is not it]
+
+
 def issue(sid, series, title, n, day, old, picks=(), **more):
     """An issue of a job. `picks`: the posts to take, best first, by title and size; a copy he has gives way to those alone,
-    when there are any."""
+    when there are any. `there`: what waited in processed/ before, which is none of its."""
     return {"sid": sid, "series": series, "title": title, "n": n, "year": (day.get("cover_date") or "")[:4] or None, "old": old, "state": "next",
-            "picks": list(picks), "searched": bool(old and picks), "tried": {}, "there": {}, "his": False, **more}
+            "picks": list(picks), "searched": bool(old and picks), "tried": {}, "there": waiting(), "his": False, **more}
 
 
 def start(items, **about):
@@ -2140,6 +2149,8 @@ def comics_get(a):
                 with LOCK:
                     lift(h, {f"replace {old}"})
                     keep()
+            if picks.get(num(n)):
+                give_way(sid, n)
             here = next((inside(p) for p in picks.get(num(n)) or () if str(p).startswith("/")), None)
             if here and not (here.startswith(f"{PROCESSED}/") and here.lower().endswith(".cbz") and os.path.isfile(here) and here not in spoken_for()):
                 raise Refused(400, f"#{n}: {here} is no .cbz in /downloads/processed that's nobody's (comics/downloads has those)")

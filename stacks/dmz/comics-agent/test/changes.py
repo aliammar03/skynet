@@ -183,6 +183,24 @@ rung = hours(5)
 check("what waits in processed/ is filed if CLU wants it; the rest is the agent's, an hour later", not young and os.path.exists(w.file(SAGA, 2)) and [r["strays"] for _, r in rung if "strays" in r] == [[{"path": f"{NEW}/Another Comic 7.cbz"}]], (os.listdir(NEW), rung))
 
 w, ct = fresh()
+w.has(SAGA, 1)
+w.on_sale(SAGA, 2, 3)
+w.files_at_once = False
+odd, other = f"{NEW}/The Beginning (2012).cbz", f"{NEW}/Another Comic 2.cbz"
+comic(odd, f"{SAGA} 2")
+comic(other, "x")
+hours(0.05)
+check("the tools' own search for what he lacks takes no file for its find that waited here before", len(ct.running()) == 1 and ct.spoken_for() == set(), (ct.comics_jobs({}), ct.spoken_for()))
+w.post(SAGA, 3, fate="hangs")
+given = ct.comics_get({"series_id": SAGA, "posts": {"2": [odd]}})
+hours(1)
+check("and a copy the agent names goes before that search", given["getting"] == {"Saga (2012)": ["2"]} and len(told()) == 1 and "2 is in." in told()[0][0]
+      and whole(w.file(SAGA, 2)) and not w.grabbed and os.listdir(NEW) == [os.path.basename(other)], (given, told(), w.grabbed, os.listdir(NEW)))
+hours(7)
+comic(odd, f"{SAGA} 3")
+check("unless it has one coming", len(w.rows) == 1 and "on its way already" in refused(ct.comics_get, {"series_id": SAGA, "posts": {"3": [odd]}}), (w.rows, ct.comics_jobs({})))
+
+w, ct = fresh()
 w.has(SAGA, 7)
 hours(1)
 at, folder = w.file(SAGA, 7), w.file(SAGA, 7)[:-4] + "_folder"
