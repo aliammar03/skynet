@@ -10,7 +10,8 @@ the agent talks: comics fetched, checked and put in place, and the library looke
 does the routine, with no model: what's missing sought, what came told, and the agent woken only when
 something has changed that needs it (`NEWS`).
 Answers carry no URL (an indexer's NZB link holds its API key) and no key. Python's standard library, and
-eyes.py beside this file, whose pictures take Pillow (./Dockerfile).
+eyes.py beside this file, whose pictures take Pillow (./Dockerfile). The books' verbs are books.py's, which
+uses this one's desk, news and pictures; serve.py starts both.
 """
 import collections
 import concurrent.futures
@@ -95,7 +96,7 @@ def sab_key():
 
 
 def scrub(text):
-    keys = [E.get(k) for k in ("KOMGA_API_KEY", "DISCORD_BOT_TOKEN")]
+    keys = [E.get(k) for k in ("KOMGA_API_KEY", "DISCORD_BOT_TOKEN", "BOOKORBIT_API_KEY")]
     try:
         keys.append(sab_key())
     except (OSError, Refused):
@@ -419,8 +420,13 @@ def came(part):
         return eyes.jpeg(eyes.shelf(new))
 
 
+PICTURES = {}  # what else a post's picture can be of, and what draws it: {"books": a function of their numbers}
+
+
 def picture(p):
     """What goes with a post for Ali."""
+    if kind := next((k for k in PICTURES if p.get(k)), None):
+        return PICTURES[kind](p[kind])
     if p.get("poster"):
         return call("GET", f"{KOMGA}/api/v1/series/{q(p['poster'])}/thumbnail", raw="bytes")
     if p.get("covers"):
@@ -691,6 +697,11 @@ def look_again():
         return f"failed ({e}): POST /rescan"
 
 
+def komgas(parts):
+    """Whether what was carried out changed the comics or the manga: Komga doesn't have the books."""
+    return any(s[0] != "book-out" for x in parts for s in x["steps"])
+
+
 def write(path, what):
     """To disk, whole or not at all, when it has changed. With no folder (the arena's world) it stays in memory."""
     text = what if isinstance(what, str) else json.dumps(what, ensure_ascii=False)
@@ -761,11 +772,18 @@ def chat(path, body=None, pictures=()):
     return call("GET" if body is None else "POST", f"{DISCORD}/channels/{path}", body, **({"pictures": pictures} if pictures else {}))
 
 
-def in_comics(channel):
-    """The channel, if it's #comics or a thread in it."""
+def desks():
+    """Where Ali talks to the agent: his standing thread in each of its channels."""
+    return {name: E[at] for name, at in (("comics", "COMICS_DESK"), ("books", "BOOKS_DESK")) if E.get(at)}
+
+
+def in_ours(channel):
+    """The channel, if it's #comics or #books, or a thread in one of them; or a desk, by its channel's name."""
+    if channel in desks():
+        return desks()[channel]
     where = chat(q(channel))
-    if E["COMICS_CHANNEL"] not in (where.get("id"), where.get("parent_id")):
-        raise Refused(403, "not in #comics")
+    if not {E["COMICS_CHANNEL"], E.get("BOOKS_CHANNEL") or E["COMICS_CHANNEL"]} & {where.get("id"), where.get("parent_id")}:
+        raise Refused(403, "not in #comics" + (" or #books" if E.get("BOOKS_CHANNEL") else ""))
     return where["id"]
 
 
@@ -849,7 +867,7 @@ def num(n):
 def heard(a):
     """What Ali said, read back from Discord: his message, or his reaction to a post of the agent's. `post` is
     what it answers: the post he replied or reacted to, else the agent's last one before it."""
-    at = in_comics(a.get("thread_id") or need(a, "channel_id")[0])
+    at = in_ours(a.get("thread_id") or need(a, "channel_id")[0])
     m = chat(f"{q(at)}/messages/{q(need(a, 'message_id')[0])}")
     if m["author"]["id"] == E["COMICS_ALI"]:
         to = m.get("referenced_message")
@@ -898,9 +916,11 @@ def unsettled(p, h, alone):
     names = named(p["about"], h["words"], whole=p["final"])
     if h["reply"] and not names:
         return "he was answering another post, which doesn't ask about it"
+    if not names and p.get("at") != h["at"] and {p.get("at"), h["at"]} <= set(desks().values()):
+        return "he was asked that in his other channel, and doesn't name it here"
     if p["final"] and not names:
         return "it can't be undone, and his words neither name it nor answer it directly: ask him about just this one"
-    if any(int(i) < h["id"] for i in p["messages"]) or any(asks(m, p) for at in {h["at"], E["COMICS_DESK"]} for m in posts(at, h["id"], p["made"] - 60)):
+    if any(int(i) < h["id"] for i in p["messages"]) or any(asks(m, p) for at in {h["at"], *desks().values()} for m in posts(at, h["id"], p["made"] - 60)):
         return None
     return f"he hasn't been asked about it yet: ask him now, naming {p['about']}" + (" in full, and that it's for good" if p["final"] else "")
 
@@ -908,7 +928,7 @@ def unsettled(p, h, alone):
 def view(code, p):
     copies = {x["name"]: {"path": s[3], "with": s[4]} for x in p["parts"] for s in x["steps"] if s[0] == "clu-replace"}  # for comics/look
     return {"question": code, "about": p["about"], "what": p["what"], "parts": {x["name"] or "all of it": x["said"] for x in p["parts"]}, **({"both copies": copies} if copies else {}),
-            "can be undone": not p["final"], "asked": pkt(when(p["messages"][0])) if p["messages"] else "not yet",
+            "can be undone": not p["final"], "asked": (pkt(when(p["messages"][0])) + next((f" in #{k}" for k, at in desks().items() if at == p.get("at") and len(desks()) > 1), "")) if p["messages"] else "not yet",
             "days left": round((p["until"] - time.time()) / 86400, 1)}
 
 
@@ -941,7 +961,7 @@ def carry_out(about, parts):
         r = [step(s) for s in x["steps"]]
         out.append({"part": x["name"] or "all of it", "result": r[0] if len(r) == 1 else r})
         if not any(isinstance(y, dict) and "error" in y for y in r):
-            did.setdefault("swapped" if x["steps"][0][0] == "clu-replace" else "taken out", []).append(x["name"])
+            did.setdefault({"clu-replace": "swapped", "book-out": "book taken out"}.get(x["steps"][0][0], "taken out"), []).append(x["name"])
     for what, names in did.items():
         note(what, about, names)
     return out
@@ -991,16 +1011,17 @@ def propose(a, about, what, parts, final=False, proven=False):
             out.update(view(code, QUESTIONS[code]), next=f"nothing is done, and Ali hasn't seen this: ask him, in your own words, as a question that names {about}"
                        + (" in full, how much goes, and that it's for good" if final else ""))
         keep()
-    return {**out, "done": carry_out(about, parts), "rescan": look_again()} if now else out
+    return {**out, "done": carry_out(about, parts), **({"rescan": look_again()} if komgas(parts) else {})} if now else out
 
 
-@verb("GET", "/desk", "[thread_id], [limit 12] → what waits for Ali's answer, his rulings, and the latest messages there (oldest first): who, when, what it answers, his reactions. The desk is where he talks to you; other posts of yours land there too")
+@verb("GET", "/desk", "[thread_id; or books, for the desk in #books], [limit 12] → what waits for Ali's answer, his rulings, and the latest messages there (oldest first): who, when, what it answers, his reactions. The desk is where he talks to you; other posts of yours land there too")
 def desk(a):
-    at = in_comics(a["thread_id"]) if a.get("thread_id") else E["COMICS_DESK"]
+    at = in_ours(a["thread_id"]) if a.get("thread_id") else E["COMICS_DESK"]
     page = chat(f"{q(at)}/messages?limit=100")
     with LOCK:
         for p in open_questions().values() if at != E.get("COMICS_BACK") else ():
-            p["messages"] = p["messages"] or [m["id"] for m in page if asks(m, p)][-1:]
+            if not p["messages"] and (asked := [m["id"] for m in page if asks(m, p)][-1:]):
+                p.update(messages=asked, at=at)
         keep()
         out = {"waiting": [view(c, p) for c, p in QUESTIONS.items()],
                "rulings": [{"n": r["n"], "on": pkt(r["at"]), "about": r["about"], "words": r["words"]} for r in RULINGS]}
@@ -1014,9 +1035,9 @@ def desk(a):
     return {**out, "messages": [shown(m) for m in page[:int(a.get("limit") or 12)][::-1]]}
 
 
-@verb("POST", "/desk", "text and/or picture, [thread_id: the thread he asked in] → posted there for Ali, in your words: news, or a question another verb gave you. picture: {covers: [comic files]}, {poster: a series' Komga id}, {path, [page]} or {path, with: another copy of it}. In the desk, your answer is the post: only a picture goes this way from there, and comes before it")
+@verb("POST", "/desk", "text and/or picture, [thread_id: the thread he asked in; or books, for the desk in #books; else that in #comics] → posted there for Ali, in your words: news, or a question another verb gave you. picture: {covers: [comic files]}, {poster: a series' Komga id}, {path, [page]} or {path, with: another copy of it}, {books: [their numbers]}. In the desk, your answer is the post: only a picture goes this way from there, and comes before it")
 def desk_post(a):
-    text, at = str(a.get("text") or "").strip(), in_comics(a["thread_id"]) if a.get("thread_id") else E["COMICS_DESK"]
+    text, at = str(a.get("text") or "").strip(), in_ours(a["thread_id"]) if a.get("thread_id") else E["COMICS_DESK"]
     if at == E.get("COMICS_BACK"):
         raise Refused(400, "Ali doesn't read the back room: give the thread he asked in, or none for the desk")
     if any(c in text for c in list(QUESTIONS)):
@@ -1042,6 +1063,7 @@ def post(at, text, pictures=(), his=False):
         for p in open_questions().values():
             if asks({"id": ids[0], "author": {"id": me()}, "content": text}, p):
                 p["messages"] += ids
+                p["at"] = at
         keep()
         silent = [c for c, p in QUESTIONS.items() if not p["messages"]]
     return {"posted": ids, **({"not asked yet": silent} if silent else {})}
@@ -1056,7 +1078,7 @@ def answer(a):
         raise Refused(409, f"his reaction says {h['sign']}")
     if any(yes[c] is None or no[c] is None or set(yes[c]) & set(no[c]) for c in yes.keys() & no.keys()):
         raise Refused(400, "the same thing in yes and in no")
-    out, alone = {"done": [], "kept": [], "refused": []}, len(yes) == 1 and h["id"] not in SPENT
+    out, alone, moved = {"done": [], "kept": [], "refused": []}, len(yes) == 1 and h["id"] not in SPENT, []
     for code, only in yes.items():
         with LOCK:
             p = open_questions().get(code)
@@ -1064,6 +1086,7 @@ def answer(a):
         parts = [] if why else take(code, only, h["id"])
         if parts:
             out["done"].append({"about": p["about"], "results": carry_out(p["about"], parts)})
+            moved += parts
         else:
             out["refused"].append({"question": code, "why": why or "no such part waits"})
     for code, only in no.items():
@@ -1077,7 +1100,7 @@ def answer(a):
         rule(h, f"{about} {names}".strip(), [x["target"] for x in parts])
         spare = [step(["clu-file", s[4]]) for x in parts for s in x["steps"] if s[0] == "clu-replace"]
         out["kept"].append({"about": about, "parts": names or "all of it", **({"spare copies": "in CLU's trash"} if spare else {})})
-    if out["done"]:
+    if komgas(moved):
         out["rescan"] = look_again()
     with LOCK:
         out["still waiting"] = [view(c, p) for c, p in open_questions().items()]
@@ -1975,7 +1998,7 @@ SHARPER = 1.15  # pages so much wider are a sharper copy
 ON_ITS_WAY = "on its way already"
 OPEN = ("next", "clu", "coming")  # where an issue is while it's fetched; then ready, and in the end in, swapped, asked, kept, none or stuck
 WAKE = threading.Event()  # a new job doesn't wait for the next step
-BEAT = [time.time()]  # when the jobs' thread last went round, for the health check
+BEAT = [time.time()]  # when the jobs' thread last went round, and after it the books', for the health check
 
 
 def vain(j):
@@ -2703,19 +2726,21 @@ def news(kind, every, ripe=0, again=(), now=False):
 
 @news("unanswered", 600, ripe=1800, again=(6 * HOUR, DAY), now=True)
 def unanswered():
-    """What Ali said in the desk that got no answer: a restart took it, or the model was out."""
-    page, out = [m for m in chat(f"{q(E['COMICS_DESK'])}/messages?limit=50") if when(m["id"]) > time.time() - 2 * DAY], {}
-    for m in page:  # the newest first
-        if m["author"]["id"] == me() and m["id"] not in CHANGES["posts"] and not FAILED.match(m["content"]):
-            break  # an answer, to all he said before
-        if m["author"]["id"] == E["COMICS_ALI"]:
-            out[m["id"]] = {"message_id": m["id"], "thread_id": E["COMICS_DESK"], "at": pkt(when(m["id"])), "says": m["content"][:300]}
+    """What Ali said in a desk that got no answer: a restart took it, or the model was out."""
+    out = {}
     with LOCK:
         asked = {i for p in open_questions().values() for i in p["messages"]}
-    for m in page:
-        signs = [TONES.sub("", x["emoji"].get("name") or "") for x in m.get("reactions") or [] if x.get("count", 0) > bool(x.get("me"))]
-        if m["id"] in asked and (signs := [s for s in signs if s in SIGNS]):
-            out[f"{m['id']} {signs[0]}"] = {"message_id": m["id"], "thread_id": E["COMICS_DESK"], "his reaction": signs[0], "to": m["content"][:300]}
+    for at in desks().values():
+        page = [m for m in chat(f"{q(at)}/messages?limit=50") if when(m["id"]) > time.time() - 2 * DAY]
+        for m in page:  # the newest first
+            if m["author"]["id"] == me() and m["id"] not in CHANGES["posts"] and not FAILED.match(m["content"]):
+                break  # an answer, to all he said before
+            if m["author"]["id"] == E["COMICS_ALI"]:
+                out[m["id"]] = {"message_id": m["id"], "thread_id": at, "at": pkt(when(m["id"])), "says": m["content"][:300]}
+        for m in page:
+            signs = [TONES.sub("", x["emoji"].get("name") or "") for x in m.get("reactions") or [] if x.get("count", 0) > bool(x.get("me"))]
+            if m["id"] in asked and (signs := [s for s in signs if s in SIGNS]):
+                out[f"{m['id']} {signs[0]}"] = {"message_id": m["id"], "thread_id": at, "his reaction": signs[0], "to": m["content"][:300]}
     return out
 
 
@@ -3118,7 +3143,7 @@ def week():
     t, out = time.gmtime(time.time() + 5 * HOUR), {}
     if t.tm_wday != 6 or t.tm_hour < 11:
         return {}
-    for x in noted(time.time() - WEEK):
+    for x in [x for x in noted(time.time() - WEEK) if not x["what"].startswith("book ")]:
         out.setdefault(x["what"], {}).setdefault(x["series"], {}).update(dict.fromkeys(x["issues"]))
     out = {what: {series: listed([{"n": n} for n in sorted(ns, key=eyes.natural)]) or "all of it" for series, ns in of.items()} for what, of in out.items()}
     with LOCK:
@@ -3195,7 +3220,7 @@ def ring():
             return
         t = time.gmtime(now + 120 + 5 * HOUR)  # the next minute may be read already
         write(BELL, f'[[jobs]]\nschedule = "{t.tm_min} {t.tm_hour} {t.tm_mday} {t.tm_mon} *"\ntimezone = "Asia/Karachi"\nchannel = "{E["COMICS_CHANNEL"]}"\n'
-                    f'thread_id = "{E["COMICS_BACK"]}"\nsender_name = "comics-tools"\nmessage = "Something changed (comics skill → What changed)."\n')
+                    f'thread_id = "{E["COMICS_BACK"]}"\nsender_name = "comics-tools"\nmessage = "Something changed (AGENTS.md → What changed)."\n')
         CHANGES.update(rings=CHANGES["rings"] + 1, next=now + min(900 * 4 ** CHANGES["rings"], 6 * HOUR), rung=[*CHANGES["rung"], now])
         if CHANGES["rings"] == VAIN:  # who else would tell him?
             CHANGES["lines"].append("Something in the library needs me, and for half a day I haven't been able to see to it. Most likely ChatGPT is down, is used up for now, or has signed me out.")
@@ -3310,7 +3335,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not from_agent(self.client_address[0]):
                 raise Refused(403, "the comics agent's only")
             if url.path == "/healthz":
-                if time.time() - BEAT[0] > HOUR:
+                if time.time() - min(BEAT) > HOUR:
                     raise Refused(503, "the jobs' thread hangs")
                 if not os.access(os.path.dirname(BELL), os.W_OK):
                     raise Refused(503, "can't write the prompt that wakes the agent")
@@ -3345,9 +3370,3 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path == "/healthz":
             return
         print(f"{self.command} {urllib.parse.urlsplit(self.path).path} {args[1] if len(args) > 1 else ''}", flush=True)
-
-
-if __name__ == "__main__":
-    remember()
-    threading.Thread(target=work, daemon=True).start()
-    http.server.ThreadingHTTPServer(("0.0.0.0", 8080), Handler).serve_forever()

@@ -12,7 +12,7 @@ import statistics
 import zipfile
 
 try:
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageDraw, ImageFont, ImageOps
 except ImportError:
     Image = None
 
@@ -357,7 +357,11 @@ def cover(path, high):
 
 def covers(paths, high=480):
     """The covers of up to ten comics, side by side."""
-    tiles = list(filter(None, (cover(p, high) for p in paths[:10])))
+    return row(list(filter(None, (cover(p, high) for p in paths[:10]))), high)
+
+
+def row(tiles, high):
+    """Pictures of one height, side by side; None without any."""
     if not tiles:
         return None
     out = Image.new("RGB", (sum(t.width for t in tiles) + 8 * (len(tiles) - 1), high), BACK)
@@ -368,7 +372,28 @@ def covers(paths, high=480):
     return out
 
 
+def face(data, high):
+    """A cover as it came, so many pixels high; or None when it won't open."""
+    try:
+        im = Image.open(io.BytesIO(data))
+        im.draft("RGB", (high * 2, high * 2))
+        return ImageOps.contain(im.convert("RGB"), (high * 3, high))
+    except Exception:  # a broken one, or a format Pillow doesn't know
+        return None
+
+
+def faces(covers):
+    """Covers on one picture, each with what it's called, the ones to choose from framed: [(its bytes, or a word, name, framed)]."""
+    high = large(len(covers))
+    return strip([(im if isinstance(im, str) else face(im, high) or "won't open", name, framed) for im, name, framed in covers], high)
+
+
+def large(count):
+    """How high so many covers can be: a few of them large."""
+    return next((h for h in (760, 520) if count * (h * 2 // 3 + 8) <= 2048), 0) or fit(count, AREA)
+
+
 def shelf(comics):
     """The covers of a series on one picture, each with its number, and a few of them large: [(file, number)]."""
-    high = next((h for h in (760, 520) if len(comics) * (h * 2 // 3 + 8) <= 2048), 0) or fit(len(comics), AREA)
+    high = large(len(comics))
     return strip([(cover(p, high) or "won't open", n, False) for p, n in comics], high)

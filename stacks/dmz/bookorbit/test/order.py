@@ -1,4 +1,5 @@
 """Orders books through BookOrbit's API as the librarian would, and checks what comes of each.   order.py (run.sh starts it)"""
+import concurrent.futures
 import json
 import os
 import sys
@@ -9,7 +10,7 @@ import urllib.request
 
 API, FAKE, ME = "http://ct-books:3000/api/v1", "http://ct-books-fake:8080", {"username": "trial", "password": "Trial-of-the-librarian-1"}
 # What the librarian's key may do; BookOrbit holds it to that, though the person who made it is an administrator.
-MAY = ["library_download", "library_upload", "library_edit_metadata", "book_request_access", "manage_book_requests",
+MAY = ["library_download", "library_upload", "library_edit_metadata", "library_delete_books", "book_request_access", "manage_book_requests",
        "book_request_auto_approve", "book_request_self_fulfill"]
 WELLS, JEROME = "H. G. Wells", "Jerome K. Jerome"
 BAD = []
@@ -63,6 +64,13 @@ def follow(rid, secs=60):
 def shelf(library):
     r = call("POST", f"/libraries/{library}/books", {"pagination": {"page": 0, "size": 50}}, KEY)[1]
     return {b["title"]: b for b in r.get("items") or r.get("books") or r.get("data") or []}
+
+
+def until(so, secs=20):
+    end = time.time() + secs
+    while not (r := so()) and time.time() < end:
+        time.sleep(0.5)
+    return r
 
 
 end = time.time() + 90
@@ -120,19 +128,32 @@ ok("the rules", s == 200, r)
 
 print("what the key may not do")
 ok("see the sources' settings, or the people", (call("GET", "/admin/request-indexers", tok=KEY)[0], call("GET", "/users", tok=KEY)[0]) == (403, 403))
-ok("delete a book", call("DELETE", "/books", {"bookIds": [1]}, KEY)[0] == 403)
+
+# What takes a while by itself goes on beside the orders: a file he sends, and a wrong number in Calibre, put right in BookOrbit alone.
+sys.path.insert(0, "/t")
+import fake  # noqa: E402
+sent = upload(f"/libraries/{OWN}/upload", "kipps_final(1).epub", fake.epub("Kipps", WELLS, series=("Wells", 3)), KEY)
+four = until(lambda: shelf(CALIBRE).get("The Sign of the Four")) or {}
+right = call("PATCH", f"/books/{four.get('id')}/metadata", {"seriesIndex": "2"}, KEY)
+call("POST", f"/scanner/libraries/{CALIBRE}/scan", {}, ADMIN)
 
 print("orders")
-r = order("The Time Machine", WELLS)
+with concurrent.futures.ThreadPoolExecutor(4) as pool:
+    went = {title: pool.submit(order, title, *more) for title, *more in (
+        ("The Time Machine", WELLS), ("The Invisible Man", WELLS), ("The First Men in the Moon", WELLS), ("The War of the Worlds", WELLS), ("The Island of Doctor Moreau", WELLS),
+        ("The Sleeper Awakes", WELLS), ("Tono-Bungay", WELLS), ("Three Men on the Bummel", JEROME), ("The Food of the Gods", WELLS), ("The Wheels of Chance", WELLS),
+        ("Three Men in a Boat", JEROME, "audiobook"))}
+went = {title: f.result() for title, f in went.items()}
+r = went["The Time Machine"]
 ok("a well-named post: on the shelf", r["status"] == "available" and "The Time Machine" in shelf(OWN), r)
 found = [os.path.relpath(os.path.join(a, f), "/books/own/ebooks") for a, _, fs in os.walk("/books/own/ebooks") for f in fs]
 ok("its file, under the author's name", any(f.endswith(".epub") and "Wells" in f.split("/")[0] for f in found), found)
-r = order("The Invisible Man", WELLS)
-ok("another book inside: held, not on the shelf", r["status"] == "needs_review" and "The Invisible Man" not in shelf(OWN) and "Three Men in a Boat" not in shelf(OWN), r)
+r = went["The Invisible Man"]
+ok("another book inside: held, not on the shelf", r["status"] == "needs_review" and "The Invisible Man" not in shelf(OWN), r)
 ok("discarded", call("POST", f"/admin/book-requests/{r.get('id')}/discard-import", {}, KEY)[0] in (200, 201))
-r = order("The First Men in the Moon", WELLS)
+r = went["The First Men in the Moon"]
 ok("a file cut short: held", r["status"] == "needs_review", r)
-r = order("The War of the Worlds", WELLS)
+r = went["The War of the Worlds"]
 ok("a German post that names the author hides an English one that doesn't", r["status"] == "approved" and bool(r.get("statusReason")), r)
 s, x = call("POST", f"/admin/book-requests/{r['id']}/releases/search", {"title": "The War of the Worlds", "authors": []}, KEY)
 posts = x.get("releases", []) if s in (200, 201) else []
@@ -141,23 +162,23 @@ if ok("found by hand, by its title alone", bool(posts) and "RETAIL" in posts[0][
     time.sleep(2)
     r = follow(r["id"])
     ok("and fetched", r["status"] == "available", r)
-r = order("The Island of Doctor Moreau", WELLS)
+r = went["The Island of Doctor Moreau"]
 b = shelf(OWN).get("The Island of Doctor Moreau", {})
 ok("an EPUB with a MOBI beside it: the EPUB alone", r["status"] == "available" and "mobi" not in {f.get("format") for f in b.get("files", [])}, [r.get("statusReason"), b.get("files")])
-r = order("The Sleeper Awakes", WELLS)
+r = went["The Sleeper Awakes"]
 ok("a post that says EPUB, though one that doesn't has a better score", r["status"] == "available" and "epub" in r["download"]["releaseTitle"], r)
-r = order("Tono-Bungay", WELLS)
+r = went["Tono-Bungay"]
 ok("only a post that doesn't say what it is: left for a person", r["status"] == "approved" and bool(r.get("statusReason")), r)
-r = order("Three Men on the Bummel", JEROME)
+r = went["Three Men on the Bummel"]
 ok("the first indexer's post, though the one behind has a better named one", r["status"] == "available" and "Annotated" in r["download"]["releaseTitle"], r)
-r = order("The Food of the Gods", WELLS)
+r = went["The Food of the Gods"]
 ok("only the one behind has it: from there", r["status"] == "available", r)
-r = order("The Wheels of Chance", WELLS)
+r = went["The Wheels of Chance"]
 ok("only a PDF there: left for a person", r["status"] == "approved" and bool(r.get("statusReason")), r)
-r = order("Three Men in a Boat", JEROME, "audiobook")
+r = went["Three Men in a Boat"]
 ok("an audiobook, in three parts: on the shelf", r["status"] == "available" and "Three Men in a Boat" in shelf(OWN), r)
 s, r = call("POST", "/book-requests/availability", {"items": [{"title": t, "author": a, "mediaKind": "ebook"} for t, a in (
-    ("the time machine", WELLS), ("The Sign of the Four", "Arthur Conan Doyle"), ("Kipps", WELLS))]}, KEY)
+    ("the time machine", WELLS), ("The Sign of the Four", "Arthur Conan Doyle"), ("Anticipations", WELLS))]}, KEY)
 ok("what's here already, in either library, is known", s in (200, 201) and [bool(x.get("ownedBookId")) for x in (r if isinstance(r, list) else r["items"])] == [True, True, False], r)
 
 print("reading")
@@ -173,25 +194,17 @@ s, r = call("GET", f"/epub/{book}/file/c4.xhtml", tok=KEY, text=True)
 ok("and the text of one", s == 200 and "Chapter 5" in r, r[:200])
 
 print("a better copy")
-sys.path.insert(0, "/t")
-import fake  # noqa: E402
 s, r = upload(f"/books/{book}/files", "better.epub", fake.epub("The Time Machine", WELLS, words=90000), KEY)
 ok("a second file in the same book", s == 201, r)
-s, more = call("POST", "/api-keys", {"name": "may delete", "access": "write", "expiresInDays": None, "libraryIds": None, "permissions": MAY + ["library_delete_books"]}, ADMIN)
-ok("the old one out", call("DELETE", f"/books/files/{file}", tok=more["token"])[0] == 204)
+ok("the old one out", call("DELETE", f"/books/files/{file}", tok=KEY)[0] == 204)
 s, r = call("GET", f"/books/{book}", tok=KEY)
 ok("his rating and that he's reading it stay", r.get("rating") == 4 and (r.get("readStatus") or {}).get("status") == "reading", {k: r.get(k) for k in ("rating", "readStatus", "files")})
-s, r = upload(f"/libraries/{OWN}/upload", "kipps_final(1).epub", fake.epub("Kipps", WELLS, series=("Wells", 3)), KEY)
-time.sleep(4)
-ok("a file he sends: on the shelf under its own name", s == 201 and "Kipps" in shelf(OWN), r)
+ok("a file he sends: on the shelf under its own name", sent[0] == 201 and until(lambda: "Kipps" in shelf(OWN)), sent)
 
 print("a wrong number in Calibre, put right in BookOrbit alone")
-b = shelf(CALIBRE).get("The Sign of the Four", {})
-ok("as Calibre has it", str(b.get("seriesIndex")) in ("9", "9.0"), b)
-ok("put right", call("PATCH", f"/books/{b.get('id')}/metadata", {"seriesIndex": "2"}, KEY)[0] == 200)
-call("POST", f"/scanner/libraries/{CALIBRE}/scan", {}, ADMIN)
-time.sleep(6)
-r = call("GET", f"/books/{b.get('id')}", tok=KEY)[1]
+ok("as Calibre has it", str(four.get("seriesIndex")) in ("9", "9.0"), four)
+ok("put right", right[0] == 200, right)
+r = call("GET", f"/books/{four.get('id')}", tok=KEY)[1]
 ok("and still right after a scan", str(r.get("seriesIndex")) in ("2", "2.0"), r.get("seriesIndex"))
 
 print(f"{len(BAD)} went wrong" if BAD else "all as it should be")

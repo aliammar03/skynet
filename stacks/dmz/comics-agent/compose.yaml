@@ -1,11 +1,13 @@
-# The comics agent (ADR-0027): Codex on Ali's ChatGPT subscription, in Discord's
-# #comics through OpenAB, runs comics and manga day to day with its `comics` skill. It holds no key:
-# comics-tools, beside it, holds them and offers it a fixed list of verbs over CLU, SABnzbd, mangarr and
-# Komga. No door: nothing reaches the stack from outside.
+# Ali's librarian (ADR-0027): Codex on his ChatGPT subscription, in Discord's #comics and #books through
+# OpenAB, runs comics and manga with its `comics` skill and books with its `books` skill. It holds no key:
+# comics-tools, beside it, holds them and offers it a fixed list of verbs over CLU, SABnzbd, mangarr, Komga
+# and BookOrbit. No door: nothing reaches the stack from outside.
 x-discord: &discord
   COMICS_CHANNEL: "1567143468554256395" # #comics
   COMICS_DESK: "1567143806191804476" # the desk: Ali's standing thread in #comics
   COMICS_BACK: "1586713208515727493" # the back room: the thread it's woken in when something has changed
+  BOOKS_CHANNEL: "BOOKS_CHANNEL_ID" # #books
+  BOOKS_DESK: "1588870528121311232" # the desk there, its own standing thread
   COMICS_ALI: "1351159625533362258" # Ali, the one person it answers and whose word counts
   COMICS_ROLE: "1567143228409647185" # the bot's own role, which Discord's @ list offers beside it
 services:
@@ -19,15 +21,16 @@ services:
     environment:
       <<: *discord
       TZ: Asia/Karachi
-    # 180–270 MB with one session (the exit test, 2026-11-03); the pool holds two (config.toml).
+    # 180–270 MB with one session (the exit test, 2026-11-03); the pool holds three (config.toml).
     mem_limit: 1g
     volumes:
       - ./config.toml:/etc/openab/config.toml:ro
       # Its home: Codex's login and sessions (.codex), OpenAB's thread map (.openab); owner 1000, the
-      # image's user (hosts/docker-dmz). Its instructions and skill come from git, read-only.
+      # image's user (hosts/docker-dmz). Its instructions and skills come from git, read-only.
       - /opt/appdata/comics-agent/home:/home/node
       - ./agent/AGENTS.md:/home/node/AGENTS.md:ro
       - ./agent/skills/comics:/home/node/.agents/skills/comics:ro
+      - ./agent/skills/books:/home/node/.agents/skills/books:ro
       # Codex's own settings (web search), as its system config: outside its home, so nothing there
       # is created or shadowed.
       - ./agent/codex.toml:/etc/codex/config.toml:ro
@@ -44,21 +47,21 @@ services:
 
   comics-tools:
     container_name: comics-tools
-    build: ./tools # Python, with Pillow for looking at comics
+    build: ./tools # Python, with Pillow for looking at comics and covers
     restart: unless-stopped
-    command: [python3, -I, /tools/comics_tools.py]
-    # The bot's token (to read what Ali said, and post in the desk) and the apps' keys.
+    command: [python3, -I, /tools/serve.py]
+    # The bot's token (to read what Ali said, and post in the desks) and the apps' keys.
     env_file: [secret.sops.env, tools.sops.env]
     environment:
       <<: *discord
       TZ: Asia/Karachi
     # Unraid's nobody:users, who owns CLU's library and downloads, and SABnzbd's settings.
     user: "99:100"
-    mem_limit: 256m # a picture of a comic takes up to 140 MB, one at a time
+    mem_limit: 256m # a picture of a comic takes up to 140 MB, one at a time; a book read through, 35
     volumes:
       - ./tools:/tools:ro
-      # What waits for Ali's answer, his rulings, the jobs in hand and what's new, kept across restarts; owner 99:100
-      # (hosts/docker-dmz). Not in the agent's home: it could then answer for him.
+      # What waits for Ali's answer, his rulings, the jobs in hand, what's new and the books taken out, kept across
+      # restarts; owner 99:100 (hosts/docker-dmz). Not in the agent's home: it could then answer for him.
       - { type: bind, source: /opt/appdata/comics-agent/tools, target: /state, bind: { create_host_path: false } }
       # The one prompt that wakes the agent; owner 99:100 too.
       - { type: bind, source: /opt/appdata/comics-agent/wake, target: /wake, bind: { create_host_path: false } }
@@ -75,7 +78,7 @@ services:
       clu_backend: {}
       # mangarr, by name, the same (ADR-0026).
       door-mangarr: {}
-      # Komga through caddy-apps (its edge alias), Discord, and what it reads on the web.
+      # BookOrbit by name, Komga through caddy-apps (its edge alias), Discord, and what it reads on the web.
       edge: {}
     healthcheck:
       test: [CMD, python3, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=5)"]

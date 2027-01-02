@@ -717,6 +717,16 @@ w.messages[-1]["reactions"] = [{"emoji": {"name": "👍🏽"}, "count": 1, "me":
 rung = hours(1)
 check("nor does a 👍 to a question get lost", len(told()) == 1 and len(rung) == 1 and rung[0][1]["unanswered"][0]["his reaction"] == "👍", (rung, told()))
 
+w, ct = fresh()
+os.environ["BOOKS_DESK"] = THREAD
+w.has(SAGA, 1)
+w.says(ALI, "is it any good?")
+w.says(BOT, "The best.")
+mine = w.says(ALI, "and dune?", at=THREAD)
+rung = hours(1)
+del os.environ["BOOKS_DESK"]
+check("what he said in #books isn't answered by what's said in #comics", len(rung) == 1 and [(x["message_id"], x["thread_id"]) for x in rung[0][1]["unanswered"]] == [(mine["message_id"], THREAD)], rung)
+
 # --- the agent's side of it ----------------------------------------------------------------------------------------------------
 w, ct = fresh()
 w.has(SAGA, 1)

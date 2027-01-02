@@ -15,7 +15,7 @@ import urllib.parse
 
 sys.dont_write_bytecode = True
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tools/comics_tools.py")
-ALI, OTHER, BOT, CHANNEL, DESK, BACK = "1351", "999", "1567", "10", "20", "30"
+ALI, OTHER, BOT, CHANNEL, DESK, BACK, BOOKS, SHELF = "1351", "999", "1567", "10", "20", "30", "50", "60"
 os.environ.update(COMICS_ALI=ALI, COMICS_CHANNEL=CHANNEL, COMICS_DESK=DESK, COMICS_BACK=BACK, DISCORD_BOT_TOKEN="x", KOMGA_API_KEY="k")
 STATE = tempfile.mkdtemp()
 LIB, NEW = "/data/DC Comics", "/downloads/processed"
@@ -52,7 +52,7 @@ def fake(method, url, body=None, timeout=120, raw=False):
         if path == "/users/@me":
             return {"id": BOT}
         if m := re.fullmatch(r"/channels/(\d+)", path):
-            return {"id": m[1], "parent_id": CHANNEL if m[1] in (DESK, BACK) else None}
+            return {"id": m[1], "parent_id": {DESK: CHANNEL, BACK: CHANNEL, SHELF: BOOKS}.get(m[1])}
         if m := re.fullmatch(r"/channels/(\d+)/messages", path):
             if method == "POST":
                 assert len(body["content"]) <= 2000 and body["allowed_mentions"] == {"parse": []}
@@ -410,6 +410,32 @@ say(BOT, "Batman 1 to 3 are doubles. Take them out?")
 broken.add("#2.cbz")
 r = answer(say(ALI, "yes"), [r["question"]])["done"][0]["results"]
 check("one that fails is told, and the others go", ["error" in str(x["result"]) for x in r] == [False, True, False], r)
+
+# --- two channels: the books' desk beside the comics' -----------------------------------------------------
+def book(title, n=7, **a):
+    return CT[0].propose(a, title, f"{title}, off his shelf", [{"name": None, "target": f"book {n}", "said": "he hasn't opened it", "steps": [["book-out", n]]}])
+
+
+fresh()
+check("without #books, what's said there isn't his word", "not in #comics" in refused(CT[0].desk, {"thread_id": SHELF}))
+os.environ.update(BOOKS_CHANNEL=BOOKS, BOOKS_DESK=SHELF)
+CT[0].STEPS["book-out"] = lambda n: acts.append(("book out", n)) or {"out": n}
+a, b = swap(1, "13")["question"], book("Kipps")["question"]
+say(BOT, "A sharper Absolute Batman 13 is here. Swap it in?")
+CT[0].desk_post({"text": "You never opened Kipps. Shall I take it off your shelf?", "thread_id": "books"})
+CT[0].desk({})
+check("each question knows where he was asked", [(x["about"], x["asked"].rsplit(" in ", 1)[-1]) for x in CT[0].desk({"thread_id": "books"})["waiting"]] == [("Absolute Batman", "#comics"), ("Kipps", "#books")], CT[0].desk({}))
+r = answer(say(ALI, "yes do it", at=SHELF), [a, b])
+check("a yes in #books is for what he was asked there", acts == [("book out", 7)] and "his other channel" in why(r), r)
+check("and Komga has nothing to read again", "rescan" not in r, r)
+b = book("Kipps", 8)["question"]
+CT[0].desk_post({"text": "And your other Kipps, out too?", "thread_id": "books"})
+check("nor is one in #comics for a book", "his other channel" in why(answer(say(ALI, "yes"), [b])) and len(acts) == 1)
+r = answer(say(ALI, "oh and yes to the batman", at=SHELF), [a])
+check("unless he names it", swapped() == ["Absolute Batman 13"] and r["rescan"] == "done", r)
+check("a book he asks out himself goes at once", "done" in book("Tono-Bungay", 9, **say(ALI, "throw out tono bungay", at=SHELF)) and acts[-1] == ("book out", 9))
+check("another channel stays closed", "not in #comics or #books" in refused(CT[0].desk, {"thread_id": "70"}))
+del os.environ["BOOKS_CHANNEL"], os.environ["BOOKS_DESK"]
 
 # --- names and numbers -------------------------------------------------------------------------------------
 ct = CT[0]

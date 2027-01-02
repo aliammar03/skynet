@@ -1,26 +1,39 @@
-"""Two indexers (Newznab) and a SABnzbd for BookOrbit to order from. The books are old and free, and the text in them is
-made up.   fake.py (serves both) | fake.py folders (makes the folders, and a Calibre library of one book, under /d)"""
+"""Two indexers (Newznab), a source that gives its files itself and only so many a day (paid.mjs), and a SABnzbd, for BookOrbit to order
+from. The books are old and free, and the text in them is made up.
+fake.py (serves them all) | fake.py folders (makes the folders, and a Calibre library of one book, under /d)"""
 import io
 import json
 import os
 import re
+import struct
 import sys
 import urllib.parse
 import zipfile
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from xml.sax.saxutils import escape, quoteattr
 
 WELLS, JEROME, DOYLE = "H. G. Wells", "Jerome K. Jerome", "Arthur Conan Doyle"
 
 
-def epub(title, author, words=60000, series=None, lang="en", cut=False):
+def png(red, green, blue, wide=400, high=600):
+    """A cover, all of one colour."""
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", wide, high, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress((b"\0" + bytes((red, green, blue)) * wide) * high)) + chunk(b"IEND", b""))
+
+
+def epub(title, author, words=60000, series=None, lang="en", cut=False, lacks=()):
+    """`cut`: the file stops short; `lacks`: chapters that aren't in it."""
     b = io.BytesIO()
     z = zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED)
     z.writestr("mimetype", "application/epub+zip", zipfile.ZIP_STORED)
     z.writestr("META-INF/container.xml", '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
                '<rootfile full-path="c.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
     line, n = f"{title} chapter words by {author} go on and on. ", 12
-    for i in range(n):
+    z.writestr("cover.png", png(len(title) * 9 % 256, 90, 120))
+    for i in (i for i in range(n) if i not in lacks):
         z.writestr(f"c{i}.xhtml", f'<html xmlns="http://www.w3.org/1999/xhtml"><head><title>{i}</title></head><body><h1>Chapter {i + 1}</h1>'
                    + "".join(f"<p>{i}-{k}: {escape(line)}</p>" for k in range(words // n // len(line.split()) + 1)) + "</body></html>")
     z.writestr("nav.xhtml", '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol>'
@@ -29,6 +42,7 @@ def epub(title, author, words=60000, series=None, lang="en", cut=False):
     z.writestr("c.opf", '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="i"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
                f'<dc:identifier id="i">x-{escape(title)}</dc:identifier><dc:title>{escape(title)}</dc:title><dc:creator>{escape(author)}</dc:creator>'
                f'<dc:language>{lang}</dc:language>{of}</metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
+               '<item id="cover" href="cover.png" media-type="image/png" properties="cover-image"/>'
                + "".join(f'<item id="c{i}" href="c{i}.xhtml" media-type="application/xhtml+xml"/>' for i in range(n))
                + "</manifest><spine>" + "".join(f'<itemref idref="c{i}"/>' for i in range(n)) + "</spine></package>")
     z.close()
@@ -62,6 +76,16 @@ POSTS = {
     10: ("H. G. Wells - The Sleeper Awakes", 400_000, {}, lambda: {"g.pdf": b"%PDF-1.4"}),
     11: ("H. G. Wells - [Scientific Romances 05] - The Sleeper Awakes (retail) (epub)", 1_500_000, {}, lambda: {"h.epub": epub("The Sleeper Awakes", WELLS)}),
     12: ("H. G. Wells - Tono-Bungay", 500_000, {}, lambda: {"i.epub": epub("Tono-Bungay", WELLS)}),
+    # For the librarian (comics-agent/test/books.py).
+    31: ("H. G. Wells - Ann Veronica (retail) (epub)", 1_500_000, {}, lambda: {"j.epub": epub("Ann Veronica", WELLS, lacks=(3, 4, 5))}),
+    32: ("H. G. Wells - Ann Veronica (epub)", 1_300_000, {}, lambda: {"k.epub": epub("Ann Veronica", WELLS)}),
+    33: ("H. G. Wells - The Sea Lady (epub)", 1_300_000, {}, lambda: {"l.epub": epub("The Sea Lady", WELLS)}),
+    34: ("H. G. Wells - Marriage (epub)", 1_300_000, {}, lambda: {"m.epub": epub("Marriage", WELLS)}),
+    35: ("The.Undying.Fire.1919.RETAIL.EPUB.eBook-GRP", 1_500_000, {}, lambda: {"n.epub": epub("The Undying Fire", WELLS)}),
+    36: ("H. G. Wells - The Passionate Friends (epub)", 1_300_000, {}, lambda: {"o.epub": epub("The Passionate Friends", WELLS, cut=True)}),
+    37: ("H. G. Wells - The Soul of a Bishop (epub)", 1_300_000, {}, lambda: {"p.epub": epub("Three Men in a Boat", JEROME)}),
+    38: ("H. G. Wells - The Research Magnificent (epub)", 1_300_000, {}, lambda: {"q.epub": epub("The Research Magnificent", WELLS)}),
+    **{39 + i: (f"H. G. Wells - Bealby{how} (epub)", 1_300_000, {}, lambda: {"r.epub": epub("Bealby", WELLS)}) for i, how in enumerate((" (retail)", " v5.0", ""))},
 }
 # The second indexer's, which stands behind the first (README → Ordering).
 BACKUP = {
@@ -69,6 +93,17 @@ BACKUP = {
     22: ("H. G. Wells - The Food of the Gods (epub)", 1_600_000, {}, lambda: {"e.epub": epub("The Food of the Gods", WELLS)}),
     23: ("H. G. Wells - The Wheels of Chance (pdf)", 1_600_000, {}, lambda: {"f.pdf": b"%PDF-1.4"}),
 }
+# What the third source has: a title, its author, its format and size, what its cover looks like.
+PAID = {
+    "p1": ("The War in the Air (George Bell, 1908)", WELLS, "epub", 900_000, (200, 60, 60)),
+    "p2": ("The War in the Air (Penguin, 2005)", WELLS, "epub", 1_600_000, (60, 120, 200)),
+    "p3": ("The War in the Air (Scan, 1908)", WELLS, "pdf", 9_000_000, (90, 90, 90)),
+    "p4": ("The War in the Air", "Ann Smith", "epub", 700_000, (20, 20, 20)),
+    "p5": ("The Soul of a Bishop (Cassell, 1917)", WELLS, "epub", 800_000, (240, 200, 60)),
+    "p6": ("The Dream (Cape, 1924)", WELLS, "epub", 800_000, (30, 160, 90)),
+}
+A_DAY, GIVEN = 2, []
+AWAY = ["researchmagnificent"]  # SABnzbd hangs up once when asked for this
 JOBS = {}
 
 
@@ -89,7 +124,7 @@ class Fake(BaseHTTPRequestHandler):
         pass
 
     def send(self, body, kind="application/json"):
-        body = (body if isinstance(body, str) else json.dumps(body)).encode()
+        body = body if isinstance(body, bytes) else (body if isinstance(body, str) else json.dumps(body)).encode()
         self.send_response(200)
         self.send_header("content-type", kind)
         self.send_header("content-length", str(len(body)))
@@ -104,7 +139,26 @@ class Fake(BaseHTTPRequestHandler):
         u = urllib.parse.urlsplit(self.path)
         q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
         whose = u.path.split("/")[1]
+        if whose == "paid":
+            return self.paid(*u.path.split("/")[2:], q)
         return self.indexer(q, whose) if whose in ("geek", "backup") else self.sabnzbd(q)
+
+    def paid(self, what, which, q):
+        """search/all?q=, cover/<id>, link/<id> (which uses up one of the day's), file/<id>"""
+        at = "http://ct-books-fake:8080/paid"
+        if what == "search":
+            asked = words(q.get("q", ""))
+            return self.send([{"guid": i, "title": title, "author": author, "format": kind, "sizeBytes": size, "coverUrl": f"{at}/cover/{i}", "language": "en", "seeders": None,
+                               "leechers": None, "primaryFileCount": 1} for i, (title, author, kind, size, _) in PAID.items() if asked and asked <= words(title + " " + author)])
+        title, author, _, _, colour = PAID[which]
+        if what == "cover":
+            return self.send(png(*colour), "image/png")
+        if what == "link":
+            if len(GIVEN) >= A_DAY:
+                return self.send({"error": "download limit reached"})
+            GIVEN.append(which)
+            return self.send({"url": f"{at}/file/{which}"})
+        return self.send(epub(title.split(" (")[0], author), "application/epub+zip")
 
     def indexer(self, q, whose):
         if q.get("t") == "caps":
@@ -125,6 +179,10 @@ class Fake(BaseHTTPRequestHandler):
             return self.send({"config": {"categories": [{"name": n} for n in ("*", "clu", "books", "audiobooks")]}})
         if mode == "addfile":  # done the moment it's asked for; its name holds the post's
             name, flat = q["nzbname"], lambda s: re.sub(r"[^a-z0-9]", "", s.lower())
+            if AWAY and AWAY[0] in flat(name):
+                AWAY.clear()
+                self.close_connection = True
+                return None
             post = next(p for p in [*POSTS.values(), *BACKUP.values()] if flat(p[0]) in flat(name))
             at = f"/downloads/{q['cat']}/{name}"
             os.makedirs(at, exist_ok=True)
