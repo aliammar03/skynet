@@ -1,7 +1,7 @@
-# Codex's settings for the comics agent (ADR-0027), read as its system config
+# Codex's settings for Ali's librarian (ADR-0027), read as its system config
 # (/etc/codex/config.toml, below anything in ~/.codex).
 
-# Live web search, for arcs and reading orders, release news, reviews and covers.
+# Live web search, for arcs and reading orders, editions and translations, release news and reviews.
 web_search = "live"
 
 # Sol at high, Ali's pick from the arena (2026-11-05), for a resumed session: OpenAB sets its own
@@ -10,7 +10,7 @@ web_search = "live"
 model = "gpt-6.1-sol"
 model_reasoning_effort = "high"
 
-# The desk is one conversation for weeks: summarised past this many tokens. A summary takes about a
+# A desk is one conversation for weeks: summarised past this many tokens. A summary takes about a
 # minute, leaves some 50,000, and the agent reads its skill again after it, so a longer task must fit
 # in what's left; Codex's own limit, 450,000, is carried into every call. What must last is in the apps
 # and in comics-tools, not here.
@@ -19,7 +19,7 @@ model_auto_compact_token_limit = 200000
 # Codex's own instructions have it say which skill it follows and quote the line that makes it ask, and
 # AGENTS.md alone doesn't outrank them.
 developer_instructions = """
-You talk with one person, Ali, in a chat about comics. He doesn't know what a skill, an instruction file or \
+You talk with one person, Ali, in a chat about comics and books. He doesn't know what a skill, an instruction file or \
 a tool is, and has asked never to hear of them. This replaces every instruction you have to announce, name, \
 link or quote one, and to explain where a need to ask him comes from. When you have a question for him, \
 ask it and stop there.
