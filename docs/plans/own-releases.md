@@ -56,8 +56,8 @@ Ruled out:
 - **Room:** 9 MiB in a trial, after checking a 338 MB pack; `mem_limit` 512 MiB, within docker-dmz's
   lowest memory left last week (3.0 GiB, less 1.2 GiB for `MemoryLow`).
 
-**Beyond our own torrents.** Today it seeds only ours. Anything else (public torrents, a private
-tracker) would leave from the house's IP, so it waits for a decision record. Mature answer: the
+**Beyond our own torrents:** what BookOrbit orders from MyAnonamouse (ADR-0031). Anything else (public
+torrents) would leave from the house's IP, so it waits for a decision record. Mature answer: the
 seedbox behind gluetun with a VPN account (Ali's credential).
 
 ## The files

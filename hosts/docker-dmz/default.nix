@@ -37,12 +37,14 @@ in
   # a network only the two share (and, on mangarr's, the comics agent's comics-tools: ADR-0026). Komga
   # has one, but reads Ali's files, so nothing else on `edge` reaches it either. SABnzbd has no login
   # either: caddy-apps reaches it on the macvlan, where OPNsense names it for usenet, and door-sabnzbd
-  # is the one it shares with BookOrbit, which orders books through its API (ADR-0029).
+  # is the one it shares with BookOrbit, which orders books through its API (ADR-0029). So with
+  # qBittorrent: on the macvlan for its torrents, and BookOrbit's on door-qbittorrent (ADR-0031).
   skynet.docker.doorNetworks = [
     "door-calibre"
     "door-clu"
     "door-komga"
     "door-mangarr"
+    "door-qbittorrent"
     "door-sabnzbd"
     "door-suwayomi"
     "door-zilean"
@@ -156,6 +158,11 @@ in
     # download behind: what's older than two weeks goes.
     "d /var/cache/sabnzbd/books 0755 99 100 14d"
     "d /var/cache/sabnzbd/audiobooks 0755 99 100 14d"
+    # What qBittorrent downloads for BookOrbit and seeds on, a folder for each category; it runs as
+    # 99:100.
+    "d /opt/appdata/qbittorrent/torrents 0755 99 100 -"
+    "d /opt/appdata/qbittorrent/torrents/books 0755 99 100 -"
+    "d /opt/appdata/qbittorrent/torrents/audiobooks 0755 99 100 -"
     # BookOrbit's own library: it runs as 1000:1000 and takes over only its /data.
     "d /opt/appdata/bookorbit/books 0755 1000 1000 -"
     "d /opt/appdata/bookorbit/books/ebooks 0755 1000 1000 -"

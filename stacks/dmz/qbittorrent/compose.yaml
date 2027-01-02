@@ -1,4 +1,5 @@
-# The household's seedbox: our own releases from Unraid, for TorBox (docs/plans/own-releases.md).
+# The household's seedbox: our own releases from Unraid, for TorBox (docs/plans/own-releases.md), and
+# the books BookOrbit gets from MyAnonamouse (ADR-0031).
 services:
   qbittorrent:
     container_name: qbittorrent
@@ -15,14 +16,18 @@ services:
     volumes:
       - /opt/appdata/qbittorrent/config:/config # its settings and its torrents
       - ./qBittorrent.conf:/defaults/qBittorrent.conf:ro # its first start's settings (README)
-      # The releases, read-only: it seeds them and can download nothing.
+      # The releases, read-only: it seeds them and can't write there.
       - /mnt/storage/Media/Releases:/releases:ro
+      # What it downloads for BookOrbit and seeds on, a folder for each category (hosts/docker-dmz).
+      - /opt/appdata/qbittorrent/torrents:/torrents
     networks:
       # Its own address on the macvlan, which OPNsense names (stacks/README.md → Networks), so it
       # alone leaves on any port. caddy-apps reaches it here by name; qBittorrent skips its login
       # for that address alone (README).
       dmz:
         ipv4_address: 10.10.100.67 # ROLE_TORRENT_CLIENTS (rule 840: TCP and UDP out, any port)
+      # BookOrbit alone, which hands it torrents through its API (stacks/dmz/bookorbit).
+      door-qbittorrent: {}
     healthcheck:
       # The image has none. Localhost needs no login (README → Settings).
       test: [CMD, curl, -fsS, -o, /dev/null, "http://127.0.0.1:8080/api/v2/app/version"]
@@ -32,4 +37,6 @@ services:
       start_period: 30s
 networks:
   dmz:
+    external: true
+  door-qbittorrent:
     external: true
