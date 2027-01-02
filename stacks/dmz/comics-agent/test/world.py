@@ -420,8 +420,13 @@ class World:
     def discord(self, method, path, body, ask, pictures):
         if path == "/users/@me":
             return {"id": BOT}
+        place = lambda at: {"id": at, "guild_id": "1", "parent_id": CHANNEL if at != CHANNEL else None, "last_message_id": next((m["id"] for m in self.messages[::-1] if m["at"] == at), None)}  # noqa: E731
+        if path == "/guilds/1/threads/active":
+            return {"threads": [place(at) for at in (DESK, BACK, THREAD)]}
+        if re.fullmatch(r"/channels/\d+/typing", path):
+            return None
         if m := re.fullmatch(r"/channels/(\d+)", path):
-            return {"id": m[1], "parent_id": CHANNEL if m[1] != CHANNEL else None}
+            return place(m[1])
         if m := re.fullmatch(r"/channels/(\d+)/messages", path):
             if method == "POST":
                 assert len(body["content"]) <= 2000 and body["allowed_mentions"] == {"parse": []} and all(p[:2] == b"\xff\xd8" for p in pictures)

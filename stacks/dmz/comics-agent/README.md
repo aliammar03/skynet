@@ -11,13 +11,13 @@
   a schedule ([What wakes it](#what-wakes-it)). It fixes what it can before it speaks, and tells Ali of
   anything that tries to give it orders. What's in a library is removed on Ali's word alone, and a comic
   replaced on his word or by a copy proven better ([Ali's word](#alis-word)).
-  - `comics-agent`: OpenAB 0.10 (a nightly: 0.10.0 and two commits), whose ACP adapter (codex-acp 2.5) runs
-    Codex 0.165; the image's own Codex CLI (0.166) is for the login. A Codex session per Discord thread,
-    three at a time (two desks and the back room); the model is `gpt-6.1-sol` at high reasoning effort,
-    chosen in the arena (ADR-0018). It runs in Codex's full-access mode: the container is the boundary. Each
-    is set twice: by OpenAB for a new session (`config.toml` → `[pool]`), and for a resumed one by
-    `config.toml` → `[agent]` (the mode) and `agent/codex.toml` (the model, the effort, live web search, and
-    how long the desk's conversation grows before Codex summarises it).
+  - `comics-agent`: OpenAB 0.10 (a nightly: 0.10.0 and two commits), whose ACP adapter (codex-acp 2.5) runs Codex
+    0.165; the image's own Codex CLI (0.166) is for the login. A Codex session per channel or thread he writes in,
+    three at a time (two desks and the back room); the model is `gpt-6.1-sol` at high reasoning effort, chosen in the
+    arena (ADR-0018). It runs in Codex's full-access mode: the container is the boundary. Each is set twice: by OpenAB
+    for a new session (`config.toml` → `[pool]`), and for a resumed one by `config.toml` → `[agent]` (the mode) and
+    `agent/codex.toml` (the model, the effort, live web search, and how long the desk's conversation grows before
+    Codex summarises it).
   - `comics-tools` (`tools/`; `serve.py` starts the comics' part, `comics_tools.py`, and the books',
     `books.py`, as one server): the agent's only way to the apps, and the only holder of their keys. A fixed
     list of verbs (below); anything else is refused, and it answers only the agent's container (by its name
@@ -27,12 +27,13 @@
     the news in the desk, and keeps his rulings. Grabs are capped at 360 an hour. Its answers carry no link
     (an indexer's NZB link holds its API key) and no key. Python's standard library, and Pillow for its eyes
     (`tools/eyes.py`), in an image doco-cd builds from `tools/Dockerfile`.
-- **Discord:** only `#comics`, `#books` and the threads in them, and only Ali (config.toml). The desk is his
-  standing thread in each: once the bot has answered in it, no @mention is needed; an @mention in the
-  channel opens a thread of its own. It's woken in the back room, another thread of his in `#comics`, so
-  nothing he writes waits for that; what he should know of it is posted in the desk it belongs to. CLU's own
-  alerts (what it filed, in one message; a download started by hand in it) arrive in the channel through its
-  webhook (CLU → Settings → Notifications) and are ignored by the bot.
+- **Discord:** only `#comics`, `#books` and the threads in them, and only Ali. All he writes there reaches the
+  agent, in the channel itself or in any thread, without an @mention (`config.toml` → `[ambient]`), and is
+  answered where he wrote it. The desk is his standing thread in each: news and questions are posted there.
+  It's woken in the back room, another thread of his in `#comics`, so nothing he writes waits for that; what he
+  should know of it is posted in the desk it belongs to. CLU's own alerts (what it filed, in one message; a
+  download started by hand in it) arrive in the channel through its webhook (CLU → Settings → Notifications)
+  and are ignored by the bot.
 - **URL:** none: no door, no DNS name, no Gatus row. Its containers' health checks make doco-cd restart a
   dead one, and `comics-tools` tells Ali in the desk when the agent couldn't be woken for half a day.
 - **Auth mode:** none.
@@ -81,19 +82,19 @@
     `ssh -t aliammar@10.10.100.10 sudo docker exec -it comics-agent codex login --device-auth`, the
     code entered at the address it prints, then `ssh aliammar@10.10.100.10 sudo docker restart comics-agent`.
   - Ali makes two threads in `#comics`, the desk and the back room, and one in `#books`, its desk, whose ids
-    are in `compose.yaml`, and @mentions the bot once in each desk; it answers, and from then on it's in.
+    are in `compose.yaml`.
 - **Upstream:** [OpenAB](https://github.com/openabdev/openab) ([config](https://github.com/openabdev/openab/blob/main/docs/config-reference.md),
   [Codex](https://github.com/openabdev/openab/blob/main/docs/codex.md)) ·
   [Codex CLI](https://github.com/openai/codex) · [codex-acp](https://github.com/agentclientprotocol/codex-acp)
 
 ## What wakes it
 
-**Ali,** by writing in a desk. It reads the desk first (what waits for his answer, his rulings, what was
-said), then talks comics or books, recommends (adds nothing until he picks), takes his answers, looks at a
-comic or at his picture, gets a series, an arc, a better copy, a manga (its sites compared first, and its fan
-wiki and Wikipedia list linked for its chapters' titles, summaries and dates) or a book, says who somebody in
-his book was, fixes what went wrong, puts back what he misses. What he sends while it answers is read
-together, next.
+**Ali,** by writing anywhere in `#comics` or `#books`. It reads the place first (where it is, what waits for his
+answer, his rulings, what was said), then talks comics or books, recommends (adds nothing until he picks), takes his
+answers, looks at a comic or at his picture, gets a series, an arc, a better copy, a manga (its sites compared first,
+and its fan wiki and Wikipedia list linked for its chapters' titles, summaries and dates) or a book, says who somebody
+in his book was, fixes what went wrong, puts back what he misses. Discord shows that it's writing until the answer is
+there. What he sends meanwhile is read together, next.
 
 **A change,** and nothing else: no turn of the model finds that all is as it was. `comics-tools` looks round
 without one, does by rule what a rule can do, and writes the agent a prompt for what's left (`NEWS` in
@@ -114,7 +115,7 @@ without one, does by rule what a rule can do, and writes the agent a prompt for 
 | each hour | a series he has read to its end | | one pick for what's next |
 | each day | manga chapters still in the fans' translation, or in the official one's small pages | the official copy once it's out, and in the end the book's pages (`stacks/dmz/mangarr`); Sunday's digest says which | what failed |
 | each week | comics whose pages are under 1,600 pixels wide | a sharper digital copy, once one is posted | |
-| every 10 minutes | words or a reaction of his with no answer (a restart took it) | | after half an hour: answers him, at any hour |
+| every 2 minutes | words or a reaction of his with no answer | | answers him, at any hour: within minutes if they never reached it, after half an hour if a restart or a failed turn took them |
 | every 10 minutes | a fetch that got nowhere | | sorts it out |
 | each day | a series he follows with nothing new for three times as long as usual, and nothing announced | | on a break, over, or out where our sites don't see it |
 | each hour | CLU's nightly work switched off, or a manga none of whose sites answers | | after two days: another site, or he's told |
@@ -282,7 +283,7 @@ belongs in the arena's comics test, where it checks the rules, not in what the a
 | Komga (reading) | `library/find` (his links), `library/shelf` (everything on the NAS), `library/reading` (what he read last), `library/read` (read or unread, on his word); `rescan` (it reads its folders now) |
 | the files | `library/whole` (every comic and chapter that isn't whole, and since when); `ledger` (what came, was swapped, taken out or put back, and when) |
 | BookOrbit (books) | `books/shelf` (both libraries, and how he stands with each book), `find` (what the book sites know of a title), `get` (above) and `jobs` (how each order stands), `posts` (every copy side by side, under any name), `covers` (every copy's, or those to choose from beside the series' own), `grab` (the copies it chose), `wrong` (what came isn't it), `look` (a book's record, first pages, contents and end), `upto` (who was that, up to his place), `cover`, `fix` (title, author, series, number), `read` (read, his place, his stars, on his word), `add` (a file he dropped into the chat), `trash` (POST; GET: what's kept), `undo` |
-| Discord (the desks) | `desk` (GET: what waits for Ali, his rulings, the last messages; POST: a post for him, with a picture), `answer` (his yes and no), `rulings` (kept, struck) |
+| Discord | `here` (where he has just written, his messages' ids, and the desk's answer for it), `desk` (GET: what waits for Ali, his rulings, the last messages; POST: a post for him, with a picture), `desk/picture` (one he sent), `answer` (his yes and no), `rulings` (kept, struck) |
 | what's new | `changes` (GET: what the agent is woken for; POST: it has seen to it) |
 
 `manga/compare`: a series' copy on every site side by side: the work (title, author, status) beside
@@ -341,15 +342,18 @@ the same route), locked. Metron has no such day for some older issues (Watchmen
 **Gotchas**
 - OpenAB fills every `${NAME}` in `config.toml` from its environment before reading it (the IDs come
   from compose.yaml's `x-discord`), comments and prompts included.
-- The bot stays in a thread while one of its messages is among the last 200. If it ever stops
-  answering in the desk, @mention it once.
-- OpenAB edits an answer into the thread as it's written, thinking aloud between commands included,
-  unless another bot has written there; then only what comes after the last command is posted, once.
-  The hook in `config.toml` marks the desk so at each start. A thread an @mention opens has no mark,
-  and a turn it's woken for is always shown whole: both read like that.
+- What reaches the agent without an @mention comes by OpenAB's ambient mode, made for listening in on people:
+  - It hands over the words alone. The place and the ids come from `GET /here`, a picture from `GET /desk/picture`.
+  - It doesn't look at who wrote them: whoever can write in the two channels reaches the model. `comics-tools`
+    knows Ali's messages from others', and the agent answers his alone.
+  - It drops what finds no session free (three at work), and a reaction in a channel itself never reaches the
+    agent. `comics-tools` looks for both, and wakes it.
+  - Only the turn's last words are posted, and not if they're `[NO_REPLY]`.
+- A turn begun by an @mention or a reaction is another session, in the same thread or (in a channel) in a new one.
+  OpenAB edits its answer into the thread as it's written, thinking aloud between commands included, unless another
+  bot has written there; then only its last words are posted. The hook in `config.toml` marks the desks so at each
+  start. A turn the agent is woken for is always shown whole.
 - A turn can't end in silence: with nothing to say, OpenAB posts "_(no response)_".
-- OpenAB tells the agent a reaction's post, but not which post a message replies to: that comes from
-  `GET /desk`.
 - The model comes from the list ChatGPT gives the adapter's Codex (its version, not the CLI's). A model
   not in it logs `set_config_option not supported, falling back to prompt`: OpenAB then sends `/model …`
   to Codex as a chat turn, and the session runs on Codex's default.

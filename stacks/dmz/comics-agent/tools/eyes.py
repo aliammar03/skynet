@@ -288,6 +288,17 @@ def jpeg(im):
     return out.getvalue()
 
 
+def photo(data, size=1600):
+    """A picture from outside, upright, no larger than it's looked at."""
+    im = Image.open(io.BytesIO(data))
+    im.draft("RGB", (size, size))  # a JPEG is read small, not whole first: a phone's would take 140 MB
+    if im.width * im.height > 4e7:
+        raise OSError("it's too large")
+    im = ImageOps.exif_transpose(im).convert("RGB")
+    im.thumbnail((size, size))
+    return im
+
+
 def stacked(parts):
     """Titled pictures, one above the other."""
     wide = max(im.width for _, im in parts)

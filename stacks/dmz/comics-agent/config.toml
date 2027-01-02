@@ -9,8 +9,8 @@ allowed_channels = ["${COMICS_CHANNEL}", "${BOOKS_CHANNEL}"]
 allowed_users = ["${COMICS_ALI}"]
 # An @ of the bot's own role counts as an @ of the bot.
 allowed_role_ids = ["${COMICS_ROLE}"]
-# In a thread it has joined (the two desks), it answers without an @mention; in a channel itself it
-# needs one, and opens a thread of its own for it. Other bots and webhooks (CLU's alerts) are ignored.
+# This is for a reaction of his, and for an @mention, which in a channel itself opens a thread of its own: all
+# else he writes comes by [ambient], below. Other bots and webhooks (CLU's alerts) are ignored.
 allow_user_messages = "involved"
 allow_bot_messages = "off"
 # What Ali sends while it answers is read together, next.
@@ -34,6 +34,23 @@ fi
 '''
 on_failure = "warn"
 
+# What Ali writes in #comics and #books, in the channel itself or in any thread there, reaches the agent without
+# an @mention. OpenAB's own way for that is made for listening in, so it hands over his words alone, without
+# their ids or pictures, and doesn't look at who wrote them: comics-tools does (GET /here).
+[ambient]
+enabled = true
+# Seconds before they're handed over: what he sends in one breath comes together.
+flush_interval_seconds = 2
+# Two talks at once: with the back room's that's the three sessions there are ([pool]). A message that finds none
+# free would be dropped.
+max_concurrent_flushes = 2
+# What precedes his words, each time.
+instructions_file = "/home/node/ambient.md"
+
+[ambient.discord]
+channels = ["${COMICS_CHANNEL}", "${BOOKS_CHANNEL}"]
+allow_bot_messages = false
+
 [agent]
 # Full access inside its container, which is the boundary (Codex's own sandbox needs user namespaces),
 # for every session it opens: OpenAB's options below reach a new session only, and a resumed one (the
@@ -42,7 +59,7 @@ on_failure = "warn"
 env = { INITIAL_AGENT_MODE = "agent-full-access" }
 
 [pool]
-# A Codex session per thread: the two desks and the back room (a thread an @mention opens takes the
+# A Codex session per place: the two desks and the back room (another channel or thread he writes in takes the
 # place of the one idle longest, which is resumed when it's written in again).
 max_sessions = 3
 session_ttl_hours = 24
