@@ -913,9 +913,12 @@ def remember():
         print(f"no news read: {e}", flush=True)
 
 
+SAID = (0, 19)  # the kinds of message that are somebody's words. The rest are Discord's notes, in the name of who did it: "Ali started a thread: desk"
+
+
 def chat(path, body=None, pictures=()):
     got = call("GET" if body is None else "POST", f"{DISCORD}/channels/{path}", body, **({"pictures": pictures} if pictures else {}))
-    return [whole_of(m) for m in got] if isinstance(got, list) else whole_of(got) if got else got
+    return [whole_of(m) for m in got if m.get("type", 0) in SAID] if isinstance(got, list) else whole_of(got) if got else got
 
 
 def whole_of(m):
@@ -1022,13 +1025,13 @@ def posts(at, before, since=0):
     """The agent's own posts in a thread before a message, newest first, back to a time."""
     while True:
         page = chat(f"{q(at)}/messages?before={q(before)}&limit=100")
+        if not page:
+            return
         for m in page:
             if when(m["id"]) < since:
                 return
             if m["author"]["id"] == me():
                 yield m
-        if len(page) < 100:
-            return
         before = page[-1]["id"]
 
 

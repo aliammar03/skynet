@@ -774,6 +774,9 @@ check("what he said in #books isn't answered by what's said in #comics", len(run
 w, ct = fresh()
 w.has(SAGA, 1)
 hours(1)
+w.says(ALI, "desk", at=CHANNEL)
+w.messages[-1]["type"] = 18
+check("a thread he opens, which Discord notes in his name, is nothing he said", hours(0.7) == [] and "nothing" in ct.here({"said": "desk"}), ct.here({"said": "desk"}))
 since = hour()
 mine, his = w.says(ALI, "is saga any good?", at=CHANNEL), w.says(ALI, "and paper girls?", at=THREAD)
 rung = hours(0.4)
