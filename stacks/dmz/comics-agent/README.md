@@ -142,7 +142,8 @@ runs, has a check for each):
   post on Usenet has, CLU is asked again, and goes on to GetComics. **One he has:** the posts CLU accepts, or
   the agent's picks, one after another, until one is good.
 - **What's here already** is used first. A copy left in `processed/` of an issue he lacks is filed, under any
-  name once the agent says which issue it is; one of an issue he has is for the agent to lay beside his.
+  name once the agent says which issue it is, and before the tools' own search for it goes on; one of an issue
+  he has is for the agent to lay beside his.
 - **Every file is tested,** one CLU found by itself too: it opens to its end, and no number is missing
   between its pages'. One that fails goes to CLU's trash, the next post is taken, and that one never again.
 - **It's laid beside his copy,** page by page, by how they look. It goes in by itself when nothing of his is
