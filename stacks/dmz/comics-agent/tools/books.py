@@ -59,11 +59,11 @@ def pull(path, to):
         shutil.copyfileobj(r, f)
 
 
-def push(path, file, name):
+def push(path, file, name, kind="application/octet-stream"):
     """A file from disk, to BookOrbit."""
     edge = secrets.token_hex(16)
     name = re.sub(r'[\x00-\x1f"\\/]', "_", name)
-    head = f'--{edge}\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode()
+    head = f'--{edge}\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\nContent-Type: {kind}\r\n\r\n'.encode()
     tail = f"\r\n--{edge}--\r\n".encode()
     with open(file, "rb") as f:
         body = itertools.chain([head], iter(lambda: f.read(1 << 16), b""), [tail])
@@ -982,9 +982,12 @@ def books_undo(a):
     for f in x["files"][1:]:
         push(f"/books/{book}/files", f"{OUT}/{code}/{f['at']}", f["name"])
     bo("PATCH", f"/books/{book}/metadata", {k: v for k, v in x["book"].items() if v})
+    lost = {}
     if x.get("cover"):
-        with contextlib.suppress(T.Refused, OSError):
-            push(f"/books/{book}/cover", f"{OUT}/{code}/cover.jpg", "cover.jpg")
+        try:
+            push(f"/books/{book}/cover", f"{OUT}/{code}/cover.jpg", "cover.jpg", "image/jpeg")
+        except (T.Refused, OSError) as e:
+            lost = {"cover": f"not put back: {said(e)}"}
     if x.get("percent"):
         bo("POST", f"/books/files/{record(book)['files'][0]['id']}/progress", {"percentage": float(x["percent"]), "cfi": None})
     if x.get("status"):
@@ -996,7 +999,7 @@ def books_undo(a):
     shutil.rmtree(f"{OUT}/{code}", ignore_errors=True)
     T.note("book put back", x["book"]["title"], [])
     keep()
-    return {"back": called(record(book)), "id": book}
+    return {"back": called(record(book)), "id": book, **lost}
 
 
 def landed(got):

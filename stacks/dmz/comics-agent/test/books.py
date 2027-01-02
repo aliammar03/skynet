@@ -264,8 +264,10 @@ check("his yes: it's out, its file with it", r["done"][0]["results"][0]["result"
 out = verb("GET", "/books/trash", {})
 check("and listed", len(out) == 1 and "Marriage, a Novel" in out[0]["book"], out)
 r = verb("POST", "/books/undo", {"out": out[0]["out"]})
-b = books.record(r["id"])
-check("back as it was: its series, his stars, his place", r["back"] == "Marriage, a Novel by H. G. Wells (Novels 1)" and books.stars(b) == 4.5 and "50% in" in books.stands(next(x for x in books.library(books.places()["own"]) if x["id"] == r["id"])), [r, b.get("rating"), b.get("readStatus")])
+b = books.record(r["id"])  # put back where one was deleted a moment before, BookOrbit's watcher calls it missing for a second
+on = until(lambda: next((x for x in books.library(books.places()["own"]) if x["id"] == r["id"]), None))
+check("back as it was: its series, his stars, his place, its cover", set(r) == {"back", "id"} and r["back"] == "Marriage, a Novel by H. G. Wells (Novels 1)" and books.stars(b) == 4.5 and b.get("coverSource") == "custom"
+      and on and "50% in" in books.stands(on), [r, on, {k: v for k, v in b.items() if "over" in k or "ating" in k}, b.get("readStatus")])
 check("the ledger has it", [x["what"] for x in T.noted()][-2:] == ["book taken out", "book put back"], T.noted())
 r = verb("POST", "/books/add", say(ALI, "put this on my shelf", files=["kipps.epub"]))
 check("a file of his: on his shelf, looked through", "Kipps, Again" in r[0]["book"] and r[0]["check"].startswith("whole"), r)
