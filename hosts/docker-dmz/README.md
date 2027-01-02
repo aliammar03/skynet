@@ -30,8 +30,8 @@ VMID 10010 · 10.10.100.10 · server-proxmox-core · 6 vCPU / 12 GB (10 guarante
   `docker-networks` unit creates `edge` (bridge), `dmz` (macvlan on NIC `dmz`, 10.10.100.0/24) and
   the door networks `door-calibre`, `door-clu`, `door-komga`, `door-mangarr`, `door-suwayomi` and
   `door-zilean` (internal, each shared by caddy-apps and one app; `comics-tools` is on `door-mangarr` too),
-  and `door-sabnzbd` (internal, SABnzbd's and BookOrbit's); stacks only join them, and every container
-  on `dmz` sets a fixed `ipv4_address`.
+  and `door-sabnzbd` and `door-qbittorrent` (internal, each that app's and BookOrbit's); stacks only join
+  them, and every container on `dmz` sets a fixed `ipv4_address`.
 - **Storage:** Unraid's share `Storage` (`10.10.20.20:/mnt/user/Storage`) at `/mnt/storage`, NFS
   4.2, mounted on first access and kept (the containers' bind mounts hold it), `hard`, and
   `lookupcache=positive` (`/etc/nfsmount.conf`, from the share's next mount): a folder looked up
